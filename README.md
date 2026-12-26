@@ -221,6 +221,7 @@ El seguimiento gerencial y regulatorio integra el cálculo de **IANC** frente a 
 | Mapa | `/mapa` | Teselas vectoriales por versión del modelo, presión, confianza N0–N3, sectores y alertas. |
 | Añadir red | `/anadir-red` | Ingesta de cualquier `.inp` con informe previo asíncrono antes de confirmar. |
 | Análisis de cierre | `/watermain` | Válvulas reales de aislamiento, simulación base vs. cierre (WNTR) y zona afectada. |
+| Contingencias | `/contingency` | Falla de bomba, captación, tanque o tubería: quién se queda sin agua y cuándo, reserva de los tanques, orden de restablecimiento propuesto y borrador del aviso. |
 | Escenarios | `/escenarios` | Modificaciones virtuales de la red y comparación de presiones. |
 | Telecontrol | `/telecontrol` | Registro de órdenes con simulación previa y rechazo por riesgo (sin actuación física sobre OT/SCADA). |
 | Telemetría | `/telemetria` | Series de 24 h por sensor, banda normal y estado; sin lecturas muestra «Sin datos de sensores». |

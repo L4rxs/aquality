@@ -108,6 +108,16 @@ export const ShutdownsIcon = moduleIcon(
   </>
 );
 
+/** A pump on its line, cut by a break. */
+export const ContingencyIcon = moduleIcon(
+  "ContingencyIcon",
+  <>
+    <path d="M2 14h3M19 14h3M12 7V3.5h7.5" />
+    <circle cx="12" cy="14" r="7" />
+    <path fill={ACCENT} stroke={ACCENT} d="M13.2 9.5l-3.8 5.2h2.6l-1.2 3.8 4-5.4h-2.7z" />
+  </>
+);
+
 export const RemoteControlIcon = moduleIcon(
   "RemoteControlIcon",
   <>

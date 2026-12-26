@@ -90,3 +90,9 @@ describe("agruparLeyenda", () => {
     expect(valvulas && valvulas.tipo === "grupo" && valvulas.texto).toBe("Válvulas (7)");
   });
 });
+
+it("los nudos de una contingencia dicen que es una falla simulada, no una presión medida", () => {
+  const nodo = (imagen: string): EntidadVisible => ({ capa: "contingency-nodes", propiedades: {}, imagen });
+  const textos = entradasLeyenda([nodo("square-sdf"), nodo("triangle-sdf")], { minima: 15, maxima: 60 }).map((e) => e.texto);
+  expect(textos).toEqual(["Sin agua por la falla simulada", "Presión baja por la falla simulada"]);
+});

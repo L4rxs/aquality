@@ -1,5 +1,7 @@
 # Guía técnica de implementación de Aquality · Índice
 
+> **Nombres en inglés (ADR 0018).** Esta guía cita el código como está hoy, en español. El código nuevo usa los nombres de [`GLOSARIO_ESQUEMA_INGLES.md`](../../arquitectura/GLOSARIO_ESQUEMA_INGLES.md) y [`GLOSARIO_CODIGO_INGLES.md`](../../arquitectura/GLOSARIO_CODIGO_INGLES.md).
+
 | Campo | Valor |
 |---|---|
 | Identificador del documento | `G-DOC-GUIA-TECNICA` |

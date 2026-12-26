@@ -423,7 +423,13 @@ def _rutas(client, metodos: set[str], con_parametros: bool) -> list[tuple[str, s
 
 
 def _consulta_b(b) -> dict[str, str]:
-    return {"red_id": str(b.red), "red_codigo": "zqxb_red_b", "nodo_id": "QB-N1", "red": str(b.red)}
+    return {
+        "red_id": str(b.red),
+        "red_codigo": "zqxb_red_b",
+        "nodo_id": "QB-N1",
+        "red": str(b.red),
+        "network_id": str(b.red),
+    }
 
 
 class TestApi:

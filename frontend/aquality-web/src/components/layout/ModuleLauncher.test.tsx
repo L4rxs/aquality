@@ -67,7 +67,7 @@ describe("ModuleLauncher", () => {
     const menu = screen.getByRole("menu", { name: "Módulos" });
     for (const name of ["Operación", "Campo", "Gestión", "Modelo", "Administración"])
       expect(within(menu).getByRole("group", { name })).toBeTruthy();
-    expect(within(menu).getAllByRole("menuitem")).toHaveLength(18);
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(19);
     expect(screen.getByRole("menuitem", { name: "Telemetría" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByText(/Red de prueba/)).toBeTruthy();
   });
@@ -175,7 +175,7 @@ describe("ModuleLauncher", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(attention.value.refetch).toHaveBeenCalled();
     expect(screen.queryByText("No hay nada pendiente.")).toBeNull();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(18);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(19);
   });
 
   it("con movimiento reducido el primer cuadro ya es el final", () => {

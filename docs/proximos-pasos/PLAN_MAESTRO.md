@@ -158,10 +158,10 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 |---|---|---|---|---|---|---|---|
 | `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR #21` |
 | `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF1` |
-| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `—` |
-| `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `en curso` | `HorizonF2` |
-| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `en curso` | `HorizonF2` |
-| `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `pendiente` | `—` |
+| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `HorizonF3` |
+| `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF2` |
+| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `hecha` | `HorizonF2` |
+| `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `en curso` | `HorizonF3` |
 | `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `pendiente` | `—` |
 | `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `pendiente` | `—` |
@@ -378,7 +378,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0i1. ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/`
 
-- **Estado (`HorizonF1`):** hechos el `ADR 0018`, el glosario con los términos de uso diario, la regla en `AGENTS.md` y la comprobación automática (`scripts/guardrails.py`). **Falta, y es requisito de `E0i2`:** completar en el glosario la tabla 1:1 de tablas, columnas, GUC y sufijos de partición, y adaptar `guia-tecnica/`.
+- **Estado (`HorizonF3`):** hechos el `ADR 0018`, el glosario de términos, la regla en `AGENTS.md`, la comprobación automática (`scripts/guardrails.py`) y la tabla 1:1 de tablas, columnas, funciones, variables, particiones y rutas (`docs/arquitectura/GLOSARIO_ESQUEMA_INGLES.md`, comparada con la base por `tests/test_schema_glossary.py`). **Decisión sobre `guia-tecnica/`:** no se reescribe. Cita el código actual como evidencia, y ese código sigue en español hasta `E0i2`–`E0i4`; su índice remite al glosario, que fija los nombres futuros. **Falta:** la aprobación del glosario por el usuario, que solo hace falta antes de `E0i2`.
 
 - **Por qué:** el repositorio mezcla ~76 % de código y 100 % de esquema SQL en español (`ADR 0005`) con ~24 % heredado en inglés (`scenarios.py`, `calibration.py`, `telemetry_tasks.py`, `AlarmQueue.tsx`) y tareas híbridas en Spanglish (`simulate_red_task`, `simulate_all_redes_task`). Fijar primero el contrato único en un glosario canónico y adaptar `AGENTS.md` + `guia-tecnica/` impide mezclas, sinónimos inconsistentes y conflictos durante el renombre de BD, Python, API y Frontend (`E0i2`–`E0i4`).
 - **Qué `R-…` cumple:** `R-ETA-00` (orden interno previo a `E0.1`), `R-CON-10`, `R-PRI-02`, `R-PRI-03`, `R-PRI-06`.
@@ -426,6 +426,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Criterios "Hecho cuando":**
   1. En la red sintética, los nodos sin servicio y las horas de reserva coinciden con el cálculo a mano.
   2. Todo resultado dice que es simulado, con qué modelo y a qué hora.
+- **Estado (`HorizonF3`):** hecho y probado; ver [`2026-12-23-e0m-contingencias.md`](../verificaciones/2026-12-23-e0m-contingencias.md). La reserva, la prioridad y el supuesto de consumo con poca presión esperan a un ingeniero civil.
 - **Compuertas humanas:** un ingeniero civil confirma el criterio de reserva y el de prioridad. Mientras tanto, el orden se muestra como "criterio propuesto, sin aval".
 - **Riesgos:** un modelo sin calibrar da horas engañosas (se muestra el nivel de confianza `N0`–`N3` junto al resultado).
 

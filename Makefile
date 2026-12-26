@@ -19,7 +19,7 @@ test: test-backend test-frontend ## Todos los tests (backend y unitarios del fro
 
 test-backend: ## pytest completo (red_activa.inp no debe cambiar)
 	sha256sum epanet/modelos/*/red_activa.inp > /tmp/aq_red_activa.antes
-	$(PY) -m pytest tests/ -q
+	APP_ENV=test PYTHONPATH=src:. $(PY) -m pytest tests/ -q
 	sha256sum -c /tmp/aq_red_activa.antes
 
 test-frontend: ## Tests unitarios del frontend (Vitest)
@@ -43,9 +43,12 @@ build: ## Imágenes de producción y build del frontend
 	docker compose -f docker-compose.prod.yml build
 	cd $(FRONT) && npm run build
 
+# Con el ejemplo basta para validar, y no obliga a tener un .env con secretos en el árbol
+COMPOSE_ENV ?= .env.example
+
 compose-config: ## Valida los dos compose
-	docker compose config --quiet
-	docker compose -f docker-compose.prod.yml config --quiet
+	docker compose --env-file $(COMPOSE_ENV) config --no-env-resolution --quiet
+	docker compose --env-file $(COMPOSE_ENV) -f docker-compose.prod.yml config --no-env-resolution --quiet
 
 humo: ## Humo contra un despliegue (BASE_URL, HUMO_USUARIO, HUMO_PASSWORD)
 	scripts/humo_produccion.sh

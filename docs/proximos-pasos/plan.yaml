@@ -131,7 +131,7 @@ fases:
     confirmaciones_previas: ["SUGERENCIAS_MEJORA.md_si_se_aporta"]
     migraciones: []
     estado: "en curso"
-    pr: null
+    pr: "HorizonF3"
     r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-03", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/00-INDICE.md#G-IND-01..08"
@@ -151,7 +151,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#2", "G-HAL-04#3", "G-HAL-04#4"]
     migraciones: []
-    estado: "en curso"
+    estado: "hecha"
     pr: "HorizonF2"
     r_ids: ["R-ETA-00", "R-CON-15", "R-MED-02", "R-BRE-12", "R-PRI-05"]
     g_ids:
@@ -178,7 +178,7 @@ fases:
     confirmaciones_previas: []
     nota_orden: "Se ejecuta justo después de E0p; conserva su ID"
     migraciones: []
-    estado: "en curso"
+    estado: "hecha"
     pr: "HorizonF2"
     r_ids: ["R-ETA-06", "R-CON-10", "R-PRI-06"]
     g_ids:
@@ -198,8 +198,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["criterios_reserva_y_prioridad_ingeniero_civil"]
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: "HorizonF3"
     r_ids: ["R-ETA-00", "R-PRI-01", "R-PRI-05"]
     g_ids: []
     hecho_cuando:
