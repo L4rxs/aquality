@@ -6,145 +6,145 @@ import { toast } from "sonner";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime } from "@/lib/format";
-import { puede, useUsuarioActual } from "@/hooks/useCurrentUser";
+import { can, useCurrentUser } from "@/hooks/useCurrentUser";
 import {
-  NOMBRE_ROL,
-  useActivarUsuario,
-  useCrearUsuario,
-  useRestablecerPassword,
-  useUsuarios,
-  type Rol,
-  type Usuario,
+  ROLE_NAME,
+  useActivateUser,
+  useCreateUser,
+  useResetPassword,
+  useUsers,
+  type Role,
+  type User,
 } from "@/hooks/useUsers";
-import { botonPrimario, botonSecundario, campo, etiqueta } from "@/features/signatures/styles";
+import { primaryButton, secondaryButton, field, tag } from "@/features/signatures/styles";
 
 /** Problema de la contraseña inicial antes de enviarla (el backend vuelve a validarla). */
-export function problemaPassword(password: string, username: string, minimo: number): string | null {
+export function passwordProblem(password: string, username: string, minimum: number): string | null {
   if (!password) return null;
-  if (password.length < minimo) return `La contraseña inicial debe tener al menos ${minimo} caracteres.`;
+  if (password.length < minimum) return `La contraseña inicial debe tener al menos ${minimum} caracteres.`;
   if (username && password.toLowerCase().includes(username.toLowerCase())) return "La contraseña no puede contener el nombre de usuario.";
   return null;
 }
 
-function Crear({ roles, minimo }: { roles: Rol[]; minimo: number }) {
-  const crear = useCrearUsuario();
-  const vacio = { username: "", email: "", nombre_completo: "", rol: "operador" as Rol, password: "" };
-  const [f, setF] = useState(vacio);
-  const problema = problemaPassword(f.password, f.username, minimo);
-  const enviar = (e: React.FormEvent) => {
+function Create({ roles, minimum }: { roles: Role[]; minimum: number }) {
+  const create = useCreateUser();
+  const empty = { username: "", email: "", full_name: "", role: "operador" as Role, password: "" };
+  const [f, setF] = useState(empty);
+  const problem = passwordProblem(f.password, f.username, minimum);
+  const send = (e: React.FormEvent) => {
     e.preventDefault();
-    crear.mutate(f, {
+    create.mutate(f, {
       onSuccess: (u) => {
         toast.success(`Usuario ${u.username} creado. Debe cambiar la contraseña inicial en su primer ingreso.`);
-        setF(vacio);
+        setF(empty);
       },
     });
   };
   return (
-    <form className="flex flex-col gap-2 border-t border-line pt-3" onSubmit={enviar} aria-label="Crear usuario" data-testid="crear-usuario">
+    <form className="flex flex-col gap-2 border-t border-line pt-3" onSubmit={send} aria-label="Crear usuario" data-testid="crear-usuario">
       <h3 className="text-[15px] font-bold">Crear usuario</h3>
       <div>
-        <label htmlFor="nu-usuario" className={etiqueta}>Usuario (minúsculas, números, punto o guion)</label>
-        <input id="nu-usuario" className={campo} autoComplete="off" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
+        <label htmlFor="nu-usuario" className={tag}>Usuario (minúsculas, números, punto o guion)</label>
+        <input id="nu-usuario" className={field} autoComplete="off" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
       </div>
       <div>
-        <label htmlFor="nu-correo" className={etiqueta}>Correo electrónico</label>
-        <input id="nu-correo" type="email" className={campo} autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <label htmlFor="nu-correo" className={tag}>Correo electrónico</label>
+        <input id="nu-correo" type="email" className={field} autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
       </div>
       <div>
-        <label htmlFor="nu-nombre" className={etiqueta}>Nombre completo (opcional)</label>
-        <input id="nu-nombre" className={campo} value={f.nombre_completo} onChange={(e) => setF({ ...f, nombre_completo: e.target.value })} />
+        <label htmlFor="nu-nombre" className={tag}>Nombre completo (opcional)</label>
+        <input id="nu-nombre" className={field} value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
       </div>
       <div>
-        <label htmlFor="nu-rol" className={etiqueta}>Rol</label>
-        <select id="nu-rol" className={campo} value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
-          {roles.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r] ?? r}</option>)}
+        <label htmlFor="nu-rol" className={tag}>Rol</label>
+        <select id="nu-rol" className={field} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+          {roles.map((r) => <option key={r} value={r}>{ROLE_NAME[r] ?? r}</option>)}
         </select>
       </div>
       <div>
-        <label htmlFor="nu-clave" className={etiqueta}>Contraseña inicial (la persona la cambia al entrar)</label>
-        <input id="nu-clave" type="password" autoComplete="new-password" className={campo} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        <label htmlFor="nu-clave" className={tag}>Contraseña inicial (la persona la cambia al entrar)</label>
+        <input id="nu-clave" type="password" autoComplete="new-password" className={field} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
       </div>
-      {(problema || crear.error != null) && (
-        <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {problema ?? describeApiError(crear.error)}</p>
+      {(problem || create.error != null) && (
+        <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {problem ?? describeApiError(create.error)}</p>
       )}
-      <button type="submit" className={botonPrimario} disabled={!f.username || !f.email || !f.password || !!problema || crear.isPending}>
+      <button type="submit" className={primaryButton} disabled={!f.username || !f.email || !f.password || !!problem || create.isPending}>
         Crear usuario
       </button>
     </form>
   );
 }
 
-function Fila({ u, yo, minimo }: { u: Usuario; yo: number | undefined; minimo: number }) {
-  const activar = useActivarUsuario();
-  const restablecer = useRestablecerPassword();
-  const [temporal, setTemporal] = useState("");
-  const problema = problemaPassword(temporal, u.username, minimo);
+function Row({ u, yo, minimum }: { u: User; yo: number | undefined; minimum: number }) {
+  const activate = useActivateUser();
+  const reset = useResetPassword();
+  const [temporary, setTemporary] = useState("");
+  const problem = passwordProblem(temporary, u.username, minimum);
   return (
     <li className="flex flex-col gap-2 border-t border-line pt-2" data-testid={`usuario-${u.username}`}>
-      <p className="text-[15px] font-semibold">{u.username}{u.nombre_completo ? ` · ${u.nombre_completo}` : ""}</p>
+      <p className="text-[15px] font-semibold">{u.username}{u.full_name ? ` · ${u.full_name}` : ""}</p>
       <p className="text-[13px] text-fg-muted" data-testid="estado-usuario">
-        {NOMBRE_ROL[u.rol] ?? u.rol} · {u.activo ? "Activo" : `Desactivado el ${fmtDateTime(u.desactivado_en)}`}
-        {u.debe_cambiar_password ? " · debe cambiar la contraseña inicial" : ""}
-        {u.perfil_id ? ` · perfil profesional ${u.perfil_estado}${u.perfil_activo === false ? " (desactivado)" : ""}` : ""}
-        {" · último ingreso "}{u.ultimo_login ? fmtDateTime(u.ultimo_login) : "nunca"}
+        {ROLE_NAME[u.role] ?? u.role} · {u.is_active ? "Activo" : `Desactivado el ${fmtDateTime(u.deactivated_at)}`}
+        {u.must_change_password ? " · debe cambiar la contraseña inicial" : ""}
+        {u.profile_id ? ` · perfil profesional ${u.profile_status}${u.profile_active === false ? " (desactivado)" : ""}` : ""}
+        {" · último ingreso "}{u.last_login ? fmtDateTime(u.last_login) : "nunca"}
       </p>
       {u.id !== yo && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={botonSecundario} disabled={activar.isPending}
+          <button type="button" className={secondaryButton} disabled={activate.isPending}
             onClick={() => {
               // F24c: desactivar cierra sus sesiones; se confirma antes (reactivar no lo necesita)
-              if (u.activo && !window.confirm(
+              if (u.is_active && !window.confirm(
                 `¿Desactivar a ${u.username}?\n\nNo podrá entrar y sus sesiones abiertas se cerrarán. ` +
                 "No se borra nada: sus documentos firmados y la bitácora se conservan, y se puede reactivar."
               )) return;
-              activar.mutate({ id: u.id, activo: !u.activo }, {
-              onSuccess: (r) => toast.success(r.activo
+              activate.mutate({ id: u.id, is_active: !u.is_active }, {
+              onSuccess: (r) => toast.success(r.is_active
                 ? `Usuario ${u.username} reactivado. Quedó en la bitácora.`
                 : `Usuario ${u.username} desactivado: no puede entrar y sus sesiones se cerraron. Sus documentos firmados se conservan.`),
               });
             }}>
-            {u.activo ? "Desactivar usuario" : "Reactivar usuario"}
+            {u.is_active ? "Desactivar usuario" : "Reactivar usuario"}
           </button>
         </div>
       )}
-      {u.id !== yo && u.activo && (
+      {u.id !== yo && u.is_active && (
         <details className="text-[13px]">
           <summary className="cursor-pointer">Poner una contraseña temporal</summary>
           <div className="flex flex-col gap-2 pt-2">
-            <input aria-label={`Contraseña temporal de ${u.username}`} type="password" autoComplete="new-password" className={campo}
-              value={temporal} onChange={(e) => setTemporal(e.target.value)} />
-            {problema && <p role="alert" className="font-bold text-status-alarm">■ {problema}</p>}
-            <button type="button" className={botonSecundario} disabled={!temporal || !!problema || restablecer.isPending}
-              onClick={() => restablecer.mutate({ id: u.id, password: temporal }, {
-                onSuccess: () => { toast.success(`Contraseña temporal puesta: ${u.username} la cambia al entrar.`); setTemporal(""); },
+            <input aria-label={`Contraseña temporal de ${u.username}`} type="password" autoComplete="new-password" className={field}
+              value={temporary} onChange={(e) => setTemporary(e.target.value)} />
+            {problem && <p role="alert" className="font-bold text-status-alarm">■ {problem}</p>}
+            <button type="button" className={secondaryButton} disabled={!temporary || !!problem || reset.isPending}
+              onClick={() => reset.mutate({ id: u.id, password: temporary }, {
+                onSuccess: () => { toast.success(`Contraseña temporal puesta: ${u.username} la cambia al entrar.`); setTemporary(""); },
               })}>
               Guardar contraseña temporal
             </button>
           </div>
         </details>
       )}
-      {(activar.error ?? restablecer.error) != null && (
-        <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(activar.error ?? restablecer.error)}</p>
+      {(activate.error ?? reset.error) != null && (
+        <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(activate.error ?? reset.error)}</p>
       )}
     </li>
   );
 }
 
 /**
- * /usuarios (F27b, D-F11-11 y D-F11-13): el admin crea usuarios con rol y
+ * /users (F27b, D-F11-11 y D-F11-13): el admin crea usuarios con rol y
  * contraseña inicial, los desactiva y los reactiva. Desactivar no borra nada:
  * documentos firmados, avales y bitácora se conservan.
  */
-export default function UsuariosPanel() {
-  const { data: usuario, isLoading: cargandoUsuario } = useUsuarioActual();
-  const esAdmin = puede(usuario, ["admin"]);
-  const { data, isLoading, error } = useUsuarios(esAdmin);
+export default function UsersPanel() {
+  const { data: user, isLoading: loadingUser } = useCurrentUser();
+  const isAdmin = can(user, ["admin"]);
+  const { data, isLoading, error } = useUsers(isAdmin);
   return (
     <ModulePanel title="Usuarios" width={480}>
       <div className="flex h-full flex-col gap-3 overflow-y-auto pb-4 text-[15px] scrollbar-thin" data-testid="usuarios-panel">
-        {cargandoUsuario ? <p className="text-[13px] text-fg-muted">Verificando el rol…</p>
-          : !esAdmin ? <p className="text-[13px] text-fg-muted">Solo el rol admin gestiona usuarios.</p>
+        {loadingUser ? <p className="text-[13px] text-fg-muted">Verificando el rol…</p>
+          : !isAdmin ? <p className="text-[13px] text-fg-muted">Solo el rol admin gestiona usuarios.</p>
           : isLoading ? <p className="text-[13px] text-fg-muted">Cargando…</p>
           : error ? <p role="alert" className="text-[13px] text-status-alarm">■ {describeApiError(error)}</p>
           : data && (
@@ -153,11 +153,11 @@ export default function UsuariosPanel() {
                 Desactivar no borra nada: los documentos firmados, los avales y la bitácora se conservan, y la persona no puede
                 entrar. Los perfiles profesionales se desactivan en Firma → Validación de perfiles.
               </p>
-              <Crear roles={data.roles} minimo={data.min_password} />
+              <Create roles={data.roles} minimum={data.min_password} />
               <section className="flex flex-col gap-2 border-t border-line pt-3">
                 <h3 className="text-[15px] font-bold">Usuarios de la instalación</h3>
                 <ul className="flex flex-col gap-2">
-                  {data.usuarios.map((u) => <Fila key={u.id} u={u} yo={usuario?.id} minimo={data.min_password} />)}
+                  {data.users.map((u) => <Row key={u.id} u={u} yo={user?.id} minimum={data.min_password} />)}
                 </ul>
               </section>
             </>

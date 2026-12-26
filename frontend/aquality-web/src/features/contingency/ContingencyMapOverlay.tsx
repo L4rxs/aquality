@@ -3,9 +3,9 @@
 
 import { useEffect, useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
-import { EVENTO_CAPAS_LISTAS, EVENTO_RED_LISTA, encuadrarTrasMargenes, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
-import { useCapaSectores } from "@/features/map/hooks/useSectorsLayer";
+import { SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
+import { LAYERS_READY_EVENT, NETWORK_READY_EVENT, frameWhenMarginsSettle, useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
+import { useSectorsLayer } from "@/features/map/hooks/useSectorsLayer";
 import type { ContingencyResult } from "@/hooks/useContingency";
 
 const SOURCE = "contingency-source";
@@ -13,27 +13,27 @@ const BASE_NODES = "nodos-junction-layer";
 const LOW_PRESSURE = ["bajo_minimo", "empeora_bajo_minimo"];
 
 // Same marks as the shutdown analysis (DESIGN.md): ■ no water, ▲ low pressure
-const LAYERS: CapaEnGrupo[] = [
+const LAYERS: GroupedLayer[] = [
   {
-    grupo: "simbolos",
+    group: "simbolos",
     spec: {
       id: "contingency-nodes",
       type: "symbol",
       source: SOURCE,
       layout: {
         "icon-image": ["case", ["get", "out"], "square-sdf", "triangle-sdf"],
-        "icon-size": TAMANO_ESTADO,
+        "icon-size": STATUS_SIZE,
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
-      paint: { "icon-color": ["case", ["get", "out"], MAP_COLORS.alarm, MAP_COLORS.warning], ...HALO_SIMBOLO },
+      paint: { "icon-color": ["case", ["get", "out"], MAP_COLORS.alarm, MAP_COLORS.warning], ...SYMBOL_HALO },
     },
   },
 ];
 
 export default function ContingencyMapOverlay({ result, networkId }: { result: ContingencyResult | null; networkId: number | null }) {
   const { mapInstance } = useMapInstanceStore();
-  useCapaSectores(mapInstance, networkId);
+  useSectorsLayer(mapInstance, networkId);
 
   const data = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point> | null>(() => {
     if (!result) return null;
@@ -58,21 +58,21 @@ export default function ContingencyMapOverlay({ result, networkId }: { result: C
     };
     const hide = () => set("none");
     hide();
-    mapInstance.on(EVENTO_CAPAS_LISTAS, hide); // the base map was replaced
-    mapInstance.on(EVENTO_RED_LISTA, hide);
+    mapInstance.on(LAYERS_READY_EVENT, hide); // the base map was replaced
+    mapInstance.on(NETWORK_READY_EVENT, hide);
     return () => {
-      mapInstance.off(EVENTO_CAPAS_LISTAS, hide);
-      mapInstance.off(EVENTO_RED_LISTA, hide);
+      mapInstance.off(LAYERS_READY_EVENT, hide);
+      mapInstance.off(NETWORK_READY_EVENT, hide);
       set("visible");
     };
   }, [mapInstance, showing]);
 
-  useCapaGeoJSON(mapInstance, { fuente: SOURCE, datos: data, capas: LAYERS });
+  useGeoJSONLayer(mapInstance, { source: SOURCE, data: data, layers: LAYERS });
 
   useEffect(() => {
     if (!mapInstance || !data || data.features.length === 0) return;
     const points = data.features.map((f) => f.geometry.coordinates as [number, number]);
-    return encuadrarTrasMargenes(mapInstance, points, { padding: 60, maxZoom: 16, duration: 900 });
+    return frameWhenMarginsSettle(mapInstance, points, { padding: 60, maxZoom: 16, duration: 900 });
   }, [mapInstance, data]);
 
   return null;

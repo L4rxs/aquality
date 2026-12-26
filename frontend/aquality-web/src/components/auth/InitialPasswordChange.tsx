@@ -6,10 +6,10 @@ import { KeyRound } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 import { describeApiError } from "@/lib/api/errors";
 
-const campo =
+const field =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-steel";
-const etiqueta = "mb-1 block text-[13px] font-semibold text-fg-muted";
+const tag = "mb-1 block text-[13px] font-semibold text-fg-muted";
 export const MIN_PASSWORD = 10;
 
 /**
@@ -17,55 +17,55 @@ export const MIN_PASSWORD = 10;
  * de usar la plataforma se cambia; el backend lo exige igual (403 en el resto
  * de la API hasta cambiarla).
  */
-export default function CambioPasswordInicial({ alCambiar }: { alCambiar: () => void }) {
-  const [actual, setActual] = useState("");
-  const [nueva, setNueva] = useState("");
-  const [repetida, setRepetida] = useState("");
+export default function InitialPasswordChange({ onChange }: { onChange: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [newOne, setNewOne] = useState("");
+  const [repeated, setRepeated] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const problema =
-    nueva && nueva.length < MIN_PASSWORD ? `La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`
-    : repetida && nueva !== repetida ? "Las contraseñas nuevas no coinciden."
-    : nueva && nueva === actual ? "La contraseña nueva debe ser distinta de la inicial."
+  const [sending, setSending] = useState(false);
+  const problem =
+    newOne && newOne.length < MIN_PASSWORD ? `La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`
+    : repeated && newOne !== repeated ? "Las contraseñas nuevas no coinciden."
+    : newOne && newOne === current ? "La contraseña nueva debe ser distinta de la inicial."
     : null;
 
-  const enviar = async (e: React.FormEvent) => {
+  const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (problema) return;
-    setEnviando(true);
+    if (problem) return;
+    setSending(true);
     setError(null);
     try {
-      await apiClient.post("/auth/cambiar-password", { current_password: actual, new_password: nueva });
-      alCambiar();
+      await apiClient.post("/auth/change-password", { current_password: current, new_password: newOne });
+      onChange();
     } catch (err) {
       setError(describeApiError(err));
     } finally {
-      setEnviando(false);
+      setSending(false);
     }
   };
 
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-surface-base p-4 text-fg">
-      <form onSubmit={enviar} className="flex w-full max-w-sm flex-col gap-3" aria-label="Cambiar la contraseña inicial" data-testid="cambio-password-inicial">
+      <form onSubmit={send} className="flex w-full max-w-sm flex-col gap-3" aria-label="Cambiar la contraseña inicial" data-testid="cambio-password-inicial">
         <h1 className="flex items-center gap-2 text-lg font-bold"><KeyRound className="h-5 w-5" aria-hidden /> Cambie su contraseña inicial</h1>
         <p className="text-[13px] text-fg-muted">
           Un administrador creó su cuenta con una contraseña temporal. Elija una propia de al menos {MIN_PASSWORD} caracteres
           para continuar.
         </p>
         <div>
-          <label htmlFor="cpi-actual" className={etiqueta}>Contraseña inicial</label>
-          <input id="cpi-actual" type="password" autoComplete="current-password" className={campo} value={actual} onChange={(e) => setActual(e.target.value)} />
+          <label htmlFor="cpi-actual" className={tag}>Contraseña inicial</label>
+          <input id="cpi-actual" type="password" autoComplete="current-password" className={field} value={current} onChange={(e) => setCurrent(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="cpi-nueva" className={etiqueta}>Contraseña nueva</label>
-          <input id="cpi-nueva" type="password" autoComplete="new-password" className={campo} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+          <label htmlFor="cpi-nueva" className={tag}>Contraseña nueva</label>
+          <input id="cpi-nueva" type="password" autoComplete="new-password" className={field} value={newOne} onChange={(e) => setNewOne(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="cpi-repetida" className={etiqueta}>Repita la contraseña nueva</label>
-          <input id="cpi-repetida" type="password" autoComplete="new-password" className={campo} value={repetida} onChange={(e) => setRepetida(e.target.value)} />
+          <label htmlFor="cpi-repetida" className={tag}>Repita la contraseña nueva</label>
+          <input id="cpi-repetida" type="password" autoComplete="new-password" className={field} value={repeated} onChange={(e) => setRepeated(e.target.value)} />
         </div>
-        {(problema || error) && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {problema ?? error}</p>}
-        <button type="submit" disabled={!actual || !nueva || nueva !== repetida || !!problema || enviando}
+        {(problem || error) && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {problem ?? error}</p>}
+        <button type="submit" disabled={!current || !newOne || newOne !== repeated || !!problem || sending}
           className="flex h-11 items-center justify-center rounded-md bg-fg font-bold text-surface-base disabled:opacity-50">
           Cambiar contraseña y continuar
         </button>

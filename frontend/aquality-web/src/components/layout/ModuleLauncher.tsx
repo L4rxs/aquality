@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, LayoutGrid, Search, X } from "lucide-react";
 import { useModuleAttention, type AttentionItem } from "@/hooks/useModuleAttention";
-import { MOVIMIENTO } from "@/lib/motion";
+import { MOTION } from "@/lib/motion";
 import { currentShift } from "@/lib/shift";
 import AttentionPanel, { LEVEL_MARK } from "./AttentionPanel";
 import { filterGroups, type Module, type ModuleGroup } from "./modules";
@@ -59,12 +59,12 @@ export default function ModuleLauncher(props: Props) {
     };
     window.addEventListener("keydown", onKey);
     // Tells the E2E tests that the shortcut is already listening (before hydration the key is lost).
-    trigger.current?.setAttribute("data-atajo", "listo");
+    trigger.current?.setAttribute("data-shortcut", "ready");
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close, onOpenChange]);
 
   const ActiveIcon = active?.icon ?? LayoutGrid;
-  const transition = reduceMotion ? { duration: 0 } : MOVIMIENTO.normal;
+  const transition = reduceMotion ? { duration: 0 } : MOTION.normal;
 
   return (
     <>

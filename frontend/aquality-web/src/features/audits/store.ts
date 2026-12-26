@@ -1,65 +1,65 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 
-export type Severidad = "incumple" | "advertencia" | "informativo";
-export type TipoFuente = "normativa" | "criterio_tecnico" | "criterio_operativo";
+export type Severity = "incumple" | "advertencia" | "informativo";
+export type SourceType = "normativa" | "criterio_tecnico" | "criterio_operativo";
 
-export const TIPO_FUENTE_TXT: Record<TipoFuente, string> = {
+export const SOURCE_TYPE_TEXT: Record<SourceType, string> = {
   normativa: "Normativa",
   criterio_tecnico: "Criterio técnico",
   criterio_operativo: "Criterio operativo",
 };
 
-export type Hallazgo = {
-  escenario: string;
-  regla_codigo: string | null;
-  articulo: string | null;
+export type Finding = {
+  scenario: string;
+  rule_code: string | null;
+  article: string | null;
   /** F27: tipo de fuente de la regla (solo "normativa" puede rechazar). */
-  tipo_fuente?: TipoFuente | null;
-  severidad: Severidad;
-  elemento_tipo: string;
-  elemento_id: string;
-  valor: number | null;
-  limite: number | null;
-  unidad: string | null;
-  hora: number | null;
-  mensaje: string;
+  source_type?: SourceType | null;
+  severity: Severity;
+  element_type: string;
+  element_id: string;
+  value: number | null;
+  limit: number | null;
+  unit: string | null;
+  hour: number | null;
+  message: string;
   lon: number | null;
   lat: number | null;
 };
 
 /** Red del proyecto auditado: nodos (Point) y tramos (LineString) con su id. */
-export type GeoJSONRed = {
+export type NetworkGeoJSON = {
   type: "FeatureCollection";
   features: GeoJSON.Feature<GeoJSON.Point | GeoJSON.LineString, { id: string; [key: string]: unknown }>[];
 };
 
-type AuditoriaMapaState = {
+type MapAuditState = {
   /** Red del proyecto (EPSG:4326) que se dibuja en el mapa */
-  red: GeoJSONRed | null;
-  hallazgos: Hallazgo[];
-  severidadesVisibles: Severidad[];
-  hallazgoActivo: Hallazgo | null;
-  setRed: (red: GeoJSONRed | null) => void;
-  setHallazgos: (h: Hallazgo[]) => void;
-  toggleSeveridad: (s: Severidad) => void;
-  setHallazgoActivo: (h: Hallazgo | null) => void;
-  limpiar: () => void;
+  network: NetworkGeoJSON | null;
+  findings: Finding[];
+  visibleSeverities: Severity[];
+  activeFinding: Finding | null;
+  setNetwork: (network: NetworkGeoJSON | null) => void;
+  setFindings: (h: Finding[]) => void;
+  toggleSeverity: (s: Severity) => void;
+  setActiveFinding: (h: Finding | null) => void;
+  clear: () => void;
 };
 
-export const useAuditoriaMapa = create<AuditoriaMapaState>((set) => ({
-  red: null,
-  hallazgos: [],
-  severidadesVisibles: ["incumple", "advertencia", "informativo"],
-  hallazgoActivo: null,
-  setRed: (red) => set({ red }),
-  setHallazgos: (hallazgos) => set({ hallazgos }),
-  toggleSeveridad: (s) =>
+export const useMapAudit = create<MapAuditState>((set) => ({
+  network: null,
+  findings: [],
+  visibleSeverities: ["incumple", "advertencia", "informativo"],
+  activeFinding: null,
+  setNetwork: (network) => set({ network }),
+  setFindings: (findings) => set({ findings }),
+  toggleSeverity: (s) =>
     set((st) => ({
-      severidadesVisibles: st.severidadesVisibles.includes(s)
-        ? st.severidadesVisibles.filter((x) => x !== s)
-        : [...st.severidadesVisibles, s],
+      visibleSeverities: st.visibleSeverities.includes(s)
+        ? st.visibleSeverities.filter((x) => x !== s)
+        : [...st.visibleSeverities, s],
     })),
-  setHallazgoActivo: (hallazgoActivo) => set({ hallazgoActivo }),
-  limpiar: () => set({ red: null, hallazgos: [], hallazgoActivo: null }),
+  setActiveFinding: (activeFinding) => set({ activeFinding }),
+  clear: () => set({ network: null, findings: [], activeFinding: null }),
 }));

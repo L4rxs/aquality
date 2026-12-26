@@ -9,7 +9,7 @@
 // valores locales por defecto.
 import { NextResponse } from "next/server";
 
-import { CONFIG_POR_DEFECTO } from "@/lib/config/runtime";
+import { DEFAULT_CONFIG } from "@/lib/config/runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +17,8 @@ export function GET() {
   const env = process.env;
   return NextResponse.json(
     {
-      apiUrl: env.AQUALITY_API_URL ?? env.NEXT_PUBLIC_API_URL ?? CONFIG_POR_DEFECTO.apiUrl,
-      martinUrl: env.AQUALITY_MARTIN_URL || env.NEXT_PUBLIC_MARTIN_URL || CONFIG_POR_DEFECTO.martinUrl,
+      apiUrl: env.AQUALITY_API_URL ?? env.NEXT_PUBLIC_API_URL ?? DEFAULT_CONFIG.apiUrl,
+      martinUrl: env.AQUALITY_MARTIN_URL || env.NEXT_PUBLIC_MARTIN_URL || DEFAULT_CONFIG.martinUrl,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

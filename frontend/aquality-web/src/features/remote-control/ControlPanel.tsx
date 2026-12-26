@@ -5,9 +5,9 @@ import React from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import DeviceList from "./DeviceList";
 import ValveControl from "./ValveControl";
-import { useTelecontrol } from "@/hooks/useRemoteControl";
+import { useRemoteControl } from "@/hooks/useRemoteControl";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useRedes } from "@/hooks/useNetworks";
+import { useNetworks } from "@/hooks/useNetworks";
 import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 
 // ──────────────────────────────────────────────────────────────────────
@@ -15,7 +15,7 @@ import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 // Integra DeviceList + ValveControl + Historial en ModulePanel
 // ──────────────────────────────────────────────────────────────────────
 
-const ETIQUETA_COMANDO: Record<string, string> = {
+const COMMAND_LABEL: Record<string, string> = {
   pendiente_simulacion: "SIMULANDO",
   simulacion_exitosa: "LISTO",
   ejecutado: "EJECUTADO",
@@ -25,29 +25,29 @@ const ETIQUETA_COMANDO: Record<string, string> = {
 
 export default function ControlPanel() {
   const networkId = useActiveNetworkId();
-  const { data: redes } = useRedes();
-  const red = redes?.find((r) => r.id === networkId) ?? null;
+  const { data: networks } = useNetworks();
+  const network = networks?.find((r) => r.id === networkId) ?? null;
 
   const {
-    dispositivos,
-    isLoadingDispositivos,
-    historial,
-    cancelarComando,
-    impacto,
-    errorMensaje,
-    errorCarga,
-    telecontrolState,
-    isOperando,
+    devices,
+    isLoadingDevices,
+    history,
+    cancelCommand,
+    impact,
+    errorMessage,
+    loadError,
+    remoteControlState,
+    isOperating,
     selectedDeviceId,
     setSelectedDeviceId,
-    operarDispositivo,
-    aplicarCambio,
-    revertirUltimo,
-    cancelarOperacion,
-  } = useTelecontrol(red?.id ?? null, red?.codigo ?? null);
+    operateDevice,
+    applyChange,
+    revertLast,
+    cancelOperation,
+  } = useRemoteControl(network?.id ?? null, network?.code ?? null);
 
   // Encontrar dispositivo seleccionado
-  const selectedDevice = dispositivos.find((d) => d.id === selectedDeviceId) ?? null;
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? null;
 
   return (
     <ModulePanel
@@ -65,22 +65,22 @@ export default function ControlPanel() {
               Dispositivos de Red
             </span>
             <span className="text-xs text-fg-subtle tabular-nums">
-              {dispositivos.filter((d) => d.estado === "open").length} activos / {dispositivos.length} total
+              {devices.filter((d) => d.status === "open").length} activos / {devices.length} total
             </span>
           </div>
 
-          {!red && (
+          {!network && (
             <div className="px-2 py-3 text-xs text-fg-subtle">Seleccione una red para ver sus dispositivos.</div>
           )}
-          {errorCarga && (
+          {loadError && (
             <div className="mx-1 mb-1.5 px-2 py-1.5 rounded-md text-xs text-status-alarm bg-status-alarm/10 border border-status-alarm/20" role="alert">
-              {errorCarga}
+              {loadError}
             </div>
           )}
 
           <DeviceList
-            dispositivos={dispositivos}
-            isLoading={isLoadingDispositivos}
+            devices={devices}
+            isLoading={isLoadingDevices}
             selectedDeviceId={selectedDeviceId}
             onSelectDevice={setSelectedDeviceId}
           />
@@ -92,14 +92,14 @@ export default function ControlPanel() {
           {/* Panel de Control del Dispositivo Seleccionado */}
           {selectedDevice ? (
             <ValveControl
-              dispositivo={selectedDevice}
-              telecontrolState={telecontrolState}
-              isOperando={isOperando}
-              impacto={impacto}
-              errorMensaje={errorMensaje}
-              onOperar={operarDispositivo}
-              onAplicar={aplicarCambio}
-              onCancelar={cancelarOperacion}
+              device={selectedDevice}
+              remoteControlState={remoteControlState}
+              isOperating={isOperating}
+              impact={impact}
+              errorMessage={errorMessage}
+              onOperate={operateDevice}
+              onApply={applyChange}
+              onCancel={cancelOperation}
             />
           ) : (
             <div className="flex flex-col items-center justify-center py-6 text-fg-subtle gap-2">
@@ -112,7 +112,7 @@ export default function ControlPanel() {
           )}
 
           {/* ─── Historial de Cambios ─── */}
-          {historial.length > 0 && (
+          {history.length > 0 && (
             <div className="mt-3 pt-2 border-t border-fg/5">
               <div className="flex items-center justify-between px-1 mb-1.5">
                 <div className="flex items-center gap-1.5">
@@ -125,7 +125,7 @@ export default function ControlPanel() {
                 {/* Botón Revertir */}
                 <button
                   type="button"
-                  onClick={revertirUltimo}
+                  onClick={revertLast}
                   className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-fg-muted border border-line-strong hover:bg-surface-raised hover:text-fg transition-all cursor-pointer"
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
@@ -140,14 +140,14 @@ export default function ControlPanel() {
                 tabIndex={0}
                 className="flex flex-col gap-0.5 max-h-[120px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                {historial.map((entry) => (
+                {history.map((entry) => (
                   <div
                     key={entry.id}
                     className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface-base/40 border border-fg/[0.03] text-xs"
                   >
                     <div className="flex items-center gap-2">
                       {/* Icono de tipo */}
-                      {entry.tipoDispositivo !== "pump" ? (
+                      {entry.typeOfDevice !== "pump" ? (
                         <Droplet className="h-3 w-3 text-status-info shrink-0" />
                       ) : (
                         <Zap className="h-3 w-3 text-data-alt shrink-0" />
@@ -155,7 +155,7 @@ export default function ControlPanel() {
 
                       <div className="flex flex-col gap-0">
                         <span className="tabular-nums font-bold text-fg">
-                          {entry.dispositivoId}
+                          {entry.deviceId}
                         </span>
                         <span className="text-xs text-fg-subtle">
                           {entry.timestamp}
@@ -167,22 +167,22 @@ export default function ControlPanel() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-fg-subtle">→</span>
                       <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
-                        entry.estadoSolicitado === "open"
+                        entry.requestedStatus === "open"
                           ? "bg-fg/10 text-fg"
                           : "border border-line-strong text-fg-muted"
                       }`}>
-                        {entry.estadoSolicitado === "open" ? "ABR" : "CER"}
+                        {entry.requestedStatus === "open" ? "ABR" : "CER"}
                       </span>
                       <span className="text-xs text-fg-subtle">
-                        {ETIQUETA_COMANDO[entry.estadoComando] ?? entry.estadoComando.toUpperCase()}
+                        {COMMAND_LABEL[entry.commandStatus] ?? entry.commandStatus.toUpperCase()}
                       </span>
 
                       {/* F24c (D-M2-10): una orden sin terminar se puede cancelar desde aquí */}
-                      {(entry.estadoComando === "pendiente_simulacion" || entry.estadoComando === "simulacion_exitosa") && (
+                      {(entry.commandStatus === "pendiente_simulacion" || entry.commandStatus === "simulacion_exitosa") && (
                         <button
                           type="button"
-                          onClick={() => cancelarComando(entry.comandoId, entry.dispositivoId)}
-                          aria-label={`Cancelar la orden de ${entry.dispositivoId}`}
+                          onClick={() => cancelCommand(entry.commandId, entry.deviceId)}
+                          aria-label={`Cancelar la orden de ${entry.deviceId}`}
                           className="ml-1 min-h-6 rounded border border-line-strong px-1.5 text-xs font-bold text-fg-muted hover:bg-surface-raised hover:text-fg"
                         >
                           Cancelar

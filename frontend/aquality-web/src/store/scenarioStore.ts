@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/legacyKeys";
-import { hoyColombia } from "@/lib/format";
-import type { EscenarioResultPoint } from "@/hooks/useSimulation";
+import { compatStorage } from "@/lib/legacyKeys";
+import { migrateScenarioStore, STORE_VERSION } from "@/lib/legacyStores";
+import { colombiaToday } from "@/lib/format";
+import type { ScenarioResultPoint } from "@/hooks/useSimulation";
 
 type ScenarioState = {
   // Escenario en curso y sus resultados de simulación hidráulica
   activeScenarioId: number | null;
-  activeScenarioResults: EscenarioResultPoint[] | null;
+  activeScenarioResults: ScenarioResultPoint[] | null;
   
   // Estado de visibilidad de la capa delta en el mapa
   isDeltaActive: boolean;
@@ -19,7 +20,7 @@ type ScenarioState = {
 
   // Acciones
   setActiveScenarioId: (id: number | null) => void;
-  setActiveScenarioResults: (results: EscenarioResultPoint[] | null) => void;
+  setActiveScenarioResults: (results: ScenarioResultPoint[] | null) => void;
   setDeltaActive: (active: boolean) => void;
   setSimulationDate: (date: string) => void;
   setSimulationHour: (hour: number) => void;
@@ -35,7 +36,7 @@ export const useScenarioStore = create<ScenarioState>()(
       isDeltaActive: false,
       
       // Fecha por defecto: hoy
-      simulationDate: hoyColombia(), // fecha de Colombia (YYYY-MM-DD), no UTC ni la del equipo
+      simulationDate: colombiaToday(), // fecha de Colombia (YYYY-MM-DD), no UTC ni la del equipo
       simulationHour: 720, // 12:00 PM (en minutos)
 
       setActiveScenarioId: (id) => set({ activeScenarioId: id }),
@@ -46,7 +47,9 @@ export const useScenarioStore = create<ScenarioState>()(
     }),
     {
       name: "aq-scenario-store",
-      storage: createJSONStorage(almacenCompat(() => sessionStorage)),
+      storage: createJSONStorage(compatStorage(() => sessionStorage)),
+      version: STORE_VERSION,
+      migrate: (stored) => migrateScenarioStore(stored) as ScenarioState,
     }
   )
 );

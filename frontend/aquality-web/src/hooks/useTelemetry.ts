@@ -2,41 +2,41 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-/** Estado de un sensor frente a su banda normal (GET /telemetria/sensores). */
-export type EstadoSensor = "normal" | "bajo" | "alto" | "sin_conexion";
+/** Estado de un sensor frente a su banda normal (GET /telemetry/sensors). */
+export type SensorStatus = "normal" | "bajo" | "alto" | "sin_conexion";
 
 export type Sensor = {
-  nodo_id: string;
-  tipo: "presion" | "caudal" | "cloro";
-  nombre: string;
-  unidad: string;
-  valor: number | null;
-  ultima_lectura: string;
+  node_id: string;
+  type: "presion" | "caudal" | "cloro";
+  name: string;
+  unit: string;
+  value: number | null;
+  last_reading: string;
   /** 24 valores horarios; null = hora sin lectura (no se interpola). */
-  serie: (number | null)[];
-  minimo_24h: number | null;
-  maximo_24h: number | null;
-  tendencia_por_hora: number | null;
-  banda: { min: number | null; max: number | null; fuente: string | null };
-  estado: EstadoSensor;
+  series: (number | null)[];
+  minimum_24h: number | null;
+  maximum_24h: number | null;
+  hourly_trend: number | null;
+  band: { min: number | null; max: number | null; source: string | null };
+  status: SensorStatus;
   lon: number | null;
   lat: number | null;
 };
 
-export type ResumenTelemetria = {
-  sin_datos: boolean;
-  mensaje: string | null;
-  horas: string[];
-  sensores: Sensor[];
+export type TelemetrySummary = {
+  no_data: boolean;
+  message: string | null;
+  hours: string[];
+  sensors: Sensor[];
 };
 
 /** Tarjetas de sensor de la red: solo mediciones reales, nunca series de ejemplo. */
-export function useTelemetria(redId: number | null) {
-  return useQuery<ResumenTelemetria>({
-    queryKey: ["telemetria-sensores", redId],
-    enabled: redId != null,
+export function useTelemetry(networkId: number | null) {
+  return useQuery<TelemetrySummary>({
+    queryKey: ["telemetry-sensors", networkId],
+    enabled: networkId != null,
     queryFn: async () => {
-      const { data } = await apiClient.get<ResumenTelemetria>("/telemetria/sensores", { params: { red_id: redId } });
+      const { data } = await apiClient.get<TelemetrySummary>("/telemetry/sensors", { params: { network_id: networkId } });
       return data;
     },
     refetchInterval: 60_000,

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/lib/api/client";
-import { crearEnvoltorio } from "@/test/utilities";
+import { createWrapper } from "@/test/utilities";
 import type { FlowZone } from "@/hooks/useFlowZones";
 import FlowZones from "./FlowZones";
 
@@ -36,12 +36,12 @@ const zone = (change: Partial<FlowZone>): FlowZone => ({
 
 function show(zones: FlowZone[], role = "ingeniero") {
   get.mockImplementation(async (url: string) => {
-    if (url === "/auth/me") return { data: { id: 1, username: "x", nombre_completo: null, rol_nombre: role } };
+    if (url === "/auth/me") return { data: { id: 1, username: "x", full_name: null, role_name: role } };
     if (url === "/flow-zones/meters") return { data: { meters: [{ node_id: "A", pipes: ["P0", "P1"] }] } };
     return { data: { network_id: 1, until: "2026-12-23T12:00:00Z", consumption_simulated_at: null, zones } };
   });
-  const { Envoltorio } = crearEnvoltorio();
-  render(<Envoltorio><FlowZones networkId={1} /></Envoltorio>);
+  const { Wrapper } = createWrapper();
+  render(<Wrapper><FlowZones networkId={1} /></Wrapper>);
 }
 
 beforeEach(() => {

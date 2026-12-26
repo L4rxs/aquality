@@ -8,33 +8,33 @@ import { apiClient } from "@/lib/api/client";
 
 export type SectorBalance = {
   id: string;
-  nombre: string;
-  caudal_entrada_ls: number;
-  caudal_facturado_ls: number;
-  caudal_perdido_ls: number;
-  ianc_pct: number;
-  alerta_sspd: boolean;
+  name: string;
+  inflow_ls: number;
+  billed_flow_ls: number;
+  lost_flow_ls: number;
+  nrw_pct: number;
+  sspd_alert: boolean;
 };
 
-export type RedBalance = {
+export type NetworkBalance = {
   timestamp: string;
-  red: string;
-  entrada_ls: number;
-  facturado_ls: number;
-  perdido_ls: number;
-  ianc_pct: number;
-  alerta_sspd: boolean;
+  network: string;
+  inflow_ls: number;
+  billed_ls: number;
+  lost_ls: number;
+  nrw_pct: number;
+  sspd_alert: boolean;
 };
 
-export type BalanceCompleto = {
-  red: string;
-  ultimoRegistro: RedBalance | null;
-  sectores: SectorBalance[];
-  historico: RedBalance[];
+export type CompleteBalance = {
+  network: string;
+  lastRecord: NetworkBalance | null;
+  sectors: SectorBalance[];
+  history: NetworkBalance[];
 };
 
 // ──────────────────────────────────────────────────────────────────────
-// HOOK useBalanceHidrico — solo datos de GET /balance/ianc (Semana 1, R4)
+// HOOK useBalanceHidrico — solo datos de GET /water-balance/nrw (Semana 1, R4)
 //
 // - Sin históricos de contingencia ni toasts de "modo local".
 // - Sin sectores: el backend no sectoriza (no hay DMA/macromedición por
@@ -43,29 +43,29 @@ export type BalanceCompleto = {
 //   de macromedición vs facturación. La UI debe rotularlo como estimación.
 // ──────────────────────────────────────────────────────────────────────
 
-export function useBalanceHidrico(redCodigo: string | null) {
-  return useQuery<BalanceCompleto>({
-    queryKey: ["balance-hidrico", redCodigo],
-    enabled: !!redCodigo,
+export function useWaterBalance(networkCode: string | null) {
+  return useQuery<CompleteBalance>({
+    queryKey: ["water-balance", networkCode],
+    enabled: !!networkCode,
     queryFn: async () => {
-      const response = await apiClient.get<{ total: number; datos: RedBalance[] }>("/balance/ianc", {
-        params: { red_codigo: redCodigo },
+      const response = await apiClient.get<{ total: number; data: NetworkBalance[] }>("/water-balance/nrw", {
+        params: { network_code: networkCode },
       });
-      const historico: RedBalance[] = (response.data?.datos ?? []).map((d) => ({
+      const history: NetworkBalance[] = (response.data?.data ?? []).map((d) => ({
         timestamp: d.timestamp,
-        red: d.red,
-        entrada_ls: d.entrada_ls,
-        facturado_ls: d.facturado_ls,
-        perdido_ls: d.perdido_ls,
-        ianc_pct: d.ianc_pct,
-        alerta_sspd: d.alerta_sspd,
+        network: d.network,
+        inflow_ls: d.inflow_ls,
+        billed_ls: d.billed_ls,
+        lost_ls: d.lost_ls,
+        nrw_pct: d.nrw_pct,
+        sspd_alert: d.sspd_alert,
       }));
-      const ultimoRegistro = historico[0] ?? null; // orden DESC: el primero es el último
+      const lastRecord = history[0] ?? null; // orden DESC: el primero es el último
       return {
-        red: ultimoRegistro?.red ?? redCodigo ?? "",
-        ultimoRegistro,
-        sectores: [],
-        historico,
+        network: lastRecord?.network ?? networkCode ?? "",
+        lastRecord,
+        sectors: [],
+        history,
       };
     },
     refetchInterval: 1800000, // Balance regulatorio: cada 30 min

@@ -3,13 +3,13 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useState, useEffect, useMemo } from "react";
-import { useColoresTema } from "@/lib/themeColors";
+import { useThemeColors } from "@/lib/themeColors";
 import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
-import { useAnomalias } from "@/hooks/useAnomalies";
+import { useAnomalies } from "@/hooks/useAnomalies";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useSerieNodo } from "@/hooks/useNetworkNodes";
+import { useNodeSeries } from "@/hooks/useNetworkNodes";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -62,56 +62,56 @@ const TABS = [
 ];
 
 export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) {
-  const c = useColoresTema();
+  const c = useThemeColors();
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
-  const redId = useActiveNetworkId();
-  const { data: serie = [], isLoading: isLoadingSerie, isError: serieError } = useSerieNodo(nodeId, redId, 24);
+  const networkId = useActiveNetworkId();
+  const { data: series = [], isLoading: isLoadingSeries, isError: seriesError } = useNodeSeries(nodeId, networkId, 24);
   const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
-  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(redId);
+  const { data: anomaliesData, isLoading: isLoadingAnomalies } = useAnomalies(networkId);
 
-  const anomaliasNodo = useMemo(() => {
-    if (!anomaliasData) return [];
-    return anomaliasData.filter((a) => a.nodo_id === nodeId);
-  }, [anomaliasData, nodeId]);
+  const nodeAnomalies = useMemo(() => {
+    if (!anomaliesData) return [];
+    return anomaliesData.filter((a) => a.node_id === nodeId);
+  }, [anomaliesData, nodeId]);
 
   const handlePrev = () => setActiveIndex((prev) => (prev === 0 ? TABS.length - 1 : prev - 1));
   const handleNext = () => setActiveIndex((prev) => (prev === TABS.length - 1 ? 0 : prev + 1));
 
-  const presionData = serie
-    .filter((p) => p.presion_mca != null)
-    .map((p) => [new Date(p.timestamp).getTime(), p.presion_mca as number]);
-  const prediccionData = (forecast?.prediccion ?? []).map((p) => [
+  const pressureData = series
+    .filter((p) => p.pressure_mwc != null)
+    .map((p) => [new Date(p.timestamp).getTime(), p.pressure_mwc as number]);
+  const forecastData = (forecast?.prediction ?? []).map((p) => [
     new Date(p.timestamp).getTime(),
-    p.demanda_pred_ls,
+    p.predicted_demand_ls,
   ]);
 
   // Alerta → punto sobre la presión simulada de la hora más cercana
-  const anomaliaPuntos = anomaliasNodo
+  const anomalyPoints = nodeAnomalies
     .map((a) => {
-      const t = new Date(a.creada_en).getTime();
-      let mejor: number[] | null = null;
-      for (const p of presionData) {
-        if (!mejor || Math.abs(p[0] - t) < Math.abs(mejor[0] - t)) mejor = p;
+      const t = new Date(a.created_at).getTime();
+      let best: number[] | null = null;
+      for (const p of pressureData) {
+        if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
       }
-      return mejor && Math.abs(mejor[0] - t) <= 3600000 ? [mejor[0], mejor[1]] : null;
+      return best && Math.abs(best[0] - t) <= 3600000 ? [best[0], best[1]] : null;
     })
     .filter((p): p is number[] => p !== null);
 
   // Motivo por el que una pestaña no tiene datos (null = hay datos)
-  const vacio = (() => {
+  const empty = (() => {
     if (activeIndex === 0) {
-      if (serieError) return "No se pudo cargar la serie de presión del nodo.";
-      if (!isLoadingSerie && presionData.length === 0) return "Sin datos reales disponibles aún: no hay simulaciones guardadas para este nodo.";
+      if (seriesError) return "No se pudo cargar la serie de presión del nodo.";
+      if (!isLoadingSeries && pressureData.length === 0) return "Sin datos reales disponibles aún: no hay simulaciones guardadas para este nodo.";
     }
     if (activeIndex === 1) {
       if (forecastError) return "No se pudo consultar el pronóstico N-HiTS.";
-      if (!isLoadingForecast && forecast && !forecast.modelo_entrenado) return "Sin datos reales disponibles aún: no hay un modelo N-HiTS entrenado.";
-      if (!isLoadingForecast && prediccionData.length === 0) return "Sin predicción disponible para este nodo.";
+      if (!isLoadingForecast && forecast && !forecast.model_trained) return "Sin datos reales disponibles aún: no hay un modelo N-HiTS entrenado.";
+      if (!isLoadingForecast && forecastData.length === 0) return "Sin predicción disponible para este nodo.";
     }
     if (activeIndex === 2) {
-      if (!isLoadingAnomalias && anomaliasNodo.length === 0) return "Sin anomalías activas registradas para este nodo.";
+      if (!isLoadingAnomalies && nodeAnomalies.length === 0) return "Sin anomalías activas registradas para este nodo.";
     }
     return null;
   })();
@@ -140,16 +140,16 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
       },
     };
 
-    const lineaPresion = {
+    const pressureLine = {
       name: "Presión simulada (mca)",
       type: "line",
-      data: presionData,
+      data: pressureData,
       smooth: true,
       symbol: "none",
       lineStyle: { color: c.fg, width: 2 },
     };
 
-    if (activeIndex === 0) return { ...baseOptions, series: [lineaPresion] };
+    if (activeIndex === 0) return { ...baseOptions, series: [pressureLine] };
 
     if (activeIndex === 1) {
       return {
@@ -158,7 +158,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
           {
             name: "Demanda pronosticada (L/s)",
             type: "bar",
-            data: prediccionData,
+            data: forecastData,
             itemStyle: { color: c.fgMuted, borderRadius: [2, 2, 0, 0] },
           },
         ],
@@ -168,11 +168,11 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
     return {
       ...baseOptions,
       series: [
-        { ...lineaPresion, lineStyle: { color: c.dataAlt, width: 1, type: "dashed" } },
+        { ...pressureLine, lineStyle: { color: c.dataAlt, width: 1, type: "dashed" } },
         {
           name: "Alerta registrada",
           type: "scatter",
-          data: anomaliaPuntos,
+          data: anomalyPoints,
           itemStyle: { color: c.alarm },
           symbolSize: 8,
           emphasis: { scale: true },
@@ -182,7 +182,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
   };
 
   const isLoadingTab =
-    activeIndex === 0 ? isLoadingSerie : activeIndex === 1 ? isLoadingForecast : isLoadingAnomalias;
+    activeIndex === 0 ? isLoadingSeries : activeIndex === 1 ? isLoadingForecast : isLoadingAnomalies;
 
   return (
     <div className="flex flex-col gap-3 bg-surface-base/40 p-4 rounded-lg border border-fg/5 mt-1">
@@ -230,14 +230,14 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
           {TABS[activeIndex].label}
         </span>
         <span className="text-xs tabular-nums text-fg-subtle">
-          {isLoadingTab ? "Sincronizando..." : vacio ? "Sin datos" : "Datos del servidor"}
+          {isLoadingTab ? "Sincronizando..." : empty ? "Sin datos" : "Datos del servidor"}
         </span>
       </div>
 
       {/* Gráfica ECharts protegida por ErrorBoundary */}
-      {vacio ? (
+      {empty ? (
         <div className="w-full h-48 flex items-center justify-center rounded-lg border border-dashed border-fg/10 px-4 text-center">
-          <span className="text-xs text-fg-muted">{vacio}</span>
+          <span className="text-xs text-fg-muted">{empty}</span>
         </div>
       ) : (
         <ChartErrorBoundary>

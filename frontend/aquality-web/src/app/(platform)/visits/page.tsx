@@ -4,45 +4,45 @@
 import React, { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
-import VisitasMapOverlay, { type PuntoMapa } from "@/features/visits/VisitsMapOverlay";
-import { ANCHO_PANEL_VISITAS } from "@/features/visits/measures";
+import VisitsMapOverlay, { type MapPoint } from "@/features/visits/VisitsMapOverlay";
+import { VISIT_PANEL_WIDTH } from "@/features/visits/measures";
 import { usePlan } from "@/hooks/useVisits";
-import { useRedObligatoria } from "@/hooks/useRequiredNetwork";
+import { useRequiredNetwork } from "@/hooks/useRequiredNetwork";
 
-const VisitasPanel = dynamic(() => import("@/features/visits/VisitsPanel"), {
+const VisitsPanel = dynamic(() => import("@/features/visits/VisitsPanel"), {
   ssr: false,
-  loading: () => <ModulePanelSkeleton width={ANCHO_PANEL_VISITAS} />,
+  loading: () => <ModulePanelSkeleton width={VISIT_PANEL_WIDTH} />,
 });
 
 // Preparación de visitas de campo desde la oficina (F12): sugerencias con su
 // porqué, presión esperada a la hora de la visita, hoja imprimible con QR,
 // enlace de solo lectura para la cuadrilla y cierre con el cambio de confianza.
-export default function VisitasPage() {
-  const { red, redId } = useRedObligatoria();
-  const [seleccion, setSeleccion] = useState<{ red: number | null; id: number | null }>({ red: null, id: null });
+export default function VisitsPage() {
+  const { network, networkId } = useRequiredNetwork();
+  const [selection, setSelection] = useState<{ network: number | null; id: number | null }>({ network: null, id: null });
   // Al cambiar de red se descarta el plan elegido en la anterior
-  const id = seleccion.red === redId ? seleccion.id : null;
+  const id = selection.network === networkId ? selection.id : null;
   const { data: plan } = usePlan(id);
   // Vista previa de un plan nuevo (sugerencias y elegidos), antes de crearlo
-  const [previa, setPrevia] = useState<{ red: number | null; puntos: PuntoMapa[] } | null>(null);
-  const planDeLaRed = plan && plan.red.id === redId ? plan : null;
+  const [previous, setPrevious] = useState<{ network: number | null; points: MapPoint[] } | null>(null);
+  const networkPlan = plan && plan.network.id === networkId ? plan : null;
 
-  const { puntos, clave } = useMemo(() => {
-    if (previa && previa.red === redId) return { puntos: previa.puntos, clave: `previa-${redId}` };
-    if (planDeLaRed) return { puntos: planDeLaRed.puntos as PuntoMapa[], clave: `plan-${planDeLaRed.id}` };
-    return { puntos: null, clave: null };
-  }, [previa, planDeLaRed, redId]);
+  const { points, key } = useMemo(() => {
+    if (previous && previous.network === networkId) return { points: previous.points, key: `previa-${networkId}` };
+    if (networkPlan) return { points: networkPlan.points as MapPoint[], key: `plan-${networkPlan.id}` };
+    return { points: null, key: null };
+  }, [previous, networkPlan, networkId]);
 
   return (
     <>
-      <VisitasPanel
-        redId={redId}
-        redNombre={red?.nombre ?? null}
-        seleccion={id}
-        onSeleccion={(nuevo) => setSeleccion({ red: redId, id: nuevo })}
-        onVistaPrevia={(p) => setPrevia(p ? { red: redId, puntos: p } : null)}
+      <VisitsPanel
+        networkId={networkId}
+        networkName={network?.name ?? null}
+        selection={id}
+        onSelect={(newItem) => setSelection({ network: networkId, id: newItem })}
+        onPreview={(p) => setPrevious(p ? { network: networkId, points: p } : null)}
       />
-      <VisitasMapOverlay puntos={puntos} clave={clave} />
+      <VisitsMapOverlay points={points} key={key} />
     </>
   );
 }

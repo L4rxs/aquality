@@ -5,36 +5,36 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const post = vi.fn();
 vi.mock("@/lib/api/client", () => ({ apiClient: { post: (...a: unknown[]) => post(...a) } }));
 
-import CambioPasswordInicial from "./InitialPasswordChange";
+import InitialPasswordChange from "./InitialPasswordChange";
 
 afterEach(() => { cleanup(); post.mockReset(); });
 
-const llenar = (actual: string, nueva: string, repetida: string) => {
-  fireEvent.change(screen.getByLabelText("Contraseña inicial"), { target: { value: actual } });
-  fireEvent.change(screen.getByLabelText("Contraseña nueva"), { target: { value: nueva } });
-  fireEvent.change(screen.getByLabelText("Repita la contraseña nueva"), { target: { value: repetida } });
+const fill = (current: string, newOne: string, repeated: string) => {
+  fireEvent.change(screen.getByLabelText("Contraseña inicial"), { target: { value: current } });
+  fireEvent.change(screen.getByLabelText("Contraseña nueva"), { target: { value: newOne } });
+  fireEvent.change(screen.getByLabelText("Repita la contraseña nueva"), { target: { value: repeated } });
 };
 
-describe("CambioPasswordInicial (F27b)", () => {
+describe("InitialPasswordChange (F27b)", () => {
   it("no deja enviar una contraseña corta, distinta en la repetición o igual a la inicial", () => {
-    render(<CambioPasswordInicial alCambiar={() => {}} />);
-    const boton = screen.getByRole("button", { name: /Cambiar contraseña y continuar/ });
-    llenar("Inicial-Ficticia-1", "corta", "corta");
+    render(<InitialPasswordChange onChange={() => {}} />);
+    const button = screen.getByRole("button", { name: /Cambiar contraseña y continuar/ });
+    fill("Inicial-Ficticia-1", "corta", "corta");
     expect(screen.getByRole("alert").textContent).toContain("al menos 10");
-    llenar("Inicial-Ficticia-1", "Nueva-Ficticia-22", "Otra-Ficticia-22");
+    fill("Inicial-Ficticia-1", "Nueva-Ficticia-22", "Otra-Ficticia-22");
     expect(screen.getByRole("alert").textContent).toContain("no coinciden");
-    llenar("Inicial-Ficticia-1", "Inicial-Ficticia-1", "Inicial-Ficticia-1");
+    fill("Inicial-Ficticia-1", "Inicial-Ficticia-1", "Inicial-Ficticia-1");
     expect(screen.getByRole("alert").textContent).toContain("distinta");
-    expect((boton as HTMLButtonElement).disabled).toBe(true);
+    expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("envía al backend y continúa al cambiarla", async () => {
     post.mockResolvedValue({ data: {} });
-    const alCambiar = vi.fn();
-    render(<CambioPasswordInicial alCambiar={alCambiar} />);
-    llenar("Inicial-Ficticia-1", "Nueva-Ficticia-22", "Nueva-Ficticia-22");
+    const onChange = vi.fn();
+    render(<InitialPasswordChange onChange={onChange} />);
+    fill("Inicial-Ficticia-1", "Nueva-Ficticia-22", "Nueva-Ficticia-22");
     fireEvent.click(screen.getByRole("button", { name: /Cambiar contraseña y continuar/ }));
-    await vi.waitFor(() => expect(alCambiar).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith("/auth/cambiar-password", { current_password: "Inicial-Ficticia-1", new_password: "Nueva-Ficticia-22" });
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith("/auth/change-password", { current_password: "Inicial-Ficticia-1", new_password: "Nueva-Ficticia-22" });
   });
 });

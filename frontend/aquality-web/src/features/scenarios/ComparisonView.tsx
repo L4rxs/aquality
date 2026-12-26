@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useColoresTema } from "@/lib/themeColors";
+import { useThemeColors } from "@/lib/themeColors";
 import React, { useMemo } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
-import { useEscenarioStatus, useEscenarioComparacion } from "@/hooks/useSimulation";
+import { useScenarioStatus, useScenarioComparison } from "@/hooks/useSimulation";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
@@ -24,10 +24,10 @@ import { CHART_THEME } from "@/lib/echarts/theme";
 echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 
 export default function ComparisonView() {
-  const c = useColoresTema();
+  const c = useThemeColors();
   const { activeScenarioId } = useScenarioStore();
-  const { data: escenario } = useEscenarioStatus(activeScenarioId);
-  const { data: comparacion } = useEscenarioComparacion(activeScenarioId);
+  const { data: scenario } = useScenarioStatus(activeScenarioId);
+  const { data: comparison } = useScenarioComparison(activeScenarioId);
 
   // Zustand stores de mapa
   const { setDeltaActive, isDeltaActive } = useScenarioStore();
@@ -35,11 +35,11 @@ export default function ComparisonView() {
   const { mapInstance } = useMapInstanceStore();
   const activeNetworkConfig = useMapStore((st) => st.activeNetworkConfig);
 
-  const isCompletado = escenario && escenario.estado === "completado";
+  const isCompleted = scenario && scenario.status === "completado";
 
   // Configuración de ECharts Bar Canvas (R5)
   const option = useMemo(() => {
-    if (!comparacion) return {};
+    if (!comparison) return {};
 
     return {
       backgroundColor: "transparent",
@@ -89,9 +89,9 @@ export default function ComparisonView() {
       series: [
         {
           data: [
-            { value: comparacion.nodos_mejoran, itemStyle: { color: c.steel } },       // mejora: steel (DESIGN)
-            { value: comparacion.nodos_empeoran_leve, itemStyle: { color: c.warning } },  // empeora leve: advertencia
-            { value: comparacion.nodos_empeoran_critico, itemStyle: { color: c.alarm } }, // empeora crítico: alarma
+            { value: comparison.improved_nodes, itemStyle: { color: c.steel } },       // mejora: steel (DESIGN)
+            { value: comparison.mildly_worsened_nodes, itemStyle: { color: c.warning } },  // empeora leve: advertencia
+            { value: comparison.critically_worsened_nodes, itemStyle: { color: c.alarm } }, // empeora crítico: alarma
           ],
           type: "bar",
           barWidth: "40%",
@@ -101,7 +101,7 @@ export default function ComparisonView() {
         },
       ],
     };
-  }, [comparacion, c]);
+  }, [comparison, c]);
 
   // Activar la Capa Delta e inyectar visualización GIS en el mapa
   const handleToggleDelta = () => {
@@ -138,7 +138,7 @@ export default function ComparisonView() {
     }
   };
 
-  if (!isCompletado || !comparacion) return null;
+  if (!isCompleted || !comparison) return null;
 
   return (
     <ModulePanel
@@ -154,19 +154,19 @@ export default function ComparisonView() {
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-bold text-fg-muted">Impacto Promedio en Red</span>
             <span className="text-xs text-fg-muted mt-0.5 leading-relaxed">
-              Variación media de presión simulada en {comparacion.total_nodos} nodos (todas las horas).
+              Variación media de presión simulada en {comparison.total_nodes} nodos (todas las horas).
             </span>
           </div>
           <div className="text-right">
             <span className="text-xs font-bold text-fg-muted block">Delta Promedio</span>
-            {comparacion.presion_promedio_delta == null ? (
+            {comparison.mean_pressure_delta == null ? (
               <span className="text-lg font-bold text-fg-subtle">—</span>
             ) : (
               <span className={`text-lg font-bold tabular-nums ${
-                comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-status-warning"
+                comparison.mean_pressure_delta >= 0 ? "text-fg" : "text-status-warning"
               }`}>
-                {comparacion.presion_promedio_delta > 0 ? "+" : ""}
-                {comparacion.presion_promedio_delta.toFixed(2)} mca
+                {comparison.mean_pressure_delta > 0 ? "+" : ""}
+                {comparison.mean_pressure_delta.toFixed(2)} mca
               </span>
             )}
           </div>
@@ -177,7 +177,7 @@ export default function ComparisonView() {
           {/* Nodos que Mejoran */}
           <MetricTile
             title="Nodos que Mejoran"
-            value={comparacion.nodos_mejoran}
+            value={comparison.improved_nodes}
             unit=""
             iconName="TrendingUp"
             deltaType="positive"
@@ -187,7 +187,7 @@ export default function ComparisonView() {
           {/* Total de nodos analizados por el motor */}
           <MetricTile
             title="Nodos analizados"
-            value={comparacion.total_nodos}
+            value={comparison.total_nodes}
             unit=""
             iconName="HelpCircle"
             deltaType="neutral"
@@ -197,7 +197,7 @@ export default function ComparisonView() {
           {/* Degradación Leve */}
           <MetricTile
             title="Leve o sin cambio (−5 a 0 mca)"
-            value={comparacion.nodos_empeoran_leve}
+            value={comparison.mildly_worsened_nodes}
             unit=""
             iconName="TrendingDown"
             deltaType="negative"
@@ -207,7 +207,7 @@ export default function ComparisonView() {
           {/* Degradación Crítica */}
           <MetricTile
             title="Degradación crítica (≤ −5 mca)"
-            value={comparacion.nodos_empeoran_critico}
+            value={comparison.critically_worsened_nodes}
             unit=""
             iconName="AlertOctagon"
             deltaType="negative"

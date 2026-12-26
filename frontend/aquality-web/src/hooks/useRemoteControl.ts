@@ -2,7 +2,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { traerTodasLasPaginas } from "@/lib/api/paginate";
+import { fetchAllPages } from "@/lib/api/paginate";
 import { describeApiError } from "@/lib/api/errors";
 import { toast } from "sonner";
 import { fmtDateTime } from "@/lib/format";
@@ -10,104 +10,104 @@ import { fmtDateTime } from "@/lib/format";
 // ──────────────────────────────────────────────────────────────────────
 // TELE-CONTROL VIRTUAL — datos 100 % reales (Semana 1, auditoría R4)
 //
-// Dispositivos: válvulas y bombas de GET /red/tuberias?tipo=valve,pump
+// Dispositivos: válvulas y bombas de GET /network-elements/pipes?tipo=valve,pump
 //   (en EPANET son ENLACES, no nodos). Su estado inicial sale del .inp.
 // Operación: flujo SCADA del backend con simulación previa en Celery:
-//   POST /scada/control/valvula/{id}  → comando 'pendiente_simulacion'
-//   GET  /scada/control/comandos/{id} → 'simulacion_exitosa' | 'rechazado'
+//   POST /scada/control/valves/{id}  → comando 'pendiente_simulacion'
+//   GET  /scada/control/commands/{id} → 'simulacion_exitosa' | 'rechazado'
 //                                       | 'simulacion_fallida'
 //   POST /comandos/{id}/aprobar       → 'ejecutado'
 //   POST /comandos/{id}/rechazar      → 'rechazado'
 // Si algo falla se muestra el error: NUNCA se inventan resultados.
 // ──────────────────────────────────────────────────────────────────────
 
-export type TipoDispositivo = "valve" | "pump";
-export type EstadoDispositivo = "open" | "closed";
+export type DeviceType = "valve" | "pump";
+export type DeviceStatus = "open" | "closed";
 
-export type Dispositivo = {
+export type Device = {
   id: string;
-  tipo: TipoDispositivo;
+  type: DeviceType;
   /** Estado operativo: último comando ejecutado o, si no hay, estado inicial del .inp */
-  estado: EstadoDispositivo;
+  status: DeviceStatus;
   /** Origen del estado mostrado */
-  fuenteEstado: "modelo" | "comando";
-  diametro_mm: number | null;
+  statusSource: "modelo" | "comando";
+  diameter_mm: number | null;
   /** Tramo hidráulico: nodo inicial → nodo final */
-  zona: string;
+  zone: string;
   lon: number | null;
   lat: number | null;
 };
 
-export type HistorialEntry = {
+export type HistoryEntry = {
   id: string;
-  comandoId: number;
+  commandId: number;
   timestamp: string;
-  dispositivoId: string;
-  tipoDispositivo: TipoDispositivo | null;
-  estadoSolicitado: EstadoDispositivo;
-  estadoComando: string;
+  deviceId: string;
+  typeOfDevice: DeviceType | null;
+  requestedStatus: DeviceStatus;
+  commandStatus: string;
   deltaPMax: number | null;
 };
 
-export type SimulacionImpacto = {
+export type SimulationImpact = {
   /** `null`: la simulación no dio el dato (nunca 0 supuesto). */
-  nodosAfectados: number | null;
-  nodosCriticos: number | null;
-  deltaPresionMax: number | null;
-  riesgo: "bajo" | "medio" | "alto" | "desconocido";
-  detalles: Array<{ nodo_id: string; presion_delta_mca: number }>;
+  affectedNodes: number | null;
+  criticalNodes: number | null;
+  maxPressureDelta: number | null;
+  risk: "bajo" | "medio" | "alto" | "desconocido";
+  details: Array<{ node_id: string; pressure_delta_mwc: number }>;
 };
 
-type TelecontrolState = "idle" | "simulando" | "completado" | "error";
+type RemoteControlState = "idle" | "simulando" | "completado" | "error";
 
-type ComandoApi = {
+type ApiCommand = {
   id: number;
-  valvula_id: string;
-  estado_solicitado: EstadoDispositivo;
-  estado: string;
-  riesgo_alto: boolean;
-  nodos_afectados: number | null;
-  delta_max_negativo: number | null;
-  simulacion_previa: {
-    nodos_criticos?: number;
-    delta_min_mca?: number;
-    top_criticos?: Array<{ nodo_id: string; delta_mca: number }>;
+  valve_id: string;
+  requested_status: DeviceStatus;
+  status: string;
+  is_high_risk: boolean;
+  affected_nodes: number | null;
+  max_negative_delta: number | null;
+  prior_simulation: {
+    critical_nodes?: number;
+    min_delta_mwc?: number;
+    top_critical?: Array<{ node_id: string; delta_mwc: number }>;
     error?: string;
   } | null;
-  motivo_rechazo: string | null;
-  creado_en: string | null;
-  ejecutado_en: string | null;
+  rejection_reason: string | null;
+  created_at: string | null;
+  executed_at: string | null;
 };
 
-const ESTADOS_FINALES_SIMULACION = new Set(["simulacion_exitosa", "rechazado", "simulacion_fallida"]);
+const FINAL_SIMULATION_STATUSES = new Set(["simulacion_exitosa", "rechazado", "simulacion_fallida"]);
 
-function impactoDesdeComando(cmd: ComandoApi): SimulacionImpacto {
-  const sim = cmd.simulacion_previa ?? {};
-  const deltaMin = sim.delta_min_mca ?? cmd.delta_max_negativo;
+function impactFromCommand(cmd: ApiCommand): SimulationImpact {
+  const sim = cmd.prior_simulation ?? {};
+  const deltaMin = sim.min_delta_mwc ?? cmd.max_negative_delta;
   const deltaAbs = deltaMin == null ? null : Math.abs(Math.min(0, deltaMin));
   return {
-    nodosAfectados: cmd.nodos_afectados ?? null,
-    nodosCriticos: sim.nodos_criticos ?? null,
-    deltaPresionMax: deltaAbs == null ? null : Number(deltaAbs.toFixed(2)),
-    riesgo: cmd.riesgo_alto ? "alto" : deltaAbs == null ? "desconocido" : deltaAbs > 5 ? "medio" : "bajo",
-    detalles: (sim.top_criticos ?? []).map((d) => ({
-      nodo_id: d.nodo_id,
-      presion_delta_mca: d.delta_mca,
+    affectedNodes: cmd.affected_nodes ?? null,
+    criticalNodes: sim.critical_nodes ?? null,
+    maxPressureDelta: deltaAbs == null ? null : Number(deltaAbs.toFixed(2)),
+    risk: cmd.is_high_risk ? "alto" : deltaAbs == null ? "desconocido" : deltaAbs > 5 ? "medio" : "bajo",
+    details: (sim.top_critical ?? []).map((d) => ({
+      node_id: d.node_id,
+      pressure_delta_mwc: d.delta_mwc,
     })),
   };
 }
 
-/** Propiedades de cada feature de GET /red/tuberias que usa esta pantalla. */
+/** Propiedades de cada feature de GET /network-elements/pipes que usa esta pantalla. */
 type LinkProperties = {
   id: string | number;
-  tipo: string;
-  estado_inicial?: EstadoDispositivo | null;
-  diametro_mm?: number | null;
-  nodo_inicio_id?: string | null;
-  nodo_fin_id?: string | null;
+  type: string;
+  initial_status?: DeviceStatus | null;
+  diameter_mm?: number | null;
+  start_node_id?: string | null;
+  end_node_id?: string | null;
 };
 
-function primeraCoordenada(geometry: GeoJSON.Geometry | null): [number, number] | null {
+function firstCoordinate(geometry: GeoJSON.Geometry | null): [number, number] | null {
   const coords = geometry?.type === "LineString" ? geometry.coordinates : null;
   if (coords?.[0] && coords[0].length >= 2) {
     return [Number(coords[0][0]), Number(coords[0][1])];
@@ -115,34 +115,34 @@ function primeraCoordenada(geometry: GeoJSON.Geometry | null): [number, number] 
   return null;
 }
 
-export function useTelecontrol(redId: number | null, redCodigo: string | null) {
+export function useRemoteControl(networkId: number | null, networkCode: string | null) {
   const queryClient = useQueryClient();
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
-  const [telecontrolState, setTelecontrolState] = useState<TelecontrolState>("idle");
-  const [comandoActivo, setComandoActivo] = useState<number | null>(null);
-  const [impacto, setImpacto] = useState<SimulacionImpacto | null>(null);
-  const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
+  const [remoteControlState, setRemoteControlState] = useState<RemoteControlState>("idle");
+  const [activeCommand, setActiveCommand] = useState<number | null>(null);
+  const [impact, setImpact] = useState<SimulationImpact | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // ─── 1. Enlaces controlables reales (válvulas y bombas) ───
-  const enlacesQuery = useQuery({
-    queryKey: ["telecontrol-enlaces", redId],
-    enabled: redId != null,
+  const linksQuery = useQuery({
+    queryKey: ["remote-control-links", networkId],
+    enabled: networkId != null,
     queryFn: async () => {
       // Todas las páginas: sin tope de 1 000 válvulas y bombas (F25)
-      const features = await traerTodasLasPaginas<LinkProperties>("/red/tuberias", {
-        red_id: redId,
-        tipo: "valve,pump",
+      const features = await fetchAllPages<LinkProperties>("/network-elements/pipes", {
+        network_id: networkId,
+        type: "valve,pump",
       });
-      return features.map((f): Omit<Dispositivo, "estado" | "fuenteEstado"> & { estadoInicial: EstadoDispositivo | null } => {
+      return features.map((f): Omit<Device, "status" | "statusSource"> & { initialStatus: DeviceStatus | null } => {
         const p = f.properties;
-        const coord = primeraCoordenada(f.geometry);
+        const coord = firstCoordinate(f.geometry);
         return {
           id: String(p.id),
-          tipo: p.tipo === "pump" ? "pump" : "valve",
-          estadoInicial: p.estado_inicial ?? null,
-          diametro_mm: p.diametro_mm ?? null,
-          zona: `${p.nodo_inicio_id ?? "?"} → ${p.nodo_fin_id ?? "?"}`,
+          type: p.type === "pump" ? "pump" : "valve",
+          initialStatus: p.initial_status ?? null,
+          diameter_mm: p.diameter_mm ?? null,
+          zone: `${p.start_node_id ?? "?"} → ${p.end_node_id ?? "?"}`,
           lon: coord?.[0] ?? null,
           lat: coord?.[1] ?? null,
         };
@@ -152,118 +152,118 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
   });
 
   // ─── 2. Comandos SCADA persistidos (historial real) ───
-  const comandosQuery = useQuery<ComandoApi[]>({
-    queryKey: ["telecontrol-comandos", redCodigo],
-    enabled: !!redCodigo,
+  const commandsQuery = useQuery<ApiCommand[]>({
+    queryKey: ["remote-control-commands", networkCode],
+    enabled: !!networkCode,
     queryFn: async () => {
-      const { data } = await apiClient.get<{ comandos: ComandoApi[] }>("/scada/control/comandos", {
-        params: { red_codigo: redCodigo },
+      const { data } = await apiClient.get<{ commands: ApiCommand[] }>("/scada/control/commands", {
+        params: { network_code: networkCode },
       });
-      return data?.comandos ?? [];
+      return data?.commands ?? [];
     },
     staleTime: 15000,
   });
 
-  const dispositivos: Dispositivo[] = useMemo(() => {
-    const enlaces = enlacesQuery.data ?? [];
-    const comandos = comandosQuery.data ?? [];
+  const devices: Device[] = useMemo(() => {
+    const links = linksQuery.data ?? [];
+    const commands = commandsQuery.data ?? [];
     // Último comando EJECUTADO por dispositivo (lista viene DESC por fecha)
-    const ultimoEjecutado = new Map<string, EstadoDispositivo>();
-    for (const c of comandos) {
-      if (c.estado === "ejecutado" && !ultimoEjecutado.has(c.valvula_id)) {
-        ultimoEjecutado.set(c.valvula_id, c.estado_solicitado);
+    const lastExecuted = new Map<string, DeviceStatus>();
+    for (const c of commands) {
+      if (c.status === "ejecutado" && !lastExecuted.has(c.valve_id)) {
+        lastExecuted.set(c.valve_id, c.requested_status);
       }
     }
-    return enlaces
-      .filter((e) => e.estadoInicial != null || ultimoEjecutado.has(e.id))
+    return links
+      .filter((e) => e.initialStatus != null || lastExecuted.has(e.id))
       .map((e) => {
-        const ejecutado = ultimoEjecutado.get(e.id);
+        const executed = lastExecuted.get(e.id);
         return {
           id: e.id,
-          tipo: e.tipo,
-          estado: (ejecutado ?? e.estadoInicial) as EstadoDispositivo,
-          fuenteEstado: ejecutado ? "comando" : "modelo",
-          diametro_mm: e.diametro_mm,
-          zona: e.zona,
+          type: e.type,
+          status: (executed ?? e.initialStatus) as DeviceStatus,
+          statusSource: executed ? "comando" : "modelo",
+          diameter_mm: e.diameter_mm,
+          zone: e.zone,
           lon: e.lon,
           lat: e.lat,
         };
       });
-  }, [enlacesQuery.data, comandosQuery.data]);
+  }, [linksQuery.data, commandsQuery.data]);
 
-  const historial: HistorialEntry[] = useMemo(() => {
-    const tipos = new Map((enlacesQuery.data ?? []).map((e) => [e.id, e.tipo as TipoDispositivo]));
-    return (comandosQuery.data ?? []).slice(0, 10).map((c) => ({
+  const history: HistoryEntry[] = useMemo(() => {
+    const types = new Map((linksQuery.data ?? []).map((e) => [e.id, e.type as DeviceType]));
+    return (commandsQuery.data ?? []).slice(0, 10).map((c) => ({
       id: `CMD-${c.id}`,
-      comandoId: c.id,
-      timestamp: c.creado_en
-        ? fmtDateTime(c.creado_en)
+      commandId: c.id,
+      timestamp: c.created_at
+        ? fmtDateTime(c.created_at)
         : "—",
-      dispositivoId: c.valvula_id,
-      tipoDispositivo: tipos.get(c.valvula_id) ?? null,
-      estadoSolicitado: c.estado_solicitado,
-      estadoComando: c.estado,
-      deltaPMax: c.delta_max_negativo,
+      deviceId: c.valve_id,
+      typeOfDevice: types.get(c.valve_id) ?? null,
+      requestedStatus: c.requested_status,
+      commandStatus: c.status,
+      deltaPMax: c.max_negative_delta,
     }));
-  }, [comandosQuery.data, enlacesQuery.data]);
+  }, [commandsQuery.data, linksQuery.data]);
 
-  const fallar = useCallback((err: unknown, contexto: string) => {
+  const fail = useCallback((err: unknown, context: string) => {
     const msg = describeApiError(err);
-    setErrorMensaje(`${contexto}: ${msg}`);
-    setTelecontrolState("error");
-    toast.error(contexto, { description: msg });
+    setErrorMessage(`${context}: ${msg}`);
+    setRemoteControlState("error");
+    toast.error(context, { description: msg });
   }, []);
 
   // ─── 3. Solicitar operación (crea comando + simulación previa) ───
-  const operarMutation = useMutation<
+  const operateMutation = useMutation<
     number,
     unknown,
-    { dispositivoId: string; nuevoEstado: EstadoDispositivo }
+    { deviceId: string; newStatus: DeviceStatus }
   >({
-    mutationFn: async ({ dispositivoId, nuevoEstado }) => {
-      if (!redCodigo) throw new Error("No hay una red seleccionada");
-      const { data } = await apiClient.post<{ comando_id?: number }>(
-        `/scada/control/valvula/${encodeURIComponent(dispositivoId)}`,
-        { estado: nuevoEstado, confirmar: true, red_codigo: redCodigo }
+    mutationFn: async ({ deviceId, newStatus }) => {
+      if (!networkCode) throw new Error("No hay una red seleccionada");
+      const { data } = await apiClient.post<{ command_id?: number }>(
+        `/scada/control/valves/${encodeURIComponent(deviceId)}`,
+        { status: newStatus, confirm: true, network_code: networkCode }
       );
-      if (typeof data?.comando_id !== "number") {
+      if (typeof data?.command_id !== "number") {
         throw new Error("El backend no devolvió un comando_id");
       }
-      return data.comando_id;
+      return data.command_id;
     },
     onMutate: () => {
-      setErrorMensaje(null);
-      setImpacto(null);
+      setErrorMessage(null);
+      setImpact(null);
     },
-    onSuccess: (comandoId) => {
-      setComandoActivo(comandoId);
-      setTelecontrolState("simulando");
-      queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+    onSuccess: (commandId) => {
+      setActiveCommand(commandId);
+      setRemoteControlState("simulando");
+      queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
     },
-    onError: (err) => fallar(err, "No se pudo solicitar la operación"),
+    onError: (err) => fail(err, "No se pudo solicitar la operación"),
   });
 
   // ─── 4. Polling del comando hasta que termine la simulación previa ───
   useQuery({
-    queryKey: ["telecontrol-comando", comandoActivo],
-    enabled: comandoActivo != null && telecontrolState === "simulando",
+    queryKey: ["remote-control-command", activeCommand],
+    enabled: activeCommand != null && remoteControlState === "simulando",
     queryFn: async () => {
       try {
-        const { data } = await apiClient.get<ComandoApi>(`/scada/control/comandos/${comandoActivo}`);
-        if (!ESTADOS_FINALES_SIMULACION.has(data.estado)) return data;
+        const { data } = await apiClient.get<ApiCommand>(`/scada/control/commands/${activeCommand}`);
+        if (!FINAL_SIMULATION_STATUSES.has(data.status)) return data;
 
-        if (data.estado === "simulacion_fallida") {
-          const detalle = data.simulacion_previa?.error ?? data.motivo_rechazo ?? "sin detalle";
-          setErrorMensaje(`La simulación previa falló en el servidor: ${detalle}`);
-          setTelecontrolState("error");
+        if (data.status === "simulacion_fallida") {
+          const detail = data.prior_simulation?.error ?? data.rejection_reason ?? "sin detalle";
+          setErrorMessage(`La simulación previa falló en el servidor: ${detail}`);
+          setRemoteControlState("error");
         } else {
-          setImpacto(impactoDesdeComando(data));
-          setTelecontrolState("completado");
+          setImpact(impactFromCommand(data));
+          setRemoteControlState("completado");
         }
-        queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+        queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
         return data;
       } catch (err) {
-        fallar(err, "No se pudo consultar el resultado de la simulación");
+        fail(err, "No se pudo consultar el resultado de la simulación");
         return null;
       }
     },
@@ -271,107 +271,107 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
     staleTime: 0,
   });
 
-  const limpiar = useCallback(() => {
-    setComandoActivo(null);
-    setImpacto(null);
-    setErrorMensaje(null);
-    setTelecontrolState("idle");
+  const clear = useCallback(() => {
+    setActiveCommand(null);
+    setImpact(null);
+    setErrorMessage(null);
+    setRemoteControlState("idle");
   }, []);
 
   // ─── 5. Aprobar el comando simulado ───
-  const aplicarCambio = useCallback(
-    async (dispositivoId: string, nuevoEstado: EstadoDispositivo) => {
-      if (comandoActivo == null) return;
+  const applyChange = useCallback(
+    async (deviceId: string, newStatus: DeviceStatus) => {
+      if (activeCommand == null) return;
       try {
-        await apiClient.post(`/scada/control/comandos/${comandoActivo}/aprobar`);
+        await apiClient.post(`/scada/control/commands/${activeCommand}/approve`);
         toast.success(
-          `Comando registrado: ${dispositivoId} → ${nuevoEstado === "open" ? "abierto" : "cerrado"}`,
+          `Comando registrado: ${deviceId} → ${newStatus === "open" ? "abierto" : "cerrado"}`,
           { description: "Telecontrol virtual: queda registrado en el gemelo, no actúa sobre equipos físicos." }
         );
-        limpiar();
-        queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+        clear();
+        queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
       } catch (err) {
-        fallar(err, "No se pudo aprobar el comando");
+        fail(err, "No se pudo aprobar el comando");
       }
     },
-    [comandoActivo, limpiar, queryClient, fallar]
+    [activeCommand, clear, queryClient, fail]
   );
 
   // ─── 6. Cancelar: rechaza el comando en el backend (queda auditado) ───
-  const cancelarOperacion = useCallback(async () => {
-    const id = comandoActivo;
-    limpiar();
+  const cancelOperation = useCallback(async () => {
+    const id = activeCommand;
+    clear();
     if (id == null) return;
     try {
-      await apiClient.post(`/scada/control/comandos/${id}/rechazar`, {
-        motivo: "Cancelado por el operador desde Telecontrol",
+      await apiClient.post(`/scada/control/commands/${id}/reject`, {
+        reason: "Cancelado por el operador desde Telecontrol",
       });
-      queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+      queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
       toast.info("Operación cancelada y registrada como rechazada.");
     } catch (err) {
       // Si ya estaba en estado final (p. ej. rechazado por riesgo) no es un error real
       toast.info("Operación cancelada.", { description: describeApiError(err) });
     }
-  }, [comandoActivo, limpiar, queryClient]);
+  }, [activeCommand, clear, queryClient]);
 
   // ─── 6b. F24c (D-M2-10): cancelar desde la lista una orden que no terminó ───
   // (p. ej. "SIMULANDO" sin worker). Pide confirmación; queda rechazada y auditada.
-  const cancelarComando = useCallback(
-    async (id: number, dispositivo: string) => {
-      if (!window.confirm(`¿Cancelar la orden de ${dispositivo}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
+  const cancelCommand = useCallback(
+    async (id: number, device: string) => {
+      if (!window.confirm(`¿Cancelar la orden de ${device}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
       try {
-        await apiClient.post(`/scada/control/comandos/${id}/rechazar`, {
-          motivo: "Cancelada por el operador desde la lista de comandos",
+        await apiClient.post(`/scada/control/commands/${id}/reject`, {
+          reason: "Cancelada por el operador desde la lista de comandos",
         });
         toast.info("Orden cancelada y registrada como rechazada.");
       } catch (err) {
-        fallar(err, "No se pudo cancelar la orden");
+        fail(err, "No se pudo cancelar la orden");
       } finally {
-        queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+        queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
       }
     },
-    [queryClient, fallar]
+    [queryClient, fail]
   );
 
   // ─── 7. Revertir último ejecutado = nuevo comando inverso con simulación ───
-  const revertirUltimo = useCallback(() => {
-    const ultimo = (comandosQuery.data ?? []).find((c) => c.estado === "ejecutado");
-    if (!ultimo) {
+  const revertLast = useCallback(() => {
+    const last = (commandsQuery.data ?? []).find((c) => c.status === "ejecutado");
+    if (!last) {
       toast.warning("No hay comandos ejecutados para revertir.");
       return;
     }
-    const inverso: EstadoDispositivo = ultimo.estado_solicitado === "open" ? "closed" : "open";
+    const inverse: DeviceStatus = last.requested_status === "open" ? "closed" : "open";
     if (!window.confirm(
-      `¿Revertir ${ultimo.valvula_id} a "${inverso === "open" ? "abierto" : "cerrado"}"?\n\n` +
+      `¿Revertir ${last.valve_id} a "${inverse === "open" ? "abierto" : "cerrado"}"?\n\n` +
       "Se creará un comando inverso con su propia simulación previa."
     )) return;
-    setSelectedDeviceId(ultimo.valvula_id);
-    operarMutation.mutate({ dispositivoId: ultimo.valvula_id, nuevoEstado: inverso });
-  }, [comandosQuery.data, operarMutation]);
+    setSelectedDeviceId(last.valve_id);
+    operateMutation.mutate({ deviceId: last.valve_id, newStatus: inverse });
+  }, [commandsQuery.data, operateMutation]);
 
-  const errorCarga = enlacesQuery.error
-    ? describeApiError(enlacesQuery.error)
-    : comandosQuery.error
-    ? describeApiError(comandosQuery.error)
+  const loadError = linksQuery.error
+    ? describeApiError(linksQuery.error)
+    : commandsQuery.error
+    ? describeApiError(commandsQuery.error)
     : null;
 
   return {
-    dispositivos,
-    isLoadingDispositivos: enlacesQuery.isLoading,
-    errorCarga,
-    historial,
-    impacto,
-    errorMensaje,
+    devices,
+    isLoadingDevices: linksQuery.isLoading,
+    loadError,
+    history,
+    impact,
+    errorMessage,
 
-    telecontrolState,
-    isOperando: operarMutation.isPending,
+    remoteControlState,
+    isOperating: operateMutation.isPending,
     selectedDeviceId,
     setSelectedDeviceId,
 
-    operarDispositivo: operarMutation.mutate,
-    aplicarCambio,
-    revertirUltimo,
-    cancelarOperacion,
-    cancelarComando,
+    operateDevice: operateMutation.mutate,
+    applyChange,
+    revertLast,
+    cancelOperation,
+    cancelCommand,
   };
 }

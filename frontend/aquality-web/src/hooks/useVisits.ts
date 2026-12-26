@@ -3,178 +3,178 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
 import {
-  PLAZOS_MS,
-  describirErrorEspera,
-  intervaloMientras,
-  reintentarSiTransitorio,
-  retrasoReintento,
-  usePlazoEspera,
+  TIMEOUTS_MS,
+  describeWaitError,
+  pollInterval,
+  retryIfTransient,
+  retryDelay,
+  useElapsedTimeout,
 } from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
 // Planes de visita de campo preparados desde la oficina (F12).
-//   GET    /visitas/sugerencias?red_id=       puntos sugeridos con su porqué
-//   GET    /visitas/planes?red_id=            planes de la red
-//   POST   /visitas/planes                    crear
-//   GET    /visitas/planes/{id}               detalle
-//   PATCH  /visitas/planes/{id}               nombre, fecha/hora, notas
-//   POST/PATCH/DELETE /visitas/planes/{id}/puntos[/{pid}]
-//   POST   /visitas/planes/{id}/enlaces       enlace de solo lectura (token una vez)
-//   POST   /visitas/planes/{id}/enlaces/{eid}/revocar
-//   POST   /visitas/planes/{id}/enlaces/renovar  generar enlace nuevo (revoca los vigentes)
-//   POST   /visitas/planes/{id}/pdf           hoja imprimible con QR
-//   POST   /visitas/planes/{id}/cerrar        cierre con su resumen de confianza
+//   GET    /visits/suggestions?red_id=       puntos sugeridos con su porqué
+//   GET    /visits/plans?red_id=            planes de la red
+//   POST   /visits/plans                    crear
+//   GET    /visits/plans/{id}               detalle
+//   PATCH  /visits/plans/{id}               nombre, fecha/hora, notas
+//   POST/PATCH/DELETE /visits/plans/{id}/points[/{pid}]
+//   POST   /visits/plans/{id}/links       enlace de solo lectura (token una vez)
+//   POST   /visits/plans/{id}/links/{eid}/revoke
+//   POST   /visits/plans/{id}/links/renew  generar enlace nuevo (revoca los vigentes)
+//   POST   /visits/plans/{id}/pdf           hoja imprimible con QR
+//   POST   /visits/plans/{id}/close        cierre con su resumen de confianza
 // Nada se estima aquí: sin simulación a la hora de la visita el backend
 // devuelve el motivo ("Sin simulación para esa hora").
 // ──────────────────────────────────────────────────────────────────────
 
-export type Motivo = { tipo: string; texto: string; severidad?: string; nivel?: number };
+export type Reason = { type: string; text: string; severity?: string; level?: number };
 
-export type Sugerencia = {
-  nodo_id: string;
-  puntaje: number;
-  motivos: Motivo[];
-  nivel: number | null;
+export type Suggestion = {
+  node_id: string;
+  score: number;
+  reasons: Reason[];
+  level: number | null;
   lat: number | null;
   lon: number | null;
   /** F27b: nodos a pocos metros agrupados en este punto (una sola medición en campo). */
-  cercanos?: { nodo_id: string; distancia_m: number }[];
+  nearby?: { node_id: string; distance_m: number }[];
 };
 
-export type Lectura = {
-  medicion_id: number;
-  fecha_hora: string;
-  presion_mca: number | null;
-  presion_simulada_mca: number | null;
-  delta_mca: number | null;
-  instrumento_codigo: string;
-  tipo_captura: string;
-  operario: string | null;
-  lecturas: number;
+export type Reading = {
+  measurement_id: number;
+  measured_at: string;
+  pressure_mwc: number | null;
+  simulated_pressure_mwc: number | null;
+  delta_mwc: number | null;
+  instrument_code: string;
+  capture_type: string;
+  field_operator: string | null;
+  readings: number;
 };
 
-export type PuntoPlan = {
+export type PlanPoint = {
   id: number;
-  numero: number;
-  nodo_id: string;
-  origen: "sugerido" | "manual";
-  motivos: Motivo[];
-  acceso: string | null;
-  instrumento: string;
+  number: number;
+  node_id: string;
+  origin: "sugerido" | "manual";
+  reasons: Reason[];
+  access: string | null;
+  instrument: string;
   lat: number | null;
   lon: number | null;
-  presion_esperada_mca: number | null;
-  banda_min_mca: number | null;
-  banda_max_mca: number | null;
-  sin_simulacion: string | null;
-  nivel_inicial: number | null;
-  nivel_actual: number | null;
-  lectura: Lectura | null;
+  expected_pressure_mwc: number | null;
+  band_min_mwc: number | null;
+  band_max_mwc: number | null;
+  without_simulation: string | null;
+  initial_level: number | null;
+  current_level: number | null;
+  reading: Reading | null;
 };
 
-export type EnlacePlan = {
+export type PlanLink = {
   id: number;
-  creado_en: string;
-  vence_en: string;
-  revocado_en: string | null;
-  ultimo_uso_en: string | null;
-  usos: number;
-  creado_por: string | null;
-  vigente: boolean;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+  created_by: string | null;
+  is_current: boolean;
 };
 
-export type ResumenCierre = {
-  puntos: number;
-  cubiertos: number;
-  pendientes: string[];
-  comparados: number;
-  sin_comparar: string[];
-  nuevos_n3: string[];
-  en_n3: number;
-  mae_mca: number | null;
-  sesgo_mca: number | null;
-  por_punto: {
-    nodo_id: string;
-    nivel_inicial: number | null;
-    nivel_final: number | null;
-    cubierto: boolean;
-    comparada: boolean;
-    delta_mca: number | null;
+export type ShutdownSummary = {
+  points: number;
+  covered: number;
+  pending: string[];
+  compared: number;
+  not_compared: string[];
+  new_n3: string[];
+  at_n3: number;
+  mae_mwc: number | null;
+  bias_mwc: number | null;
+  by_point: {
+    node_id: string;
+    initial_level: number | null;
+    final_level: number | null;
+    covered: boolean;
+    compared: boolean;
+    delta_mwc: number | null;
   }[];
-  red_antes: Record<string, number> | null;
-  red_despues: Record<string, number>;
-  porcentaje_n3_antes: number | null;
-  porcentaje_n3_despues: number;
-  nota: string;
+  network_before: Record<string, number> | null;
+  network_after: Record<string, number>;
+  n3_percentage_before: number | null;
+  n3_percentage_after: number;
+  note: string;
 };
 
-export type DetallePlan = {
+export type PlanDetail = {
   id: number;
-  nombre: string;
-  notas: string | null;
-  estado: "abierto" | "cerrado";
-  red: { id: number; codigo: string; nombre: string };
-  fecha_visita: string;
-  hora_local: number;
-  creado_por: string | null;
-  creado_en: string;
-  cerrado_por: string | null;
-  cerrado_en: string | null;
-  simulacion: {
-    estado: "pendiente" | "ejecutando" | "lista" | "error";
-    hora: number;
-    modelo_sha256: string | null;
-    calculada_en: string | null;
-    vigente: boolean;
-    motivo: string | null;
+  name: string;
+  notes: string | null;
+  status: "abierto" | "cerrado";
+  network: { id: number; code: string; name: string };
+  visit_date: string;
+  local_hour: number;
+  created_by: string | null;
+  created_at: string;
+  closed_by: string | null;
+  closed_at: string | null;
+  simulation: {
+    status: "pendiente" | "ejecutando" | "lista" | "error";
+    hour: number;
+    model_sha256: string | null;
+    computed_at: string | null;
+    is_current: boolean;
+    reason: string | null;
   };
-  puntos: PuntoPlan[];
-  cobertura: { total: number; cubiertos: number; pendientes: number };
-  resumen_cierre: ResumenCierre | null;
-  enlaces: EnlacePlan[];
+  points: PlanPoint[];
+  coverage: { total: number; covered: number; pending: number };
+  closing_summary: ShutdownSummary | null;
+  links: PlanLink[];
 };
 
-export type PlanResumen = {
+export type PlanSummary = {
   id: number;
-  nombre: string;
-  fecha_visita: string;
-  estado: "abierto" | "cerrado";
-  simulacion_estado: string;
-  creado_en: string;
-  cerrado_en: string | null;
-  creado_por: string | null;
-  puntos: number;
-  cubiertos: number;
+  name: string;
+  visit_date: string;
+  status: "abierto" | "cerrado";
+  simulation_status: string;
+  created_at: string;
+  closed_at: string | null;
+  created_by: string | null;
+  points: number;
+  covered: number;
 };
 
-export type EnlaceCreado = { id: number; token: string; url: string; vence_en: string; aviso?: string };
+export type CreatedLink = { id: number; token: string; url: string; expires_at: string; notice?: string };
 
-const K = "visitas";
+const K = "visits";
 
-export function useSugerencias(redId: number | null, activo: boolean) {
+export function useSuggestions(networkId: number | null, isActive: boolean) {
   return useQuery({
-    queryKey: [K, "sugerencias", redId],
-    queryFn: async () => (await apiClient.get(`/visitas/sugerencias`, { params: { red_id: redId, limite: 60 } })).data as {
-      sugerencias: Sugerencia[];
-      candidatos: number;
-      nodos_con_banda: number;
-      criterio: string;
+    queryKey: [K, "suggestions", networkId],
+    queryFn: async () => (await apiClient.get(`/visits/suggestions`, { params: { network_id: networkId, limit: 60 } })).data as {
+      suggestions: Suggestion[];
+      candidates: number;
+      nodes_with_band: number;
+      criterion: string;
     },
-    enabled: redId != null && activo,
+    enabled: networkId != null && isActive,
     staleTime: 30_000,
   });
 }
 
-export function usePlanes(redId: number | null) {
+export function usePlans(networkId: number | null) {
   return useQuery({
-    queryKey: [K, "planes", redId],
+    queryKey: [K, "plans", networkId],
     queryFn: async () =>
-      ((await apiClient.get(`/visitas/planes`, { params: { red_id: redId } })).data as { planes: PlanResumen[] }).planes,
-    enabled: redId != null,
+      ((await apiClient.get(`/visits/plans`, { params: { network_id: networkId } })).data as { plans: PlanSummary[] }).plans,
+    enabled: networkId != null,
   });
 }
 
-const SIMULACION_EN_CURSO = new Set(["pendiente", "ejecutando"]);
+const SIMULATION_IN_PROGRESS = new Set(["pendiente", "ejecutando"]);
 
 /**
  * Detalle de un plan; mientras la simulación a la hora de la visita está en
@@ -182,110 +182,110 @@ const SIMULACION_EN_CURSO = new Set(["pendiente", "ejecutando"]);
  * sondear ante un error, tiene plazo y expone `errorEspera` y `reintentar`.
  */
 export function usePlan(planId: number | null) {
-  const plazo = usePlazoEspera(planId, PLAZOS_MS.visita);
-  const tareaVigilada = useRef<string | null>(null);
-  const consulta = useQuery({
+  const timeout = useElapsedTimeout(planId, TIMEOUTS_MS.visit);
+  const watchedTask = useRef<string | null>(null);
+  const query = useQuery({
     queryKey: [K, "plan", planId],
     queryFn: async () => {
-      const d = (await apiClient.get(`/visitas/planes/${planId}`)).data as DetallePlan;
-      if (SIMULACION_EN_CURSO.has(d.simulacion.estado)) {
+      const d = (await apiClient.get(`/visits/plans/${planId}`)).data as PlanDetail;
+      if (SIMULATION_IN_PROGRESS.has(d.simulation.status)) {
         // Cada simulación nueva tiene su propio plazo
-        const clave = `${d.simulacion.calculada_en ?? ""}:${d.simulacion.hora}`;
-        if (tareaVigilada.current !== clave) {
-          tareaVigilada.current = clave;
-          plazo.reiniciar();
+        const key = `${d.simulation.computed_at ?? ""}:${d.simulation.hour}`;
+        if (watchedTask.current !== key) {
+          watchedTask.current = key;
+          timeout.restart();
         }
-        plazo.comprobar();
+        timeout.check();
       } else {
-        tareaVigilada.current = null;
+        watchedTask.current = null;
       }
       return d;
     },
     enabled: planId != null,
-    retry: reintentarSiTransitorio,
-    retryDelay: retrasoReintento,
+    retry: retryIfTransient,
+    retryDelay: retryDelay,
     refetchInterval: (q) => {
-      const d = q.state.data as DetallePlan | undefined;
-      return intervaloMientras(!!d && SIMULACION_EN_CURSO.has(d.simulacion.estado), q.state.status, 2000);
+      const d = q.state.data as PlanDetail | undefined;
+      return pollInterval(!!d && SIMULATION_IN_PROGRESS.has(d.simulation.status), q.state.status, 2000);
     },
   });
-  const { refetch } = consulta;
-  const reintentar = () => {
-    plazo.reiniciar();
+  const { refetch } = query;
+  const retry = () => {
+    timeout.restart();
     void refetch();
   };
   return {
-    ...consulta,
-    errorEspera: consulta.isError ? describirErrorEspera(consulta.error) : null,
-    reintentar,
+    ...query,
+    waitError: query.isError ? describeWaitError(query.error) : null,
+    retry,
   };
 }
 
-function useInvalidar() {
+function useInvalidate() {
   const qc = useQueryClient();
-  return (plan?: DetallePlan) => {
+  return (plan?: PlanDetail) => {
     if (plan) qc.setQueryData([K, "plan", plan.id], plan);
-    qc.invalidateQueries({ queryKey: [K, "planes"] });
+    qc.invalidateQueries({ queryKey: [K, "plans"] });
   };
 }
 
-export function useCrearPlan() {
-  const inv = useInvalidar();
+export function useCreatePlan() {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (body: { red_id: number; nombre: string; fecha_visita: string; notas?: string; nodos: string[] }) =>
-      (await apiClient.post(`/visitas/planes`, body)).data as DetallePlan,
+    mutationFn: async (body: { network_id: number; name: string; visit_date: string; notes?: string; nodes: string[] }) =>
+      (await apiClient.post(`/visits/plans`, body)).data as PlanDetail,
     onSuccess: inv,
   });
 }
 
-export function useEditarPlan(planId: number) {
-  const inv = useInvalidar();
+export function useEditPlan(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (body: { nombre?: string; fecha_visita?: string; notas?: string | null }) =>
-      (await apiClient.patch(`/visitas/planes/${planId}`, body)).data as DetallePlan,
+    mutationFn: async (body: { name?: string; visit_date?: string; notes?: string | null }) =>
+      (await apiClient.patch(`/visits/plans/${planId}`, body)).data as PlanDetail,
     onSuccess: inv,
   });
 }
 
-export function useAgregarPunto(planId: number) {
-  const inv = useInvalidar();
+export function useAddPoint(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (body: { nodo_id: string; acceso?: string; instrumento?: string }) =>
-      (await apiClient.post(`/visitas/planes/${planId}/puntos`, body)).data as DetallePlan,
+    mutationFn: async (body: { node_id: string; access?: string; instrument?: string }) =>
+      (await apiClient.post(`/visits/plans/${planId}/points`, body)).data as PlanDetail,
     onSuccess: inv,
   });
 }
 
-export function useEditarPunto(planId: number) {
-  const inv = useInvalidar();
+export function useEditPoint(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async ({ id, ...body }: { id: number; acceso?: string; instrumento?: string }) =>
-      (await apiClient.patch(`/visitas/planes/${planId}/puntos/${id}`, body)).data as DetallePlan,
+    mutationFn: async ({ id, ...body }: { id: number; access?: string; instrument?: string }) =>
+      (await apiClient.patch(`/visits/plans/${planId}/points/${id}`, body)).data as PlanDetail,
     onSuccess: inv,
   });
 }
 
-export function useQuitarPunto(planId: number) {
-  const inv = useInvalidar();
+export function useRemovePoint(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (id: number) => (await apiClient.delete(`/visitas/planes/${planId}/puntos/${id}`)).data as DetallePlan,
+    mutationFn: async (id: number) => (await apiClient.delete(`/visits/plans/${planId}/points/${id}`)).data as PlanDetail,
     onSuccess: inv,
   });
 }
 
-export function useSimularPlan(planId: number) {
+export function useSimulatePlan(planId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => (await apiClient.post(`/visitas/planes/${planId}/simular`)).data,
+    mutationFn: async () => (await apiClient.post(`/visits/plans/${planId}/simulate`)).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
   });
 }
 
-export function useCrearEnlace(planId: number) {
+export function useCreateLink(planId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dias: number) =>
-      (await apiClient.post(`/visitas/planes/${planId}/enlaces`, { dias })).data as EnlaceCreado,
+    mutationFn: async (days: number) =>
+      (await apiClient.post(`/visits/plans/${planId}/links`, { days })).data as CreatedLink,
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
   });
 }
@@ -294,22 +294,22 @@ export function useCrearEnlace(planId: number) {
  * "Generar enlace nuevo" (paso 0 de F10a): revoca los enlaces vigentes del plan
  * y crea uno. Queda en la bitácora de accesos.
  */
-export function useRenovarEnlace(planId: number) {
+export function useRenewLink(planId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dias: number) =>
-      (await apiClient.post(`/visitas/planes/${planId}/enlaces/renovar`, { dias })).data as EnlaceCreado & {
-        revocados: number[];
+    mutationFn: async (days: number) =>
+      (await apiClient.post(`/visits/plans/${planId}/links/renew`, { days })).data as CreatedLink & {
+        revoked: number[];
       },
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
   });
 }
 
-export function useRevocarEnlace(planId: number) {
-  const inv = useInvalidar();
+export function useRevokeLink(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (enlaceId: number) =>
-      (await apiClient.post(`/visitas/planes/${planId}/enlaces/${enlaceId}/revocar`)).data as DetallePlan,
+    mutationFn: async (linkId: number) =>
+      (await apiClient.post(`/visits/plans/${planId}/links/${linkId}/revoke`)).data as PlanDetail,
     onSuccess: inv,
   });
 }
@@ -319,11 +319,11 @@ export function useRevocarEnlace(planId: number) {
  * si el plan ya tiene un enlace vigente, el servidor lo reutiliza (`nuevo:
  * false`); solo crea uno si no hay ninguno.
  */
-export function useDescargarPdf(planId: number) {
+export function useDownloadPdf(planId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dias: number) => {
-      const r = await apiClient.post(`/visitas/planes/${planId}/pdf`, { dias }, { responseType: "blob" });
+    mutationFn: async (days: number) => {
+      const r = await apiClient.post(`/visits/plans/${planId}/pdf`, { days }, { responseType: "blob" });
       const url = window.URL.createObjectURL(new Blob([r.data], { type: "application/pdf" }));
       const a = document.createElement("a");
       a.href = url;
@@ -333,19 +333,19 @@ export function useDescargarPdf(planId: number) {
       a.remove();
       window.URL.revokeObjectURL(url);
       return {
-        enlace: (r.headers["x-enlace-visita"] as string | undefined) ?? null,
-        nuevo: r.headers["x-enlace-visita-nuevo"] === "1",
+        link: (r.headers["x-visit-link"] as string | undefined) ?? null,
+        newItem: r.headers["x-visit-link-new"] === "1",
       };
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
   });
 }
 
-export function useCerrarPlan(planId: number) {
-  const inv = useInvalidar();
+export function useClosePlan(planId: number) {
+  const inv = useInvalidate();
   return useMutation({
-    mutationFn: async (confirmar_pendientes: boolean) =>
-      (await apiClient.post(`/visitas/planes/${planId}/cerrar`, { confirmar_pendientes })).data as DetallePlan,
+    mutationFn: async (confirm_pending: boolean) =>
+      (await apiClient.post(`/visits/plans/${planId}/close`, { confirm_pending })).data as PlanDetail,
     onSuccess: inv,
   });
 }

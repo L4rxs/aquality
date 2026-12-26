@@ -5,13 +5,13 @@ import React from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
-const ReportesPanel = dynamic(() => import("@/features/reports/ReportsPanel"), {
+const ReportsPanel = dynamic(() => import("@/features/reports/ReportsPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={480} />,
 });
 
 // Reportes regulatorios (Semana 4): el enlace "Reportes" de la barra superior
 // apuntaba a una ruta inexistente. Protegida por el AuthGuard del grupo (platform).
-export default function ReportesPage() {
-  return <ReportesPanel />;
+export default function ReportsPage() {
+  return <ReportsPanel />;
 }

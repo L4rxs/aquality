@@ -4,13 +4,13 @@
 import { useEffect, useMemo } from "react";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
-import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
-import { useAuditoriaMapa, type Hallazgo, type Severidad } from "./store";
+import { SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
+import { useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
+import { useMapAudit, type Finding, type Severity } from "./store";
 
 const SRC = "auditoria-red";
-const COLOR_ESTADO: ExpressionSpecification = [
-  "match", ["get", "estado"],
+const STATUS_COLOR: ExpressionSpecification = [
+  "match", ["get", "status"],
   "incumple", MAP_COLORS.alarm,
   "advertencia", MAP_COLORS.warning,
   MAP_COLORS.pipeHover,
@@ -18,81 +18,81 @@ const COLOR_ESTADO: ExpressionSpecification = [
 
 // Tramos y nodos que cumplen en "resultados"; ■/▲ en "símbolos", siempre
 // encima (ver lib/maplibre/layers.ts).
-const CAPAS: CapaEnGrupo[] = [
+const LAYERS: GroupedLayer[] = [
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
       id: "auditoria-tubos", type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": COLOR_ESTADO, "line-width": ["case", ["==", ["get", "estado"], "cumple"], 2.5, 4] },
+      paint: { "line-color": STATUS_COLOR, "line-width": ["case", ["==", ["get", "status"], "cumple"], 2.5, 4] },
       layout: { "line-cap": "round", "line-join": "round" },
     },
   },
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
       id: "auditoria-nodos", type: "circle", source: SRC,
-      filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "estado"], "cumple"]],
+      filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "status"], "cumple"]],
       paint: { "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover, "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1 },
     },
   },
   {
-    grupo: "simbolos",
+    group: "simbolos",
     spec: {
       id: "auditoria-formas", type: "symbol", source: SRC,
-      filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "estado"], "cumple"]],
+      filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "status"], "cumple"]],
       layout: {
-        "icon-image": ["case", ["==", ["get", "estado"], "incumple"], "square-sdf", "triangle-sdf"],
-        "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-image": ["case", ["==", ["get", "status"], "incumple"], "square-sdf", "triangle-sdf"],
+        "icon-size": STATUS_SIZE, "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
-      paint: { "icon-color": COLOR_ESTADO, ...HALO_SIMBOLO },
+      paint: { "icon-color": STATUS_COLOR, ...SYMBOL_HALO },
     },
   },
 ];
-const PESO: Record<Severidad, number> = { incumple: 3, advertencia: 2, informativo: 1 };
+const WEIGHT: Record<Severity, number> = { incumple: 3, advertencia: 2, informativo: 1 };
 
 /**
  * Mapa de hallazgos (semáforo normativo) de la red auditada. Cumple = gris
  * neutro; advertencia = ▲ ámbar; incumple = ■ rojo (doble codificación de
  * DESIGN.md). Los tramos toman el color de su peor hallazgo.
  */
-export default function HallazgosLayer() {
+export default function FindingsLayer() {
   const { mapInstance } = useMapInstanceStore();
-  const red = useAuditoriaMapa((s) => s.red);
-  const hallazgos = useAuditoriaMapa((s) => s.hallazgos);
-  const visibles = useAuditoriaMapa((s) => s.severidadesVisibles);
-  const activo = useAuditoriaMapa((s) => s.hallazgoActivo);
+  const network = useMapAudit((s) => s.network);
+  const findings = useMapAudit((s) => s.findings);
+  const visible = useMapAudit((s) => s.visibleSeverities);
+  const isActive = useMapAudit((s) => s.activeFinding);
 
-  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
-    if (!red) return null;
-    const peor = new Map<string, Hallazgo>();
-    for (const h of hallazgos) {
-      if (!visibles.includes(h.severidad)) continue;
-      const prev = peor.get(h.elemento_id);
-      if (!prev || PESO[h.severidad] > PESO[prev.severidad]) peor.set(h.elemento_id, h);
+  const data = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!network) return null;
+    const worst = new Map<string, Finding>();
+    for (const h of findings) {
+      if (!visible.includes(h.severity)) continue;
+      const prev = worst.get(h.element_id);
+      if (!prev || WEIGHT[h.severity] > WEIGHT[prev.severity]) worst.set(h.element_id, h);
     }
     return {
       type: "FeatureCollection",
-      features: red.features.map((f) => {
-        const h = peor.get(f.properties.id);
+      features: network.features.map((f) => {
+        const h = worst.get(f.properties.id);
         return {
           ...f,
           properties: {
             ...f.properties,
-            estado: h ? h.severidad : "cumple",
-            mensaje: h?.mensaje ?? "",
+            status: h ? h.severity : "cumple",
+            message: h?.message ?? "",
           },
         };
       }),
     };
-  }, [red, hallazgos, visibles]);
+  }, [network, findings, visible]);
 
-  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
+  useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
 
   // Encuadrar la red auditada al cargarla
   useEffect(() => {
-    if (!mapInstance || !red || red.features.length === 0) return;
+    if (!mapInstance || !network || network.features.length === 0) return;
     let [minx, miny, maxx, maxy] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const f of red.features) {
+    for (const f of network.features) {
       const cs = f.geometry.type === "Point" ? [f.geometry.coordinates] : f.geometry.coordinates;
       for (const [x, y] of cs) {
         minx = Math.min(minx, x); miny = Math.min(miny, y); maxx = Math.max(maxx, x); maxy = Math.max(maxy, y);
@@ -101,14 +101,14 @@ export default function HallazgosLayer() {
     if (Number.isFinite(minx)) {
       mapInstance.fitBounds([[minx, miny], [maxx, maxy]], { padding: 80, duration: 800, maxZoom: 17 });
     }
-  }, [mapInstance, red]);
+  }, [mapInstance, network]);
 
   // Ir al hallazgo seleccionado en el panel
   useEffect(() => {
-    if (mapInstance && activo?.lon != null && activo.lat != null) {
-      mapInstance.flyTo({ center: [activo.lon, activo.lat], zoom: 17, duration: 900 });
+    if (mapInstance && isActive?.lon != null && isActive.lat != null) {
+      mapInstance.flyTo({ center: [isActive.lon, isActive.lat], zoom: 17, duration: 900 });
     }
-  }, [mapInstance, activo]);
+  }, [mapInstance, isActive]);
 
   return null;
 }

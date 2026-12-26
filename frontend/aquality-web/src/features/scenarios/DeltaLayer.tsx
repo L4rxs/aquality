@@ -9,7 +9,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import maplibregl from "maplibre-gl";
 
 // Coordenadas aproximadas de los 9 nodos clave de Cereté
-const NODO_COORDENADAS: Record<string, { lat: number; lon: number }> = {
+const NODE_COORDINATES: Record<string, { lat: number; lon: number }> = {
   "N-101": { lat: 8.8852, lon: -75.7924 },
   "N-120": { lat: 8.8890, lon: -75.7890 },
   "N-145": { lat: 8.8820, lon: -75.7960 },
@@ -42,10 +42,10 @@ export default function DeltaLayer() {
         type: "nodo",
         properties: {
           id: props.id,
-          tipo: "Junta (Delta Simulación)",
-          elevacion: 12.4 + (props.id.charCodeAt(2) % 5) * 0.3,
-          demanda_base: 1.85,
-          presion_actual: props.presion_mca, // Mostrar presión simulada
+          type: "Junta (Delta Simulación)",
+          elevation: 12.4 + (props.id.charCodeAt(2) % 5) * 0.3,
+          base_demand: 1.85,
+          current_pressure: props.pressure_mwc, // Mostrar presión simulada
         },
       });
     };
@@ -60,7 +60,7 @@ export default function DeltaLayer() {
 
     // 1. Generar Colección GeoJSON con los resultados de presión del escenario
     const features = activeScenarioResults.map((r) => {
-      const coords = NODO_COORDENADAS[r.nodo_id] || { lat: 8.8842, lon: -75.7924 };
+      const coords = NODE_COORDINATES[r.node_id] || { lat: 8.8842, lon: -75.7924 };
       return {
         type: "Feature" as const,
         geometry: {
@@ -68,9 +68,9 @@ export default function DeltaLayer() {
           coordinates: [coords.lon, coords.lat],
         },
         properties: {
-          id: r.nodo_id,
-          presion_delta_mca: r.presion_delta_mca,
-          presion_mca: r.presion_mca,
+          id: r.node_id,
+          pressure_delta_mwc: r.pressure_delta_mwc,
+          pressure_mwc: r.pressure_mwc,
         },
       };
     });
@@ -109,7 +109,7 @@ export default function DeltaLayer() {
           // Mapeo semáforo de 5 colores para los deltas (R13)
           "circle-color": [
             "step",
-            ["get", "presion_delta_mca"],
+            ["get", "pressure_delta_mwc"],
             "#D50000",     // < -5 mca (Degradación Crítica - Rojo)
             -5, "#FF6D00", // -5 a -1 mca (Degradación Leve - Naranja)
             -1, "#9E9E9E", // -1 a +1 mca (Neutral - Gris)
@@ -138,7 +138,7 @@ export default function DeltaLayer() {
           ],
           "circle-color": [
             "step",
-            ["get", "presion_delta_mca"],
+            ["get", "pressure_delta_mwc"],
             "#D50000",
             -5, "#FF6D00",
             -1, "#9E9E9E",

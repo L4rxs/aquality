@@ -4,12 +4,12 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
-import { Dispositivo, TipoDispositivo } from "@/hooks/useRemoteControl";
+import { Device, DeviceType } from "@/hooks/useRemoteControl";
 import { Search, Droplet, Zap, Filter, MapPin } from "lucide-react";
-import { OcupadoEnLinea } from "@/components/status/Busy";
+import { BusyInline } from "@/components/status/Busy";
 
 type DeviceListProps = {
-  dispositivos: Dispositivo[];
+  devices: Device[];
   isLoading: boolean;
   selectedDeviceId: string | null;
   onSelectDevice: (deviceId: string) => void;
@@ -21,26 +21,26 @@ type DeviceListProps = {
 // (una red real puede tener miles de válvulas).
 // ──────────────────────────────────────────────────────────────────────
 
-export const PASO_FILAS = 200;
+export const ROW_STEP = 200;
 
 /** Filas a dibujar: las primeras `n` y, si está más abajo, la seleccionada. */
-export function filasVisibles(filtrados: Dispositivo[], n: number, seleccionado: string | null): Dispositivo[] {
-  const primeras = filtrados.slice(0, n);
-  if (seleccionado && !primeras.some((d) => d.id === seleccionado)) {
-    const sel = filtrados.find((d) => d.id === seleccionado);
-    if (sel) primeras.push(sel);
+export function visibleRows(filtered: Device[], n: number, selected: string | null): Device[] {
+  const first = filtered.slice(0, n);
+  if (selected && !first.some((d) => d.id === selected)) {
+    const sel = filtered.find((d) => d.id === selected);
+    if (sel) first.push(sel);
   }
-  return primeras;
+  return first;
 }
 
 export default function DeviceList({
-  dispositivos,
+  devices,
   isLoading,
   selectedDeviceId,
   onSelectDevice,
 }: DeviceListProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterTipo, setFilterTipo] = useState<TipoDispositivo | "todos">("todos");
+  const [typeFilter, setTypeFilter] = useState<DeviceType | "todos">("todos");
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Zustand: Instancia del mapa para flyTo (R7)
@@ -50,37 +50,37 @@ export default function DeviceList({
   // Sincronización GIS → DeviceList: Al seleccionar en el mapa, resaltar dispositivo (R23)
   useEffect(() => {
     if (selectedElement) {
-      const match = dispositivos.find((d) => d.id === selectedElement.id);
+      const match = devices.find((d) => d.id === selectedElement.id);
       if (match && match.id !== selectedDeviceId) {
         onSelectDevice(match.id);
       }
     }
-  }, [selectedElement, dispositivos, selectedDeviceId, onSelectDevice]);
+  }, [selectedElement, devices, selectedDeviceId, onSelectDevice]);
 
   // Filtrado y búsqueda reactiva
   const filteredDevices = useMemo(() => {
-    return dispositivos.filter((d) => {
-      const matchesTipo = filterTipo === "todos" || d.tipo === filterTipo;
+    return devices.filter((d) => {
+      const typeMatches = typeFilter === "todos" || d.type === typeFilter;
       const matchesSearch =
         searchQuery === "" ||
         d.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        d.zona.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesTipo && matchesSearch;
+        d.zone.toLowerCase().includes(searchQuery.toLowerCase());
+      return typeMatches && matchesSearch;
     });
-  }, [dispositivos, filterTipo, searchQuery]);
+  }, [devices, typeFilter, searchQuery]);
 
   // Dibujo por tramos: se reinicia al cambiar el filtro o la búsqueda
-  const claveFiltro = `${filterTipo}|${searchQuery}`;
-  const [tramo, setTramo] = useState({ clave: claveFiltro, n: PASO_FILAS });
-  const cuantas = tramo.clave === claveFiltro ? tramo.n : PASO_FILAS;
-  const visibles = useMemo(
-    () => filasVisibles(filteredDevices, cuantas, selectedDeviceId),
-    [filteredDevices, cuantas, selectedDeviceId]
+  const filterKey = `${typeFilter}|${searchQuery}`;
+  const [stretch, setStretch] = useState({ key: filterKey, n: ROW_STEP });
+  const howMany = stretch.key === filterKey ? stretch.n : ROW_STEP;
+  const visible = useMemo(
+    () => visibleRows(filteredDevices, howMany, selectedDeviceId),
+    [filteredDevices, howMany, selectedDeviceId]
   );
-  const restantes = Math.max(0, filteredDevices.length - cuantas);
+  const remaining = Math.max(0, filteredDevices.length - howMany);
 
   // Centrar mapa en dispositivo seleccionado (R13)
-  const handleFlyToDevice = (device: Dispositivo) => {
+  const handleFlyToDevice = (device: Device) => {
     if (!mapInstance || device.lon == null || device.lat == null) return;
     mapInstance.flyTo({
       center: [device.lon, device.lat],
@@ -90,7 +90,7 @@ export default function DeviceList({
     });
   };
 
-  const handleRowClick = (device: Dispositivo) => {
+  const handleRowClick = (device: Device) => {
     onSelectDevice(device.id);
     handleFlyToDevice(device);
   };
@@ -99,7 +99,7 @@ export default function DeviceList({
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-fg-muted gap-2">
-        <OcupadoEnLinea className=" w-10 text-fg-muted" />
+        <BusyInline className=" w-10 text-fg-muted" />
         <span className="text-xs tabular-nums">Consultando dispositivos...</span>
       </div>
     );
@@ -123,23 +123,23 @@ export default function DeviceList({
 
         {/* Filtros rápidos de tipo */}
         <div className="flex items-center gap-0.5 shrink-0">
-          {(["todos", "valve", "pump"] as const).map((tipo) => (
+          {(["todos", "valve", "pump"] as const).map((type) => (
             <button
-              key={tipo}
+              key={type}
               type="button"
-              onClick={() => setFilterTipo(tipo)}
-              aria-label={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
-              title={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
-              aria-pressed={filterTipo === tipo}
+              onClick={() => setTypeFilter(type)}
+              aria-label={type === "todos" ? "Todos los dispositivos" : type === "valve" ? "Solo válvulas" : "Solo bombas"}
+              title={type === "todos" ? "Todos los dispositivos" : type === "valve" ? "Solo válvulas" : "Solo bombas"}
+              aria-pressed={typeFilter === type}
               className={`px-2 py-1.5 rounded-md text-xs font-bold   transition-all cursor-pointer border ${
-                filterTipo === tipo
+                typeFilter === type
                   ? "bg-status-info/20 border-status-info/50 text-status-info"
                   : "bg-transparent border-fg/5 text-fg-subtle hover:text-fg-muted hover:border-fg/10"
               }`}
             >
-              {tipo === "todos" ? (
+              {type === "todos" ? (
                 <Filter className="h-3 w-3" />
-              ) : tipo === "valve" ? (
+              ) : type === "valve" ? (
                 <Droplet className="h-3 w-3" />
               ) : (
                 <Zap className="h-3 w-3" />
@@ -162,15 +162,15 @@ export default function DeviceList({
       <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 scrollbar-thin scrollbar-thumb-white/10">
         {filteredDevices.length === 0 ? (
           <div className="flex items-center justify-center h-full text-xs text-fg-subtle">
-            {dispositivos.length === 0
+            {devices.length === 0
               ? "Esta red no tiene válvulas ni bombas en el modelo"
               : "Ningún dispositivo coincide con el filtro"}
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            {visibles.map((device, index) => {
+            {visible.map((device, index) => {
               const isSelected = selectedDeviceId === device.id;
-              const isOpen = device.estado === "open";
+              const isOpen = device.status === "open";
 
               return (
                 <button
@@ -189,12 +189,12 @@ export default function DeviceList({
                     <span className={`tabular-nums font-bold text-xs ${isSelected ? "text-status-info" : "text-fg"}`}>
                       {device.id}
                     </span>
-                    <span className="text-xs text-fg-subtle truncate">{device.zona}</span>
+                    <span className="text-xs text-fg-subtle truncate">{device.zone}</span>
                   </div>
 
                   {/* Columna 2: Tipo */}
                   <div className="flex items-center justify-center">
-                    {device.tipo === "valve" ? (
+                    {device.type === "valve" ? (
                       <div className="flex items-center gap-1 text-status-info">
                         <Droplet className="h-3 w-3" />
                         <span className="text-xs font-bold">VLV</span>
@@ -224,7 +224,7 @@ export default function DeviceList({
 
                   {/* Columna 4: Diámetro real del enlace (no hay presión en un enlace) */}
                   <span className="text-right tabular-nums text-xs font-bold text-fg-muted">
-                    {device.diametro_mm != null ? Math.round(device.diametro_mm) : "—"}
+                    {device.diameter_mm != null ? Math.round(device.diameter_mm) : "—"}
                   </span>
 
                   {/* Columna 5: Localización en mapa */}
@@ -234,14 +234,14 @@ export default function DeviceList({
                 </button>
               );
             })}
-            {restantes > 0 && (
+            {remaining > 0 && (
               <button
                 type="button"
-                onClick={() => setTramo({ clave: claveFiltro, n: cuantas + PASO_FILAS })}
+                onClick={() => setStretch({ key: filterKey, n: howMany + ROW_STEP })}
                 className="mt-1 px-2 py-1.5 rounded-lg text-xs font-bold text-status-info border border-status-info/30 hover:bg-status-info/10 cursor-pointer"
               >
-                Mostrar {Math.min(PASO_FILAS, restantes).toLocaleString("es-CO")} más (quedan{" "}
-                {restantes.toLocaleString("es-CO")})
+                Mostrar {Math.min(ROW_STEP, remaining).toLocaleString("es-CO")} más (quedan{" "}
+                {remaining.toLocaleString("es-CO")})
               </button>
             )}
           </div>
@@ -251,10 +251,10 @@ export default function DeviceList({
       {/* ─── Contador inferior ─── */}
       <div className="flex items-center justify-between px-2 py-1 text-xs text-fg-subtle shrink-0 border-t border-fg/5">
         <span>
-          {filteredDevices.length} de {dispositivos.length} dispositivos
+          {filteredDevices.length} de {devices.length} dispositivos
         </span>
         <span>
-          {dispositivos.filter((d) => d.tipo === "valve").length} válvulas · {dispositivos.filter((d) => d.tipo === "pump").length} bombas
+          {devices.filter((d) => d.type === "valve").length} válvulas · {devices.filter((d) => d.type === "pump").length} bombas
         </span>
       </div>
     </div>

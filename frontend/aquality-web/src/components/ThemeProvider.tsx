@@ -2,7 +2,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { leerConMigracion } from "@/lib/legacyKeys";
+import { readWithMigration } from "@/lib/legacyKeys";
 
 type Theme = "light" | "dark" | "system";
 
@@ -30,7 +30,7 @@ export function ThemeProvider({
 
   // Cargar el tema persistido desde localStorage al montar
   useEffect(() => {
-    const storedTheme = leerConMigracion(localStorage, storageKey) as Theme;
+    const storedTheme = readWithMigration(localStorage, storageKey) as Theme;
     if (storedTheme) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setThemeState(storedTheme);

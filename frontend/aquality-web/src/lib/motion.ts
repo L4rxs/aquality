@@ -5,15 +5,15 @@
  * framer-motion no lee variables CSS. Con "reducir movimiento", `MotionProvider`
  * (`reducedMotion="user"`) deja solo los cambios de opacidad.
  */
-export const DURACION = { rapida: 0.1, normal: 0.15, lenta: 0.3 } as const;
+export const DURATION = { fast: 0.1, normal: 0.15, slow: 0.3 } as const;
 
-export const CURVA_SALIDA_EXPO = [0.16, 1, 0.3, 1] as const;
+export const EXPO_OUT_CURVE = [0.16, 1, 0.3, 1] as const;
 
-export const MOVIMIENTO = {
+export const MOTION = {
   /** Hover y pulsación. */
-  rapido: { duration: DURACION.rapida, ease: "easeOut" },
+  fast: { duration: DURATION.fast, ease: "easeOut" },
   /** Cambios de color y de estado. */
-  normal: { duration: DURACION.normal, ease: CURVA_SALIDA_EXPO },
+  normal: { duration: DURATION.normal, ease: EXPO_OUT_CURVE },
   /** Entrada de paneles, despliegues y pantallas. */
-  panel: { duration: DURACION.lenta, ease: CURVA_SALIDA_EXPO },
+  panel: { duration: DURATION.slow, ease: EXPO_OUT_CURVE },
 } as const;

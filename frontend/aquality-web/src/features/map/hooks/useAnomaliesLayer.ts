@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useEffect } from "react";
 import maplibregl from "maplibre-gl";
-import { Anomalia } from "@/hooks/useAnomalies";
+import { Anomaly } from "@/hooks/useAnomalies";
 import { useScenarioStore } from "@/store/scenarioStore";
 import {
   MAP_COLORS,
-  colorPorEstado,
-  formaPorEstado,
-  ordenPorEstado,
-  tamanoNodo,
+  colorByStatus,
+  shapeByStatus,
+  statusOrder,
+  nodeSize,
   type MapExpression,
-  type UmbralesPresion,
+  type PressureThresholds,
 } from "@/lib/maplibre/styles";
-import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/layers";
-import type { EstadoPresion } from "@/hooks/usePressureStatus";
-import { instanteColombia } from "@/lib/format";
+import { layersReady, NETWORK_READY_EVENT } from "@/lib/maplibre/layers";
+import type { PressureStatus } from "@/hooks/usePressureStatus";
+import { colombiaInstant } from "@/lib/format";
 
 /**
  * Refleja en el mapa las anomalías vigentes a la hora de simulación.
@@ -27,60 +27,60 @@ import { instanteColombia } from "@/lib/format";
  */
 export function useAnomaliesLayer(
   mapInstance: maplibregl.Map | null,
-  anomalias: Anomalia[] | undefined,
-  umbrales: UmbralesPresion,
-  estadoPresion?: EstadoPresion
+  anomalies: Anomaly[] | undefined,
+  thresholds: PressureThresholds,
+  pressureStatus?: PressureStatus
 ) {
   const { simulationDate, simulationHour } = useScenarioStore();
 
   useEffect(() => {
     if (!mapInstance) return;
 
-    const simTime = instanteColombia(simulationDate, simulationHour);
-    const activas = (anomalias ?? []).filter((a) => new Date(a.creada_en) <= simTime);
+    const simTime = colombiaInstant(simulationDate, simulationHour);
+    const active = (anomalies ?? []).filter((a) => new Date(a.created_at) <= simTime);
 
     // Paso 0 de F9: los nodos de las alertas de presión de la última simulación
     // (■ bajo la mínima, ▲ sobre la máxima), los mismos que cuenta el panel.
     // Un nodo en ambas listas queda con la forma más grave.
     const criticalIds = [
       ...new Set([
-        ...activas.filter((a) => a.severidad === "critical").map((a) => a.nodo_id),
-        ...(estadoPresion?.bajo_minimo.nodos ?? []).map((n) => n.nodo_id),
+        ...active.filter((a) => a.severity === "critical").map((a) => a.node_id),
+        ...(pressureStatus?.below_minimum.nodes ?? []).map((n) => n.node_id),
       ]),
     ];
-    const enCritico = new Set(criticalIds);
+    const inCritical = new Set(criticalIds);
     const warningIds = [
       ...new Set([
-        ...activas.filter((a) => a.severidad === "warning").map((a) => a.nodo_id),
-        ...(estadoPresion?.sobre_maximo.nodos ?? []).map((n) => n.nodo_id),
+        ...active.filter((a) => a.severity === "warning").map((a) => a.node_id),
+        ...(pressureStatus?.above_maximum.nodes ?? []).map((n) => n.node_id),
       ]),
-    ].filter((id) => !enCritico.has(id));
+    ].filter((id) => !inCritical.has(id));
 
     // Envuelve la expresión por presión con un "match" por id de nodo anómalo
-    const conAnomalias = (porDefecto: MapExpression, critico: string, advertencia: string) => {
-      if (criticalIds.length === 0 && warningIds.length === 0) return porDefecto;
+    const withAnomalies = (defaultValue: MapExpression, critical: string, warning: string) => {
+      if (criticalIds.length === 0 && warningIds.length === 0) return defaultValue;
       const expr: unknown[] = ["match", ["to-string", ["coalesce", ["get", "id"], ["id"]]]];
-      if (criticalIds.length > 0) expr.push(criticalIds, critico);
-      if (warningIds.length > 0) expr.push(warningIds, advertencia);
-      expr.push(porDefecto);
+      if (criticalIds.length > 0) expr.push(criticalIds, critical);
+      if (warningIds.length > 0) expr.push(warningIds, warning);
+      expr.push(defaultValue);
       return expr as MapExpression;
     };
 
     const update = () => {
-      if (!capasListas(mapInstance) || !mapInstance.getLayer("nodos-junction-layer")) return;
+      if (!layersReady(mapInstance) || !mapInstance.getLayer("nodos-junction-layer")) return;
       try {
         mapInstance.setPaintProperty(
           "nodos-junction-layer",
           "icon-color",
-          conAnomalias(colorPorEstado(umbrales), MAP_COLORS.alarm, MAP_COLORS.warning)
+          withAnomalies(colorByStatus(thresholds), MAP_COLORS.alarm, MAP_COLORS.warning)
         );
         mapInstance.setLayoutProperty(
           "nodos-junction-layer",
           "icon-image",
-          conAnomalias(formaPorEstado(umbrales), "square-sdf", "triangle-sdf")
+          withAnomalies(shapeByStatus(thresholds), "square-sdf", "triangle-sdf")
         );
-        mapInstance.setLayoutProperty("nodos-junction-layer", "icon-size", tamanoNodo(umbrales));
-        mapInstance.setLayoutProperty("nodos-junction-layer", "symbol-sort-key", ordenPorEstado(umbrales));
+        mapInstance.setLayoutProperty("nodos-junction-layer", "icon-size", nodeSize(thresholds));
+        mapInstance.setLayoutProperty("nodos-junction-layer", "symbol-sort-key", statusOrder(thresholds));
       } catch (e) {
         console.warn("[AQUALITY] No se pudo aplicar el estado de anomalías al mapa:", e);
       }
@@ -89,11 +89,11 @@ export function useAnomaliesLayer(
     update();
     // Tras un cambio de mapa base la red se recrea: volver a aplicar una vez
     // (antes se aplicaba en cada `styledata`, que también dispara este cambio).
-    mapInstance.on(EVENTO_RED_LISTA, update);
+    mapInstance.on(NETWORK_READY_EVENT, update);
     return () => {
-      mapInstance.off(EVENTO_RED_LISTA, update);
+      mapInstance.off(NETWORK_READY_EVENT, update);
     };
-  }, [mapInstance, anomalias, estadoPresion, simulationDate, simulationHour, umbrales]);
+  }, [mapInstance, anomalies, pressureStatus, simulationDate, simulationHour, thresholds]);
 
   return null;
 }

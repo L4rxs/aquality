@@ -5,11 +5,11 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
 // Gestión de usuarios (F27b): solo admin. El backend lo exige igual (require_role).
-const UsuariosPanel = dynamic(() => import("@/features/users/UsersPanel"), {
+const UsersPanel = dynamic(() => import("@/features/users/UsersPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={480} />,
 });
 
-export default function UsuariosPage() {
-  return <UsuariosPanel />;
+export default function UsersPage() {
+  return <UsersPanel />;
 }

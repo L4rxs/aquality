@@ -2,134 +2,134 @@
 import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { nombreDeDescarga } from "@/lib/api/downloads";
+import { downloadName } from "@/lib/api/downloads";
 import { describeApiError } from "@/lib/api/errors";
 import {
-  PLAZOS_MS,
-  describirErrorEspera,
-  intervaloMientras,
-  reintentarSiTransitorio,
-  retrasoReintento,
-  usePlazoEspera,
+  TIMEOUTS_MS,
+  describeWaitError,
+  pollInterval,
+  retryIfTransient,
+  retryDelay,
+  useElapsedTimeout,
 } from "@/lib/tasks/wait";
 import { toast } from "sonner";
 
 // ──────────────────────────────────────────────────────────────────────
 // Reportes regulatorios — solo datos del backend (Semana 1, auditoría R4;
-// vista /reportes en la Semana 4).
-//   GET  /reportes/historial?red_codigo=…   historial con SHA-256 e indicadores
-//   POST /reportes/semanal?red_codigo=…     generación asíncrona (Celery)
-//   GET  /reportes/descargar/{id}          PDF verificado contra su SHA-256
+// vista /reports en la Semana 4).
+//   GET  /reports/history?red_codigo=…   historial con SHA-256 e indicadores
+//   POST /reports/weekly?red_codigo=…     generación asíncrona (Celery)
+//   GET  /reports/download/{id}          PDF verificado contra su SHA-256
 // Un indicador sin registros en el periodo llega como null: se muestra
 // "Sin datos", nunca 0.
 // ──────────────────────────────────────────────────────────────────────
 
-export type Estadistica = {
-  registros: number;
-  promedio: number;
-  minimo: number;
-  maximo: number;
-  desde: string | null;
-  hasta: string | null;
-  registros_no_cumplen?: number;
+export type Statistic = {
+  records: number;
+  mean: number;
+  minimum: number;
+  maximum: number;
+  since: string | null;
+  until: string | null;
+  non_compliant_records?: number;
 };
 
-export type Indicadores = {
-  periodo_inicio: string;
-  periodo_fin: string;
-  ianc_pct: Estadistica | null;
-  cloro_residual_mg_l: Estadistica | null;
+export type Indicators = {
+  period_start: string;
+  period_end: string;
+  nrw_pct: Statistic | null;
+  residual_chlorine_mg_l: Statistic | null;
 };
 
-export type ReporteItem = {
+export type ReportItem = {
   id: number;
-  red: string;
-  red_codigo: string;
-  periodo_inicio: string;
-  periodo_fin: string;
-  generado: string;
-  estado: "borrador" | "aprobado" | "bloqueado";
+  network: string;
+  network_code: string;
+  period_start: string;
+  period_end: string;
+  generated: string;
+  status: "borrador" | "aprobado" | "bloqueado";
   sha256: string | null;
   /** Null en reportes anteriores a la Semana 4 (no guardaban indicadores) */
-  indicadores: Indicadores | null;
+  indicators: Indicators | null;
   /** F27: documento firmable del reporte (null en reportes anteriores a F27) */
-  firma?: { documento_id: number; estado: "pendiente_firma" | "firmado" | "anulado"; huella_firma: string | null } | null;
+  signature?: { document_id: number; status: "pendiente_firma" | "firmado" | "anulado"; signature_hash: string | null } | null;
 };
 
-export type EstadoGeneracion = "idle" | "encolado" | "generando" | "error";
+export type GenerationStatus = "idle" | "encolado" | "generando" | "error";
 
-export function useReportes(redCodigo: string | null) {
+export function useReports(networkCode: string | null) {
   const queryClient = useQueryClient();
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-  const [errorGeneracion, setErrorGeneracion] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
 
-  const historial = useQuery<ReporteItem[]>({
-    queryKey: ["reportes-historial", redCodigo],
-    enabled: !!redCodigo,
+  const history = useQuery<ReportItem[]>({
+    queryKey: ["reports-history", networkCode],
+    enabled: !!networkCode,
     queryFn: async () => {
-      const { data } = await apiClient.get<{ total: number; datos: ReporteItem[] }>("/reportes/historial", {
-        params: { red_codigo: redCodigo },
+      const { data } = await apiClient.get<{ total: number; data: ReportItem[] }>("/reports/history", {
+        params: { network_code: networkCode },
       });
-      return data?.datos ?? [];
+      return data?.data ?? [];
     },
     staleTime: 30000,
   });
 
-  const generar = useMutation<{ taskId: string }, unknown, void>({
+  const generate = useMutation<{ taskId: string }, unknown, void>({
     mutationFn: async () => {
-      if (!redCodigo) throw new Error("Seleccione una red hidráulica");
-      const { data } = await apiClient.post("/reportes/semanal", null, { params: { red_codigo: redCodigo } });
+      if (!networkCode) throw new Error("Seleccione una red hidráulica");
+      const { data } = await apiClient.post("/reports/weekly", null, { params: { network_code: networkCode } });
       if (!data?.task_id) throw new Error("El servidor no devolvió un identificador de tarea");
       return { taskId: data.task_id };
     },
-    onMutate: () => setErrorGeneracion(null),
+    onMutate: () => setGenerationError(null),
     onSuccess: ({ taskId }) => setActiveTaskId(taskId),
-    onError: (err) => setErrorGeneracion(describeApiError(err)),
+    onError: (err) => setGenerationError(describeApiError(err)),
   });
 
-  // Estado real de la tarea en Celery (GET /tareas/{id}). Paso 0 de F10a:
+  // Estado real de la tarea en Celery (GET /tasks/{id}). Paso 0 de F10a:
   // reintenta solo errores transitorios; si sigue fallando deja de consultar,
   // muestra el error y permite volver a consultar la misma tarea; tiene plazo.
-  const plazo = usePlazoEspera(activeTaskId, PLAZOS_MS.reporte);
-  const tarea = useQuery<{ state: string; error?: string | null; progress?: number; mensaje?: string | null } | null>({
-    queryKey: ["reporte-task-status", activeTaskId],
+  const timeout = useElapsedTimeout(activeTaskId, TIMEOUTS_MS.report);
+  const task = useQuery<{ state: string; error?: string | null; progress?: number; message?: string | null } | null>({
+    queryKey: ["report-task-status", activeTaskId],
     enabled: !!activeTaskId,
     queryFn: async () => {
-      const { data } = await apiClient.get(`/tareas/${activeTaskId}`);
+      const { data } = await apiClient.get(`/tasks/${activeTaskId}`);
       if (data.state === "SUCCESS") {
         setActiveTaskId(null);
-        await queryClient.invalidateQueries({ queryKey: ["reportes-historial"] });
+        await queryClient.invalidateQueries({ queryKey: ["reports-history"] });
         toast.success("Reporte generado y bloqueado con su huella SHA-256.");
       } else if (data.state === "FAILURE") {
         setActiveTaskId(null);
-        setErrorGeneracion(data.error ? `La generación falló en el servidor: ${data.error}` : "La generación falló en el servidor.");
+        setGenerationError(data.error ? `La generación falló en el servidor: ${data.error}` : "La generación falló en el servidor.");
       } else {
-        plazo.comprobar();
+        timeout.check();
       }
       return data;
     },
-    retry: reintentarSiTransitorio,
-    retryDelay: retrasoReintento,
-    refetchInterval: (q) => intervaloMientras(true, q.state.status, 2000),
+    retry: retryIfTransient,
+    retryDelay: retryDelay,
+    refetchInterval: (q) => pollInterval(true, q.state.status, 2000),
     staleTime: 0,
   });
-  const errorConsulta = activeTaskId && tarea.isError ? describirErrorEspera(tarea.error) : null;
-  const { refetch } = tarea;
-  const reconsultar = useCallback(() => {
-    plazo.reiniciar();
+  const queryError = activeTaskId && task.isError ? describeWaitError(task.error) : null;
+  const { refetch } = task;
+  const refetchTask = useCallback(() => {
+    timeout.restart();
     void refetch();
-  }, [plazo, refetch]);
+  }, [timeout, refetch]);
 
   /** Descarga el PDF y devuelve el SHA-256 verificado por el servidor. */
-  const descargar = useCallback(async (r: ReporteItem): Promise<string> => {
-    const response = await apiClient.get(`/reportes/descargar/${r.id}`, { responseType: "blob" });
+  const download = useCallback(async (r: ReportItem): Promise<string> => {
+    const response = await apiClient.get(`/reports/download/${r.id}`, { responseType: "blob" });
     const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
     const link = document.createElement("a");
     link.href = blobUrl;
     // F11: el nombre lo da el servidor, con el identificador visible no secuencial (REP-…)
-    link.download = nombreDeDescarga(
+    link.download = downloadName(
       response.headers["content-disposition"],
-      `reporte_regulatorio_${r.red_codigo}_${r.periodo_fin}.pdf`,
+      `reporte_regulatorio_${r.network_code}_${r.period_end}.pdf`,
     );
     document.body.appendChild(link);
     link.click();
@@ -138,30 +138,30 @@ export function useReportes(redCodigo: string | null) {
     return String(response.headers["x-content-sha256"] ?? "");
   }, []);
 
-  const estado: EstadoGeneracion = generar.isPending
+  const status: GenerationStatus = generate.isPending
     ? "encolado"
-    : activeTaskId && !errorConsulta
+    : activeTaskId && !queryError
       ? "generando"
-      : errorGeneracion || errorConsulta
+      : generationError || queryError
         ? "error"
         : "idle";
 
   return {
-    reportes: historial.data ?? [],
-    cargando: historial.isLoading,
-    errorHistorial: historial.error ? describeApiError(historial.error) : null,
-    estado,
-    estadoTarea: tarea.data?.state ?? null,
+    reports: history.data ?? [],
+    loading: history.isLoading,
+    historyError: history.error ? describeApiError(history.error) : null,
+    status,
+    taskStatus: task.data?.state ?? null,
     /** F24b: progreso real que publica la tarea (etapa y porcentaje). */
-    progreso: {
-      porcentaje: activeTaskId ? (tarea.data?.progress ?? 0) : 0,
-      mensaje: activeTaskId ? (tarea.data?.mensaje ?? null) : null,
-      enCola: generar.isPending || !tarea.data || tarea.data.state === "PENDING",
+    progress: {
+      percentage: activeTaskId ? (task.data?.progress ?? 0) : 0,
+      message: activeTaskId ? (task.data?.message ?? null) : null,
+      queueName: generate.isPending || !task.data || task.data.state === "PENDING",
     },
-    errorGeneracion: errorGeneracion ?? errorConsulta,
+    generationError: generationError ?? queryError,
     /** Vuelve a consultar la tarea cuyo seguimiento falló (no la repite). */
-    reconsultar: errorConsulta ? reconsultar : undefined,
-    generar: () => generar.mutate(),
-    descargar,
+    refetch: queryError ? refetchTask : undefined,
+    generate: () => generate.mutate(),
+    download,
   };
 }

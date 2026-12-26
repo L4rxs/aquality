@@ -4,20 +4,20 @@
 import React from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
-import HallazgosLayer from "@/features/audits/FindingsLayer";
+import FindingsLayer from "@/features/audits/FindingsLayer";
 
-const AuditoriaPanel = dynamic(() => import("@/features/audits/AuditPanel"), {
+const AuditPanel = dynamic(() => import("@/features/audits/AuditPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={480} />,
 });
 
 // Auditoría e interventoría de proyectos nuevos y ampliaciones (Semana 3).
 // La red auditada se dibuja sobre el mapa persistente del shell.
-export default function AuditoriaPage() {
+export default function AuditPage() {
   return (
     <>
-      <HallazgosLayer />
-      <AuditoriaPanel />
+      <FindingsLayer />
+      <AuditPanel />
     </>
   );
 }

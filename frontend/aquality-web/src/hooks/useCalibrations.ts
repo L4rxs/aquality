@@ -2,26 +2,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import {
-  PLAZOS_MS,
-  describirErrorEspera,
-  intervaloMientras,
-  reintentarSiTransitorio,
-  retrasoReintento,
-  usePlazoEspera,
+  TIMEOUTS_MS,
+  describeWaitError,
+  pollInterval,
+  retryIfTransient,
+  retryDelay,
+  useElapsedTimeout,
 } from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
 // Pantalla de calibración (F6). Todo sale del backend:
-//   POST /calibracion/upload?red_id=…       CSV de facturación → task_id
-//   GET  /tareas/{task_id}                   sondeo (la base manda, F3)
-//   GET  /calibracion/historial?red_id=…     calibraciones de la red
-//   GET  /calibracion/historial/{id}         candidato frente al modelo activo
-//   POST /calibracion/{id}/aprobar           aprobación humana registrada
-//   GET  /calibracion/versiones?red_id=…     versiones del modelo activo
+//   POST /calibrations/upload?red_id=…       CSV de facturación → task_id
+//   GET  /tasks/{task_id}                   sondeo (la base manda, F3)
+//   GET  /calibrations/history?red_id=…     calibraciones de la red
+//   GET  /calibrations/history/{id}         candidato frente al modelo activo
+//   POST /calibrations/{id}/approve           aprobación humana registrada
+//   GET  /calibrations/versions?red_id=…     versiones del modelo activo
 // Nada se calcula ni se supone aquí: sin MAE se muestra "Sin datos".
 // ──────────────────────────────────────────────────────────────────────
 
-export type EstadoCalibracion =
+export type CalibrationStatus =
   | "ejecutando"
   | "pendiente_aprobacion"
   | "calibrado_solo_facturacion"
@@ -30,149 +30,149 @@ export type EstadoCalibracion =
   | "error"
   | string;
 
-export type CalibracionResumen = {
+export type CalibrationSummary = {
   id: number;
-  periodo: string;
-  nodos_ajustados: number | null;
-  mae_antes: number | null;
-  mae_despues: number | null;
-  pares_validados: number | null;
-  estado: EstadoCalibracion;
-  mensaje: string | null;
-  advertencia: string | null;
-  ejecutado_por_usuario: string | null;
-  aprobado_por_usuario: string | null;
-  aprobado_en: string | null;
+  period: string;
+  adjusted_nodes: number | null;
+  mae_before: number | null;
+  mae_after: number | null;
+  validated_pairs: number | null;
+  status: CalibrationStatus;
+  message: string | null;
+  warning: string | null;
+  executed_by_user: string | null;
+  approved_by_user: string | null;
+  approved_at: string | null;
   task_id: string | null;
-  fecha: string | null;
+  date: string | null;
 };
 
-export type NodoAjustado = {
-  nodo_id: string;
-  tipo: string | null;
-  demanda_antes_lps: number | null;
-  demanda_despues_lps: number | null;
-  factor_aplicado: number | null;
-  factor_calculado: number | null;
+export type AdjustedNode = {
+  node_id: string;
+  type: string | null;
+  demand_before_lps: number | null;
+  demand_after_lps: number | null;
+  applied_factor: number | null;
+  computed_factor: number | null;
   /** null en calibraciones anteriores a F6 (no se sabe; no se supone) */
-  fue_limitado: boolean | null;
+  was_clamped: boolean | null;
   lon: number | null;
   lat: number | null;
 };
 
-export type DetalleCalibracion = {
+export type CalibrationDetail = {
   id: number;
-  red: { id: number; codigo: string; nombre: string };
-  periodo: string;
-  estado: EstadoCalibracion;
-  mensaje: string | null;
-  advertencia: string | null;
-  metricas: {
-    mae_antes_mca: number | null;
-    mae_despues_mca: number | null;
-    mejora_mca: number | null;
-    criterio_mae_mca: number;
-    pares_validados: number | null;
-    nodos_ajustados: number | null;
-    factor_promedio: number | null;
+  network: { id: number; code: string; name: string };
+  period: string;
+  status: CalibrationStatus;
+  message: string | null;
+  warning: string | null;
+  metrics: {
+    mae_before_mwc: number | null;
+    mae_after_mwc: number | null;
+    improvement_mwc: number | null;
+    mae_criterion_mwc: number;
+    validated_pairs: number | null;
+    adjusted_nodes: number | null;
+    mean_factor: number | null;
   };
-  factores: {
-    rango: [number, number];
-    aplicados: number;
-    limitados: number | null;
-    sin_dato_de_limite: number;
-    minimo: number | null;
-    maximo: number | null;
+  factors: {
+    range: [number, number];
+    applied: number;
+    clamped: number | null;
+    without_clamp_data: number;
+    minimum: number | null;
+    maximum: number | null;
   };
-  nodos: NodoAjustado[];
-  nodos_sin_ubicacion: number;
-  modelo: {
-    activo_sha256: string | null;
+  nodes: AdjustedNode[];
+  nodes_without_location: number;
+  model: {
+    active_sha256: string | null;
     base_sha256: string | null;
-    candidato_sha256: string | null;
-    aprobado_sha256: string | null;
-    candidato_existe: boolean;
-    obsoleto: boolean;
+    candidate_sha256: string | null;
+    approved_sha256: string | null;
+    candidate_exists: boolean;
+    is_obsolete: boolean;
   };
-  aprobable: boolean;
-  requiere_frase: boolean;
-  frase_confirmacion: string | null;
-  ejecutado_por_usuario: string | null;
-  aprobado_por_usuario: string | null;
-  aprobado_en: string | null;
-  ejecutado_en: string | null;
+  can_approve: boolean;
+  requires_phrase: boolean;
+  confirmation_phrase: string | null;
+  executed_by_user: string | null;
+  approved_by_user: string | null;
+  approved_at: string | null;
+  executed_at: string | null;
 };
 
-export type VersionModelo = {
-  calibracion_id: number;
-  aprobado_en: string | null;
-  aprobado_por: string | null;
-  periodo: string;
-  sha256_anterior: string | null;
+export type ModelVersion = {
+  calibration_id: number;
+  approved_at: string | null;
+  approved_by: string | null;
+  period: string;
+  previous_sha256: string | null;
   sha256: string | null;
-  respaldo_anterior: string | null;
-  validado_en_campo: boolean;
-  sin_validacion_confirmado: string | null;
-  mae_antes: number | null;
-  mae_despues: number | null;
-  nodos_ajustados: number | null;
-  es_activo: boolean;
+  previous_backup: string | null;
+  field_validated: boolean;
+  confirmed_without_validation: string | null;
+  mae_before: number | null;
+  mae_after: number | null;
+  adjusted_nodes: number | null;
+  is_active: boolean;
 };
 
-export type Versiones = {
-  red: { id: number; codigo: string; nombre: string };
-  activo: { archivo: string; sha256: string; modificado_en: string; tamano_bytes: number } | null;
-  activo_desde_calibracion: number | null;
-  versiones: VersionModelo[];
-  nota: string;
+export type Versions = {
+  network: { id: number; code: string; name: string };
+  is_active: { file: string; sha256: string; modified_at: string; size_bytes: number } | null;
+  active_since_calibration: number | null;
+  versions: ModelVersion[];
+  note: string;
 };
 
-export type TareaCalibracion = {
+export type CalibrationTask = {
   state: string;
-  estado_db: string | null;
+  db_status: string | null;
   error: string | null;
-  intentos?: number;
+  attempts?: number;
   /** F24b: etapa y porcentaje que publica la tarea mientras corre. */
   progress?: number | null;
-  mensaje?: string | null;
-  result: { estado: string; calibracion_id?: number | null; mensaje?: string; advertencia?: string | null } | null;
+  message?: string | null;
+  result: { status: string; calibration_id?: number | null; message?: string; warning?: string | null } | null;
 };
 
-const TERMINALES = new Set(["COMPLETED", "FAILED"]);
+const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 
-export function useHistorialCalibracion(redId: number | null) {
-  return useQuery<{ red_id: number | null; total: number; calibraciones: CalibracionResumen[] }>({
-    queryKey: ["calibracion-historial", redId],
-    enabled: redId != null,
+export function useCalibrationHistory(networkId: number | null) {
+  return useQuery<{ network_id: number | null; total: number; calibrations: CalibrationSummary[] }>({
+    queryKey: ["calibration-history", networkId],
+    enabled: networkId != null,
     queryFn: async () =>
-      (await apiClient.get("/calibracion/historial", { params: { red_id: redId, limite: 50 } })).data,
+      (await apiClient.get("/calibrations/history", { params: { network_id: networkId, limit: 50 } })).data,
   });
 }
 
-export function useDetalleCalibracion(id: number | null) {
-  return useQuery<DetalleCalibracion>({
-    queryKey: ["calibracion-detalle", id],
+export function useCalibrationDetail(id: number | null) {
+  return useQuery<CalibrationDetail>({
+    queryKey: ["calibration-detail", id],
     enabled: id != null,
-    queryFn: async () => (await apiClient.get(`/calibracion/historial/${id}`)).data,
+    queryFn: async () => (await apiClient.get(`/calibrations/history/${id}`)).data,
   });
 }
 
-export function useVersionesModelo(redId: number | null) {
-  return useQuery<Versiones>({
-    queryKey: ["calibracion-versiones", redId],
-    enabled: redId != null,
-    queryFn: async () => (await apiClient.get("/calibracion/versiones", { params: { red_id: redId } })).data,
+export function useModelVersions(networkId: number | null) {
+  return useQuery<Versions>({
+    queryKey: ["calibration-versions", networkId],
+    enabled: networkId != null,
+    queryFn: async () => (await apiClient.get("/calibrations/versions", { params: { network_id: networkId } })).data,
   });
 }
 
 /** Sube el CSV de facturación; devuelve el task_id de la calibración. */
-export function useSubirCalibracion(redId: number | null) {
-  return useMutation<{ task_id: string; registros: number; filas_descartadas: number }, unknown, File>({
-    mutationFn: async (archivo) => {
+export function useUploadCalibration(networkId: number | null) {
+  return useMutation<{ task_id: string; records: number; discarded_rows: number }, unknown, File>({
+    mutationFn: async (file) => {
       const form = new FormData();
-      form.append("file", archivo);
-      const { data } = await apiClient.post("/calibracion/upload", form, {
-        params: { red_id: redId },
+      form.append("file", file);
+      const { data } = await apiClient.post("/calibrations/upload", form, {
+        params: { network_id: networkId },
         headers: { "Content-Type": "multipart/form-data" },
       });
       if (!data?.task_id) throw new Error("El servidor no devolvió un identificador de tarea");
@@ -186,52 +186,52 @@ export function useSubirCalibracion(redId: number | null) {
  * reintenta solo errores transitorios, se detiene ante un error, tiene plazo y
  * expone `errorEspera` y `reintentar` para que la pantalla nunca quede esperando.
  */
-export function useTareaCalibracion(taskId: string | null) {
-  const plazo = usePlazoEspera(taskId, PLAZOS_MS.calibracion);
-  const consulta = useQuery<TareaCalibracion>({
-    queryKey: ["calibracion-tarea", taskId],
+export function useCalibrationTask(taskId: string | null) {
+  const timeout = useElapsedTimeout(taskId, TIMEOUTS_MS.calibration);
+  const query = useQuery<CalibrationTask>({
+    queryKey: ["calibration-task", taskId],
     enabled: !!taskId,
     queryFn: async () => {
-      const t = (await apiClient.get(`/tareas/${taskId}`)).data as TareaCalibracion;
-      if (!TERMINALES.has(t.estado_db ?? "")) plazo.comprobar();
+      const t = (await apiClient.get(`/tasks/${taskId}`)).data as CalibrationTask;
+      if (!TERMINAL.has(t.db_status ?? "")) timeout.check();
       return t;
     },
-    retry: reintentarSiTransitorio,
-    retryDelay: retrasoReintento,
+    retry: retryIfTransient,
+    retryDelay: retryDelay,
     refetchInterval: (q) =>
-      intervaloMientras(!(q.state.data && TERMINALES.has(q.state.data.estado_db ?? "")), q.state.status, 1500),
+      pollInterval(!(q.state.data && TERMINAL.has(q.state.data.db_status ?? "")), q.state.status, 1500),
   });
-  const { refetch } = consulta;
-  const reintentar = () => {
-    plazo.reiniciar();
+  const { refetch } = query;
+  const retry = () => {
+    timeout.restart();
     void refetch();
   };
   return {
-    ...consulta,
-    errorEspera: consulta.isError ? describirErrorEspera(consulta.error) : null,
-    reintentar,
+    ...query,
+    waitError: query.isError ? describeWaitError(query.error) : null,
+    retry,
   };
 }
 
-export function useAprobarCalibracion(redId: number | null) {
+export function useApproveCalibration(networkId: number | null) {
   const qc = useQueryClient();
   return useMutation<
-    { calibracion_id: number; estado: string; modelo_sha256: string; respaldo: string; validado_en_campo: boolean },
+    { calibration_id: number; status: string; model_sha256: string; backup: string; field_validated: boolean },
     unknown,
-    { id: number; frase: string | null }
+    { id: number; phrase: string | null }
   >({
-    mutationFn: async ({ id, frase }) =>
+    mutationFn: async ({ id, phrase }) =>
       (
-        await apiClient.post(`/calibracion/${id}/aprobar`, {
-          confirmar_sin_validacion: frase != null,
-          confirmacion_texto: frase,
+        await apiClient.post(`/calibrations/${id}/approve`, {
+          confirm_without_validation: phrase != null,
+          confirmation_text: phrase,
         })
       ).data,
     onSuccess: (_d, { id }) => {
-      qc.invalidateQueries({ queryKey: ["calibracion-historial", redId] });
-      qc.invalidateQueries({ queryKey: ["calibracion-detalle", id] });
-      qc.invalidateQueries({ queryKey: ["calibracion-versiones", redId] });
-      qc.invalidateQueries({ queryKey: ["nodos-red", redId] });
+      qc.invalidateQueries({ queryKey: ["calibration-history", networkId] });
+      qc.invalidateQueries({ queryKey: ["calibration-detail", id] });
+      qc.invalidateQueries({ queryKey: ["calibration-versions", networkId] });
+      qc.invalidateQueries({ queryKey: ["network-nodes", networkId] });
     },
   });
 }

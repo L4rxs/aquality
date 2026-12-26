@@ -3,12 +3,12 @@
 
 import React from "react";
 import TopBar from "@/components/layout/TopBar";
-import { useOverviewDashboard, useSeriesSimulacion } from "@/hooks/useOverviewDashboard";
-import { useAlertasActivas } from "@/hooks/useActiveAlerts";
-import AlertasAgrupadas from "./components/GroupedAlerts";
-import { useAnomalias } from "@/hooks/useAnomalies";
-import { useBalanceHidrico } from "@/hooks/useWaterBalance";
-import { useCodigoRed, useRedes } from "@/hooks/useNetworks";
+import { useOverviewDashboard, useSimulationSeries } from "@/hooks/useOverviewDashboard";
+import { useActiveAlerts } from "@/hooks/useActiveAlerts";
+import GroupedAlerts from "./components/GroupedAlerts";
+import { useAnomalies } from "@/hooks/useAnomalies";
+import { useWaterBalance } from "@/hooks/useWaterBalance";
+import { useNetworkCode, useNetworks } from "@/hooks/useNetworks";
 import { useTimeline } from "@/hooks/useTimeline";
 import Link from "next/link";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
@@ -29,14 +29,14 @@ function SkeletonPanel({ className = "" }: { className?: string }) {
  */
 export default function OverviewDashboard() {
   const networkId = useActiveNetworkId();
-  const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useRedes();
+  const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useNetworks();
   const { data, isLoading, refetch } = useOverviewDashboard(networkId);
-  const { data: anomalias } = useAnomalias(networkId);
-  const redCodigo = useCodigoRed(networkId);
-  const { data: balance } = useBalanceHidrico(redCodigo);
-  const { data: eventos } = useTimeline(networkId);
-  const { data: series } = useSeriesSimulacion(networkId);
-  const { data: alertas, isLoading: cargandoAlertas } = useAlertasActivas(networkId);
+  const { data: anomalies } = useAnomalies(networkId);
+  const networkCode = useNetworkCode(networkId);
+  const { data: balance } = useWaterBalance(networkCode);
+  const { data: events } = useTimeline(networkId);
+  const { data: series } = useSimulationSeries(networkId);
+  const { data: alerts, isLoading: loadingAlerts } = useActiveAlerts(networkId);
 
   return (
     <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-[15px] text-fg">
@@ -79,7 +79,7 @@ export default function OverviewDashboard() {
         </main>
       ) : (
         <main className="entrada-suave flex flex-1 flex-col gap-3.5 p-3.5 lg:px-5">
-          {data.sin_datos && (
+          {data.no_data && (
             <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
               <span aria-hidden>▲ </span>
               Esta red aún no tiene resultados. Importa mediciones o ejecuta una simulación para poblar el tablero.
@@ -88,15 +88,15 @@ export default function OverviewDashboard() {
 
           <div className="flex flex-1 flex-wrap items-stretch gap-3.5">
             <div className="flex min-w-0 flex-[1.25_1_460px] flex-col gap-3.5">
-              <AlertasAgrupadas alertas={alertas} networkId={networkId} cargando={cargandoAlertas} />
+              <GroupedAlerts alerts={alerts} networkId={networkId} loading={loadingAlerts} />
               <div className="flex min-h-0 flex-1 flex-col [&>section]:flex-1">
-                <AlarmQueue anomalias={anomalias ?? []} networkId={networkId} />
+                <AlarmQueue anomalies={anomalies ?? []} networkId={networkId} />
               </div>
             </div>
 
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
               <NetworkVariables data={data} series={series} />
-              <SectorLosses sectores={balance?.sectores} />
+              <SectorLosses sectors={balance?.sectors} />
             </div>
 
             <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-3.5">
@@ -107,7 +107,7 @@ export default function OverviewDashboard() {
         </main>
       )}
 
-      <EventTape anomalias={anomalias ?? []} eventos={eventos ?? []} />
+      <EventTape anomalies={anomalies ?? []} events={events ?? []} />
     </div>
   );
 }

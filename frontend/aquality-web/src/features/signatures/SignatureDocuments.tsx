@@ -6,58 +6,58 @@ import { toast } from "sonner";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime } from "@/lib/format";
 import {
-  ESTADO_DOCUMENTO,
-  TIPO_DOCUMENTO,
-  descargarDocumento,
-  useAnularDocumento,
-  useDocumentos,
-  useFirmarDocumento,
-  type Documento,
+  DOCUMENT_STATUS,
+  DOCUMENT_TYPE,
+  downloadDocument,
+  useVoidDocument,
+  useDocuments,
+  useSignDocument,
+  type Document,
 } from "@/hooks/useSignatures";
-import { botonPrimario, botonSecundario, campo, etiqueta } from "./styles";
+import { primaryButton, secondaryButton, field, tag } from "./styles";
 
-const MARCA: Record<Documento["estado"], string> = { pendiente_firma: "▲ ", firmado: "", anulado: "■ " };
+const MARK: Record<Document["status"], string> = { pendiente_firma: "▲ ", firmado: "", anulado: "■ " };
 
-function Firmar({ doc, declaracion, puedeFirmar }: { doc: Documento; declaracion: string; puedeFirmar: boolean }) {
-  const firmar = useFirmarDocumento();
-  const [acepta, setAcepta] = useState(false);
+function Sign({ doc, statement, canSign }: { doc: Document; statement: string; canSign: boolean }) {
+  const sign = useSignDocument();
+  const [accepts, setAccepts] = useState(false);
   const [password, setPassword] = useState("");
-  const enviar = (e: React.FormEvent) => {
+  const send = (e: React.FormEvent) => {
     e.preventDefault();
-    firmar.mutate({ id: doc.id, password, acepta_declaracion: acepta }, {
+    sign.mutate({ id: doc.id, password, accepts_statement: accepts }, {
       onSuccess: () => { toast.success("Documento firmado. Quedó en la bitácora."); setPassword(""); },
     });
   };
-  if (!puedeFirmar) return <p className="text-[13px] text-fg-muted">Para firmar necesita un perfil profesional validado y vigente.</p>;
+  if (!canSign) return <p className="text-[13px] text-fg-muted">Para firmar necesita un perfil profesional validado y vigente.</p>;
   return (
-    <form className="flex flex-col gap-2" onSubmit={enviar} aria-label={`Firmar documento ${doc.id}`}>
+    <form className="flex flex-col gap-2" onSubmit={send} aria-label={`Firmar documento ${doc.id}`}>
       <p className="text-[13px] text-fg-muted">Revise el PDF antes de firmar.</p>
       <label className="flex min-h-11 items-start gap-2 text-[13px]">
-        <input type="checkbox" className="mt-1 h-5 w-5" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-        <span><b>Declaración de responsabilidad:</b> {declaracion}</span>
+        <input type="checkbox" className="mt-1 h-5 w-5" checked={accepts} onChange={(e) => setAccepts(e.target.checked)} />
+        <span><b>Declaración de responsabilidad:</b> {statement}</span>
       </label>
       <div>
-        <label htmlFor={`clave-${doc.id}`} className={etiqueta}>Contraseña (reautenticación para firmar)</label>
-        <input id={`clave-${doc.id}`} type="password" autoComplete="current-password" className={campo}
+        <label htmlFor={`clave-${doc.id}`} className={tag}>Contraseña (reautenticación para firmar)</label>
+        <input id={`clave-${doc.id}`} type="password" autoComplete="current-password" className={field}
           value={password} onChange={(e) => setPassword(e.target.value)} />
       </div>
-      {firmar.error != null && <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 text-[13px] font-bold text-surface-base">■ {describeApiError(firmar.error)}</p>}
-      <button type="submit" className={botonPrimario} disabled={!acepta || !password || firmar.isPending}>Firmar documento</button>
+      {sign.error != null && <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 text-[13px] font-bold text-surface-base">■ {describeApiError(sign.error)}</p>}
+      <button type="submit" className={primaryButton} disabled={!accepts || !password || sign.isPending}>Firmar documento</button>
     </form>
   );
 }
 
-function Anular({ doc }: { doc: Documento }) {
-  const anular = useAnularDocumento();
-  const [motivo, setMotivo] = useState("");
+function Void({ doc }: { doc: Document }) {
+  const voidDocument = useVoidDocument();
+  const [reason, setReason] = useState("");
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={`motivo-${doc.id}`} className={etiqueta}>Motivo de la anulación</label>
-      <input id={`motivo-${doc.id}`} className={campo} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-      {anular.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(anular.error)}</p>}
-      <button type="button" className={botonSecundario} disabled={motivo.trim().length < 5 || anular.isPending}
-        onClick={() => anular.mutate({ id: doc.id, motivo }, {
-          onSuccess: (r) => toast.success(`Documento anulado. Lo reemplaza el documento n.º ${r.reemplazo.id}, pendiente de firma.`),
+      <label htmlFor={`motivo-${doc.id}`} className={tag}>Motivo de la anulación</label>
+      <input id={`motivo-${doc.id}`} className={field} value={reason} onChange={(e) => setReason(e.target.value)} />
+      {voidDocument.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(voidDocument.error)}</p>}
+      <button type="button" className={secondaryButton} disabled={reason.trim().length < 5 || voidDocument.isPending}
+        onClick={() => voidDocument.mutate({ id: doc.id, reason }, {
+          onSuccess: (r) => toast.success(`Documento anulado. Lo reemplaza el documento n.º ${r.replacement.id}, pendiente de firma.`),
         })}>
         Anular y reemplazar
       </button>
@@ -65,44 +65,44 @@ function Anular({ doc }: { doc: Documento }) {
   );
 }
 
-function Fila({ doc, declaracion, puedeFirmar }: { doc: Documento; declaracion: string; puedeFirmar: boolean }) {
+function Row({ doc, statement, canSign }: { doc: Document; statement: string; canSign: boolean }) {
   return (
     <li className="flex flex-col gap-2 border-t border-line pt-2" data-testid={`documento-${doc.id}`}>
-      <p className="text-[15px] font-semibold">{doc.titulo}</p>
+      <p className="text-[15px] font-semibold">{doc.title}</p>
       <p className="text-[13px]" data-testid="estado-documento">
-        <b>{MARCA[doc.estado]}{ESTADO_DOCUMENTO[doc.estado]}</b> · {TIPO_DOCUMENTO[doc.tipo]} · <span className="font-mono" data-testid="id-visible">{doc.id_visible ?? `n.º ${doc.id}`}</span> · {fmtDateTime(doc.creado_en)}
+        <b>{MARK[doc.status]}{DOCUMENT_STATUS[doc.status]}</b> · {DOCUMENT_TYPE[doc.type]} · <span className="font-mono" data-testid="id-visible">{doc.public_id ?? `n.º ${doc.id}`}</span> · {fmtDateTime(doc.created_at)}
       </p>
-      {doc.reglas_version && (
+      {doc.rules_version && (
         <p className="text-[13px] text-fg-muted">
-          Reglas {doc.reglas_version}{doc.aval_reglas?.avalado ? " · avaladas" : doc.estado === "firmado" ? " · ▲ sin aval profesional" : ""}
+          Reglas {doc.rules_version}{doc.rule_endorsement?.is_endorsed ? " · avaladas" : doc.status === "firmado" ? " · ▲ sin aval profesional" : ""}
         </p>
       )}
-      {doc.firmante && (
-        <p className="text-[13px]">Firmó {doc.firmante.nombre} · matrícula {doc.firmante.matricula} · {fmtDateTime(doc.firmado_en)}</p>
+      {doc.signer && (
+        <p className="text-[13px]">Firmó {doc.signer.name} · matrícula {doc.signer.license_number} · {fmtDateTime(doc.signed_at)}</p>
       )}
-      {doc.huella_firma && <p className="break-all font-mono text-[12px] text-fg-muted" data-testid="huella-firma">{doc.huella_firma}</p>}
-      {doc.motivo_anulacion && <p className="text-[13px]">Motivo: {doc.motivo_anulacion} · reemplazado por el n.º {doc.reemplazado_por}</p>}
-      {doc.reemplaza_a && <p className="text-[13px] text-fg-muted">Reemplaza al documento n.º {doc.reemplaza_a}</p>}
-      <button type="button" className={botonSecundario} onClick={() => descargarDocumento(doc.id).catch((e) => toast.error(describeApiError(e)))}>
+      {doc.signature_hash && <p className="break-all font-mono text-[12px] text-fg-muted" data-testid="huella-firma">{doc.signature_hash}</p>}
+      {doc.void_reason && <p className="text-[13px]">Motivo: {doc.void_reason} · reemplazado por el n.º {doc.replaced_by_id}</p>}
+      {doc.replaces_id && <p className="text-[13px] text-fg-muted">Reemplaza al documento n.º {doc.replaces_id}</p>}
+      <button type="button" className={secondaryButton} onClick={() => downloadDocument(doc.id).catch((e) => toast.error(describeApiError(e)))}>
         Descargar PDF
       </button>
-      {doc.estado === "pendiente_firma" && <Firmar doc={doc} declaracion={declaracion} puedeFirmar={puedeFirmar} />}
-      {doc.estado === "firmado" && <Anular doc={doc} />}
+      {doc.status === "pendiente_firma" && <Sign doc={doc} statement={statement} canSign={canSign} />}
+      {doc.status === "firmado" && <Void doc={doc} />}
     </li>
   );
 }
 
 /** Documentos firmables (F27): pendientes de firma, firmados y anulados. */
-export default function DocumentosFirma({ puedeFirmar }: { puedeFirmar: boolean }) {
-  const { data, isLoading, error } = useDocumentos(true);
+export default function SignatureDocuments({ canSign }: { canSign: boolean }) {
+  const { data, isLoading, error } = useDocuments(true);
   return (
     <section className="flex flex-col gap-2 border-t border-line pt-3" data-testid="documentos-firma">
       <h3 className="text-[15px] font-bold">Documentos para firmar</h3>
       <p className="text-[13px] text-fg-muted">Un documento firmado no se modifica: para corregirlo se anula con motivo y se emite uno nuevo.</p>
       {isLoading ? <p className="text-[13px] text-fg-muted">Cargando…</p>
         : error ? <p role="alert" className="text-[13px] text-status-alarm">■ {describeApiError(error)}</p>
-        : !data?.documentos.length ? <p className="text-[13px] text-fg-muted">No hay documentos firmables todavía.</p>
-        : <ul className="flex flex-col gap-2">{data.documentos.map((d) => <Fila key={d.id} doc={d} declaracion={data.declaraciones?.[d.tipo] ?? data.declaracion} puedeFirmar={puedeFirmar} />)}</ul>}
+        : !data?.documents.length ? <p className="text-[13px] text-fg-muted">No hay documentos firmables todavía.</p>
+        : <ul className="flex flex-col gap-2">{data.documents.map((d) => <Row key={d.id} doc={d} statement={data.statements?.[d.type] ?? data.statement} canSign={canSign} />)}</ul>}
     </section>
   );
 }

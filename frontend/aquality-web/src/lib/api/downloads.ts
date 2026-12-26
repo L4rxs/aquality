@@ -7,17 +7,17 @@
  * secuencial (`AUD-…`, `REP-…`); el número interno no va en el nombre. Si el
  * encabezado falta o no trae un nombre seguro, se usa `respaldo`.
  */
-export function nombreDeDescarga(contentDisposition: unknown, respaldo: string): string {
+export function downloadName(contentDisposition: unknown, backup: string): string {
   const cd = typeof contentDisposition === "string" ? contentDisposition : "";
-  const nombre = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)?.[1]?.trim();
-  if (!nombre) return respaldo;
-  let limpio = nombre;
+  const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)?.[1]?.trim();
+  if (!name) return backup;
+  let clean = name;
   try {
-    limpio = decodeURIComponent(nombre);
+    clean = decodeURIComponent(name);
   } catch {
     // nombre sin codificar: se usa tal cual
   }
   // Solo el nombre, nunca una ruta
-  limpio = limpio.split(/[\\/]/).pop() ?? "";
-  return limpio && limpio !== "." && limpio !== ".." ? limpio : respaldo;
+  clean = clean.split(/[\\/]/).pop() ?? "";
+  return clean && clean !== "." && clean !== ".." ? clean : backup;
 }

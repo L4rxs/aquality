@@ -6,21 +6,21 @@ import React, { useEffect } from "react";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
-import { useCalidadAgua } from "@/hooks/useWaterQuality";
-import { useCodigoRed } from "@/hooks/useNetworks";
+import { useWaterQuality } from "@/hooks/useWaterQuality";
+import { useNetworkCode } from "@/hooks/useNetworks";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
 // Componente lógico de integración de capas MapLibre para Calidad del Agua (R6, R13, R23)
-export default function CalidadMapOverlay() {
+export default function QualityMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
-  const activeRedId = useActiveNetworkId();
+  const activeNetworkId = useActiveNetworkId();
   const { selectElement } = useMapStore();
-  const redCodigo = useCodigoRed(activeRedId);
-  const { data: calidad } = useCalidadAgua(redCodigo);
+  const networkCode = useNetworkCode(activeNetworkId);
+  const { data: quality } = useWaterQuality(networkCode);
 
   useEffect(() => {
-    if (!mapInstance || !mapInstance.style || !calidad || !calidad.datos) {
+    if (!mapInstance || !mapInstance.style || !quality || !quality.data) {
       // eslint-disable-next-line react-hooks/immutability
       cleanupLayers();
       return;
@@ -28,7 +28,7 @@ export default function CalidadMapOverlay() {
 
 
     // ─── 1. Estructurar el GeoJSON de calidad cruzado con coordenadas ───
-    const features = calidad.datos
+    const features = quality.data
       .map((item) => {
         // Coordenadas reales del nodo; sin geometría no se dibuja
         if (item.lat == null || item.lon == null) return null;
@@ -39,15 +39,15 @@ export default function CalidadMapOverlay() {
         let glowColor = "rgba(16, 185, 129, 0.4)";
         let desc = "Cloro apto para consumo";
 
-        if (item.alerta === "cloro_bajo") {
+        if (item.alert === "cloro_bajo") {
           statusColor = "#FF4D4D"; // Rojo (Alerta)
           glowColor = "rgba(239, 68, 68, 0.5)";
           desc = "Alerta: Concentración insuficiente (< 0.2 mg/L)";
-        } else if (item.alerta === "cloro_alto") {
+        } else if (item.alert === "cloro_alto") {
           statusColor = "#C6CBD1"; // Púrpura (Cloro alto)
           glowColor = "rgba(192, 132, 252, 0.5)";
           desc = "Advertencia: Concentración elevada (> 2.0 mg/L)";
-        } else if (item.alerta === "edad_alta") {
+        } else if (item.alert === "edad_alta") {
           statusColor = "#F2B233"; // Ámbar (Estancamiento)
           glowColor = "rgba(245, 158, 11, 0.5)";
           desc = "Advertencia: Agua estancada (> 72 horas)";
@@ -56,11 +56,11 @@ export default function CalidadMapOverlay() {
         return {
           type: "Feature" as const,
           properties: {
-            id: item.nodo,
-            cloro: item.cloro_mg,
-            edad: item.edad_h,
-            cumple: item.cumple ? 1 : 0,
-            alerta: item.alerta || "ninguna",
+            id: item.node,
+            chlorine: item.chlorine_mg,
+            age: item.age_h,
+            is_compliant: item.is_compliant ? 1 : 0,
+            alert: item.alert || "ninguna",
             statusColor,
             glowColor,
             desc,
@@ -78,7 +78,7 @@ export default function CalidadMapOverlay() {
       features,
     };
 
-    const updateCalidadLayers = () => {
+    const updateQualityLayers = () => {
       if (!mapInstance.isStyleLoaded()) return;
       try {
         // ─── 2. Cargar/Actualizar la fuente GeoJSON en MapLibre ───
@@ -153,7 +153,7 @@ export default function CalidadMapOverlay() {
         const props = e.features[0].properties;
         
         toast.info(`Nodo ${props.id} seleccionado`, {
-          description: `Cloro: ${props.cloro} mg/L | Edad: ${props.edad} horas.`,
+          description: `Cloro: ${props.chlorine} mg/L | Edad: ${props.age} horas.`,
         });
 
         // Abrir PropertiesPanel
@@ -162,20 +162,20 @@ export default function CalidadMapOverlay() {
           type: "nodo",
           properties: {
             id: props.id,
-            tipo: "Junction (Punto de Consumo)",
-            elevacion: 12.5,
-            demanda_base: 1.2,
-            presion_actual: "Operando",
-            cloro_residual: `${props.cloro} mg/L`,
-            edad_agua: `${props.edad} horas`,
-            cumple_norma: props.cumple === 1 ? "Cumple Norma Potabilidad" : "Fuera de Límites",
+            type: "Junction (Punto de Consumo)",
+            elevation: 12.5,
+            base_demand: 1.2,
+            current_pressure: "Operando",
+            residual_chlorine: `${props.chlorine} mg/L`,
+            water_age: `${props.age} horas`,
+            is_compliant: props.is_compliant === 1 ? "Cumple Norma Potabilidad" : "Fuera de Límites",
           },
         });
       }
     };
 
-    updateCalidadLayers();
-    mapInstance.on("styledata", updateCalidadLayers);
+    updateQualityLayers();
+    mapInstance.on("styledata", updateQualityLayers);
 
     // Registrar listeners en la capa central
     mapInstance.on("mousemove", "calidad-nodos-circle", onMouseMove);
@@ -185,7 +185,7 @@ export default function CalidadMapOverlay() {
     // Limpiador al desmontar
     return () => {
       if (mapInstance) {
-        mapInstance.off("styledata", updateCalidadLayers);
+        mapInstance.off("styledata", updateQualityLayers);
         mapInstance.off("mousemove", "calidad-nodos-circle", onMouseMove);
         mapInstance.off("mouseleave", "calidad-nodos-circle", onMouseLeave);
         mapInstance.off("click", "calidad-nodos-circle", onClick);
@@ -193,7 +193,7 @@ export default function CalidadMapOverlay() {
       cleanupLayers();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapInstance, calidad]);
+  }, [mapInstance, quality]);
 
   // Limpieza segura de capas
   function cleanupLayers() {

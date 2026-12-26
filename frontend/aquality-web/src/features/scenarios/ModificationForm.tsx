@@ -8,39 +8,39 @@ import { Button } from "@/components/ui/button";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import type { Modificacion, ScenarioParameters } from "@/hooks/useSimulation";
+import type { Modification, ScenarioParameters } from "@/hooks/useSimulation";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Trash2, Plus, Info, Settings2, Sliders, PlayCircle } from "lucide-react";
 
 type ModificationFormProps = {
-  modificaciones: Modificacion[];
-  onAddModificacion: (mod: Modificacion) => void;
-  onRemoveModificacion: (index: number) => void;
+  changes: Modification[];
+  onAddChange: (mod: Modification) => void;
+  onRemoveChange: (index: number) => void;
 };
 
 // Formulario de Modificaciones del Gemelo Digital — Fase 6 (R13, R23)
 export default function ModificationForm({
-  modificaciones,
-  onAddModificacion,
-  onRemoveModificacion,
+  changes,
+  onAddChange,
+  onRemoveChange,
 }: ModificationFormProps) {
   const { selectedElement } = useMapStore();
 
   // Estados locales del formulario
-  const [tipo, setTipo] = useState<Modificacion["tipo"]>("VALVE_STATUS");
-  const [elementoId, setElementId] = useState("");
+  const [type, setType] = useState<Modification["type"]>("VALVE_STATUS");
+  const [elementId, setElementId] = useState("");
   
   // Parámetros específicos
-  const [nuevoEstado, setNuevoEstado] = useState<"open" | "closed">("closed");
-  const [diametro, setDiametro] = useState(150);
-  const [demanda, setDemanda] = useState(2.5);
-  const [nivelTanque, setNivelTanque] = useState(3.0);
-  const [velocidadBomba, setVelocidadBomba] = useState(0.8);
+  const [newStatus, setNewStatus] = useState<"open" | "closed">("closed");
+  const [diameter, setDiameter] = useState(150);
+  const [demand, setDemand] = useState(2.5);
+  const [tankLevel, setTankLevel] = useState(3.0);
+  const [pumpSpeed, setPumpSpeed] = useState(0.8);
   
   // Adición de tubería
-  const [nodoInicio, setNodoInicio] = useState("");
-  const [nodoFin, setNodoFin] = useState("");
-  const [longitud, setLongitud] = useState(100);
+  const [startNode, setStartNode] = useState("");
+  const [endNode, setEndNode] = useState("");
+  const [longitude, setLength] = useState(100);
 
   // INTEGRACIÓN CRÍTICA: Autocompletar elemento_id al hacer clic en el mapa
   useEffect(() => {
@@ -51,15 +51,15 @@ export default function ModificationForm({
       
       // Auto-seleccionar tipo en base al tipo de elemento del mapa
       if (selectedElement.type === "tuberia") {
-        setTipo("PIPE_STATUS");
+        setType("PIPE_STATUS");
       } else if (selectedElement.type === "nodo") {
         // Si el ID contiene tanque o bomba, intentar ajustar
         if (selectedElement.id.toLowerCase().includes("tan") || selectedElement.id.toLowerCase().includes("res")) {
-          setTipo("TANK_LEVEL");
+          setType("TANK_LEVEL");
         } else if (selectedElement.id.toLowerCase().includes("bom") || selectedElement.id.toLowerCase().includes("pum")) {
-          setTipo("PUMP_SPEED");
+          setType("PUMP_SPEED");
         } else {
-          setTipo("NODE_DEMAND");
+          setType("NODE_DEMAND");
         }
       }
     }
@@ -67,64 +67,64 @@ export default function ModificationForm({
 
   // Manejar adición de la modificación
   const handleAdd = () => {
-    if (!elementoId && tipo !== "PIPE_ADD") {
+    if (!elementId && type !== "PIPE_ADD") {
       alert("Por favor, especifica el ID del elemento o selecciónalo en el mapa.");
       return;
     }
 
-    let parametros: ScenarioParameters = {};
+    let parameters: ScenarioParameters = {};
 
-    switch (tipo) {
+    switch (type) {
       case "VALVE_STATUS":
       case "PIPE_STATUS":
       case "PUMP_STATUS":
-        parametros = { nuevo_estado: nuevoEstado };
+        parameters = { new_status: newStatus };
         break;
       case "PIPE_DIAMETER":
-        parametros = { diametro_mm: diametro };
+        parameters = { diameter_mm: diameter };
         break;
       case "NODE_DEMAND":
-        parametros = { demanda_ls: demanda };
+        parameters = { demand_ls: demand };
         break;
       case "TANK_LEVEL":
-        parametros = { nivel_m: nivelTanque };
+        parameters = { level_m: tankLevel };
         break;
       case "PUMP_SPEED":
-        parametros = { velocidad: velocidadBomba };
+        parameters = { velocity: pumpSpeed };
         break;
       case "PIPE_ADD":
-        if (!nodoInicio || !nodoFin) {
+        if (!startNode || !endNode) {
           alert("Debes especificar el nodo inicial y final para añadir una tubería.");
           return;
         }
-        parametros = {
-          nodo_inicio: nodoInicio,
-          nodo_fin: nodoFin,
-          diametro_mm: diametro,
-          longitud_m: longitud,
+        parameters = {
+          start_node: startNode,
+          end_node: endNode,
+          diameter_mm: diameter,
+          length_m: longitude,
         };
         break;
     }
 
-    const mod: Modificacion = {
-      tipo,
-      elemento_id: tipo === "PIPE_ADD" ? `NEW_PIPE_${Date.now().toString().slice(-4)}` : elementoId,
-      parametros,
+    const mod: Modification = {
+      type,
+      element_id: type === "PIPE_ADD" ? `NEW_PIPE_${Date.now().toString().slice(-4)}` : elementId,
+      parameters,
     };
 
-    onAddModificacion(mod);
+    onAddChange(mod);
     
     // Limpiar campos comunes
-    if (tipo !== "PIPE_ADD") {
+    if (type !== "PIPE_ADD") {
       setElementId("");
     } else {
-      setNodoInicio("");
-      setNodoFin("");
+      setStartNode("");
+      setEndNode("");
     }
   };
 
   // Nombres y etiquetas legibles para los tipos
-  const getTipoLabel = (t: Modificacion["tipo"]) => {
+  const getTypeLabel = (t: Modification["type"]) => {
     switch (t) {
       case "VALVE_STATUS": return "Estado de Válvula";
       case "PIPE_STATUS": return "Estado de Tubería";
@@ -145,8 +145,8 @@ export default function ModificationForm({
         <select
           id="modificacion-tipo"
           data-testid="modification-type"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value as Modificacion["tipo"])}
+          value={type}
+          onChange={(e) => setType(e.target.value as Modification["type"])}
           className="h-9 w-full bg-surface-card border border-fg/10 rounded-lg px-2.5 text-xs text-fg font-sans font-medium focus:outline-none focus:border-steel transition-colors cursor-pointer"
         >
           <option value="VALVE_STATUS" className="bg-surface-card">Estado de Válvula (Abierto/Cerrado)</option>
@@ -161,14 +161,14 @@ export default function ModificationForm({
       </div>
 
       {/* 2. ID del Elemento o Inputs específicos */}
-      {tipo !== "PIPE_ADD" ? (
+      {type !== "PIPE_ADD" ? (
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-bold text-fg-muted">ID del Elemento afectado</label>
           <div className="flex gap-2">
             <Input
               data-testid="element-id"
               placeholder="Ej: VAL-01 o N-101 (o clic en mapa)"
-              value={elementoId}
+              value={elementId}
               onChange={(e) => setElementId(e.target.value)}
               className="flex-1 bg-surface-base/40 border-fg/10 text-xs text-fg h-9 focus-visible:ring-status-info"
             />
@@ -193,8 +193,8 @@ export default function ModificationForm({
             <span className="text-xs font-bold text-fg-muted">Nodo Inicio</span>
             <Input
               placeholder="N-101"
-              value={nodoInicio}
-              onChange={(e) => setNodoInicio(e.target.value)}
+              value={startNode}
+              onChange={(e) => setStartNode(e.target.value)}
               className="bg-surface-base/40 border-fg/10 text-xs h-8 text-fg"
             />
           </div>
@@ -202,8 +202,8 @@ export default function ModificationForm({
             <span className="text-xs font-bold text-fg-muted">Nodo Fin</span>
             <Input
               placeholder="N-120"
-              value={nodoFin}
-              onChange={(e) => setNodoFin(e.target.value)}
+              value={endNode}
+              onChange={(e) => setEndNode(e.target.value)}
               className="bg-surface-base/40 border-fg/10 text-xs h-8 text-fg"
             />
           </div>
@@ -211,8 +211,8 @@ export default function ModificationForm({
             <span className="text-xs font-bold text-fg-muted">Longitud (m)</span>
             <Input
               type="number"
-              value={longitud}
-              onChange={(e) => setLongitud(parseFloat(e.target.value) || 100)}
+              value={longitude}
+              onChange={(e) => setLength(parseFloat(e.target.value) || 100)}
               className="bg-surface-base/40 border-fg/10 text-xs h-8 text-fg"
             />
           </div>
@@ -220,8 +220,8 @@ export default function ModificationForm({
             <span className="text-xs font-bold text-fg-muted">Diámetro (mm)</span>
             <Input
               type="number"
-              value={diametro}
-              onChange={(e) => setDiametro(parseInt(e.target.value) || 150)}
+              value={diameter}
+              onChange={(e) => setDiameter(parseInt(e.target.value) || 150)}
               className="bg-surface-base/40 border-fg/10 text-xs h-8 text-fg"
             />
           </div>
@@ -231,15 +231,15 @@ export default function ModificationForm({
       {/* 3. Parámetros e Controles Dinámicos */}
       <div className="bg-surface-base/10 border border-fg/5 p-3 rounded-lg">
         {/* Toggle Estado ( VALVE_STATUS, PIPE_STATUS, PUMP_STATUS ) */}
-        {["VALVE_STATUS", "PIPE_STATUS", "PUMP_STATUS"].includes(tipo) && (
+        {["VALVE_STATUS", "PIPE_STATUS", "PUMP_STATUS"].includes(type) && (
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-bold text-fg-muted">Establecer Nuevo Estado</span>
             <div className="grid grid-cols-2 gap-2 mt-1">
               <Button
                 type="button"
-                onClick={() => setNuevoEstado("open")}
+                onClick={() => setNewStatus("open")}
                 className={`text-xs font-semibold py-1.5 h-8 ${
-                  nuevoEstado === "open"
+                  newStatus === "open"
                     ? "bg-fg text-surface-base hover:bg-fg"
                     : "bg-fg/5 border border-fg/10 text-fg-muted hover:bg-fg/10"
                 }`}
@@ -248,9 +248,9 @@ export default function ModificationForm({
               </Button>
               <Button
                 type="button"
-                onClick={() => setNuevoEstado("closed")}
+                onClick={() => setNewStatus("closed")}
                 className={`text-xs font-semibold py-1.5 h-8 ${
-                  nuevoEstado === "closed"
+                  newStatus === "closed"
                     ? "bg-fg text-surface-base hover:bg-fg"
                     : "bg-fg/5 border border-fg/10 text-fg-muted hover:bg-fg/10"
                 }`}
@@ -262,72 +262,72 @@ export default function ModificationForm({
         )}
 
         {/* Diámetro Tubería ( PIPE_DIAMETER ) */}
-        {tipo === "PIPE_DIAMETER" && (
+        {type === "PIPE_DIAMETER" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-bold text-fg-muted">Diámetro Tubería</span>
-              <span className="text-xs font-bold tabular-nums text-status-warning">{diametro} mm</span>
+              <span className="text-xs font-bold tabular-nums text-status-warning">{diameter} mm</span>
             </div>
             <Slider
               min={50}
               max={400}
               step={10}
-              value={[diametro]}
-              onValueChange={(val) => setDiametro((val as number[])[0])}
+              value={[diameter]}
+              onValueChange={(val) => setDiameter((val as number[])[0])}
               className="mt-1"
             />
           </div>
         )}
 
         {/* Demanda de Nodo ( NODE_DEMAND ) */}
-        {tipo === "NODE_DEMAND" && (
+        {type === "NODE_DEMAND" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-bold text-fg-muted">Demanda del Nodo</span>
-              <span className="text-xs font-bold tabular-nums text-status-warning">{demanda.toFixed(1)} L/s</span>
+              <span className="text-xs font-bold tabular-nums text-status-warning">{demand.toFixed(1)} L/s</span>
             </div>
             <Slider
               min={0}
               max={30}
               step={0.5}
-              value={[demanda]}
-              onValueChange={(val) => setDemanda((val as number[])[0])}
+              value={[demand]}
+              onValueChange={(val) => setDemand((val as number[])[0])}
               className="mt-1"
             />
           </div>
         )}
 
         {/* Nivel de Tanque ( TANK_LEVEL ) */}
-        {tipo === "TANK_LEVEL" && (
+        {type === "TANK_LEVEL" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-bold text-fg-muted">Nivel del Tanque</span>
-              <span className="text-xs font-bold tabular-nums text-status-warning">{nivelTanque.toFixed(1)} m</span>
+              <span className="text-xs font-bold tabular-nums text-status-warning">{tankLevel.toFixed(1)} m</span>
             </div>
             <Slider
               min={0}
               max={5}
               step={0.1}
-              value={[nivelTanque]}
-              onValueChange={(val) => setNivelTanque((val as number[])[0])}
+              value={[tankLevel]}
+              onValueChange={(val) => setTankLevel((val as number[])[0])}
               className="mt-1"
             />
           </div>
         )}
 
         {/* Velocidad de Bomba ( PUMP_SPEED ) */}
-        {tipo === "PUMP_SPEED" && (
+        {type === "PUMP_SPEED" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-bold text-fg-muted">Velocidad Relativa Bomba</span>
-              <span className="text-xs font-bold tabular-nums text-status-warning">{Math.round(velocidadBomba * 100)} %</span>
+              <span className="text-xs font-bold tabular-nums text-status-warning">{Math.round(pumpSpeed * 100)} %</span>
             </div>
             <Slider
               min={0}
               max={1}
               step={0.05}
-              value={[velocidadBomba]}
-              onValueChange={(val) => setVelocidadBomba((val as number[])[0])}
+              value={[pumpSpeed]}
+              onValueChange={(val) => setPumpSpeed((val as number[])[0])}
               className="mt-1"
             />
           </div>
@@ -344,41 +344,41 @@ export default function ModificationForm({
       </Button>
 
       {/* 5. Lista de Modificaciones añadidas */}
-      {modificaciones.length > 0 && (
+      {changes.length > 0 && (
         <div className="mt-2 border-t border-fg/5 pt-3">
           <span className="text-xs font-bold text-fg-muted block mb-2 select-none">
-            Modificaciones Añadidas ({modificaciones.length})
+            Modificaciones Añadidas ({changes.length})
           </span>
           <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1 no-scrollbar select-text">
-            {modificaciones.map((mod, index) => (
+            {changes.map((mod, index) => (
               <div
                 key={index}
                 className="flex items-center justify-between p-2 rounded bg-fg/5 border border-fg/5 text-xs leading-relaxed"
               >
                 <div className="flex flex-col gap-0.5 truncate pr-2">
                   <span className="font-bold text-status-info">
-                    {getTipoLabel(mod.tipo)}
+                    {getTypeLabel(mod.type)}
                   </span>
                   <span className="text-fg tabular-nums text-xs truncate">
-                    Elemento: <b>{mod.elemento_id}</b>
-                    {mod.tipo === "VALVE_STATUS" || mod.tipo === "PIPE_STATUS" || mod.tipo === "PUMP_STATUS" ? (
-                      <span> ➔ {mod.parametros.nuevo_estado === "open" ? "Abierto" : "Cerrado"}</span>
-                    ) : mod.tipo === "PIPE_DIAMETER" ? (
-                      <span> ➔ {mod.parametros.diametro_mm} mm</span>
-                    ) : mod.tipo === "NODE_DEMAND" ? (
-                      <span> ➔ {mod.parametros.demanda_ls} L/s</span>
-                    ) : mod.tipo === "TANK_LEVEL" ? (
-                      <span> ➔ {mod.parametros.nivel_m} m</span>
-                    ) : mod.tipo === "PUMP_SPEED" ? (
-                      <span> ➔ {Math.round((mod.parametros.velocidad ?? 0) * 100)}%</span>
+                    Elemento: <b>{mod.element_id}</b>
+                    {mod.type === "VALVE_STATUS" || mod.type === "PIPE_STATUS" || mod.type === "PUMP_STATUS" ? (
+                      <span> ➔ {mod.parameters.new_status === "open" ? "Abierto" : "Cerrado"}</span>
+                    ) : mod.type === "PIPE_DIAMETER" ? (
+                      <span> ➔ {mod.parameters.diameter_mm} mm</span>
+                    ) : mod.type === "NODE_DEMAND" ? (
+                      <span> ➔ {mod.parameters.demand_ls} L/s</span>
+                    ) : mod.type === "TANK_LEVEL" ? (
+                      <span> ➔ {mod.parameters.level_m} m</span>
+                    ) : mod.type === "PUMP_SPEED" ? (
+                      <span> ➔ {Math.round((mod.parameters.velocity ?? 0) * 100)}%</span>
                     ) : (
-                      <span> ➔ {mod.parametros.nodo_inicio} a {mod.parametros.nodo_fin}</span>
+                      <span> ➔ {mod.parameters.start_node} a {mod.parameters.end_node}</span>
                     )}
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onRemoveModificacion(index)}
+                  onClick={() => onRemoveChange(index)}
                   className="p-1 rounded hover:bg-fg/10 text-fg-muted hover:text-status-alarm transition-colors shrink-0"
                   title="Eliminar Modificación"
                 >

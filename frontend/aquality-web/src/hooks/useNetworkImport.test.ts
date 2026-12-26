@@ -3,117 +3,117 @@
 // reemplaza una red elegida explícitamente, escribiendo su nombre.
 import { describe, expect, it } from "vitest";
 import {
-  cuerpoConfirmacion,
-  decisionInicial,
-  faltantes,
-  type EstadoCoordenadas,
-  type InformePrevio,
-  type RedExistente,
+  confirmationBody,
+  initialDecision,
+  missing,
+  type CoordinateStatus,
+  type PreliminaryReport,
+  type ExistingNetwork,
 } from "./useNetworkImport";
 
-function informe(estado: EstadoCoordenadas, apto = true): InformePrevio {
+function report(status: CoordinateStatus, isSuitable = true): PreliminaryReport {
   return {
-    archivo: {
-      nombre: "red.inp",
+    file: {
+      name: "red.inp",
       bytes: 1000,
       sha256: "x",
-      codificacion: "Latin-1",
-      codificacion_detalle: "",
-      lineas: 10,
-      normalizado_utf8: true,
+      encoding: "Latin-1",
+      encoding_detail: "",
+      lines: 10,
+      normalized_utf8: true,
     },
-    nombre_sugerido: "Red Ciénaga",
-    modelo: {
-      unidades_caudal: "LPS",
-      formula_perdidas: "H-W",
-      formula_nombre: "Hazen-Williams",
-      modelo_demanda: "DDA",
-      tiempos: { duracion: "24:00", paso_hidraulico: "0:15" },
-      calidad: { parametro: "NONE" },
+    suggested_name: "Red Ciénaga",
+    model: {
+      flow_units: "LPS",
+      headloss_formula: "H-W",
+      formula_name: "Hazen-Williams",
+      demand_model: "DDA",
+      times: { duration: "24:00", hydraulic_step: "0:15" },
+      quality: { parameter: "NONE" },
     },
-    elementos: { nudos: 3 },
-    coordenadas: {
-      estado,
-      mensaje: "",
-      nodos_con_coordenadas: 3,
-      nodos_sin_coordenadas: 0,
-      candidatos: [],
-      crs_detectado: estado === "detectado" ? "EPSG:9377" : null,
-      nodos_referencia: [],
+    elements: { junctions: 3 },
+    coordinates: {
+      status,
+      message: "",
+      nodes_with_coordinates: 3,
+      nodes_without_coordinates: 0,
+      candidates: [],
+      detected_crs: status === "detectado" ? "EPSG:9377" : null,
+      reference_nodes: [],
     },
-    diagnostico: { problemas: [], bloqueantes: apto ? 0 : 1, advertencias: 0, componentes: 1 },
-    simulacion_prueba: { ok: apto, mensaje: "" },
-    respetado: [],
-    no_soportado: [],
-    apto,
+    diagnosis: { problems: [], blockers: isSuitable ? 0 : 1, warnings: 0, components: 1 },
+    test_simulation: { ok: isSuitable, message: "" },
+    honored: [],
+    unsupported: [],
+    is_suitable: isSuitable,
   };
 }
 
-const redes: RedExistente[] = [
-  { id: 4, codigo: "cerete", nombre: "Cereté", activo: true, es_demostracion: true, nodos: 10, actualizado_en: null },
+const networks: ExistingNetwork[] = [
+  { id: 4, code: "cerete", name: "Cereté", is_active: true, is_demo: true, nodes: 10, updated_at: null },
 ];
 
 describe("faltantes", () => {
   it("pide la población (Art. 61) o confirmar que no se conoce", () => {
-    const inf = informe("detectado");
-    const d = decisionInicial(inf);
-    expect(faltantes(inf, d, redes).join()).toMatch(/población/);
-    expect(faltantes(inf, { ...d, poblacion: "98000" }, redes)).toEqual([]);
-    expect(faltantes(inf, { ...d, poblacionDesconocida: true }, redes)).toEqual([]);
+    const inf = report("detectado");
+    const d = initialDecision(inf);
+    expect(missing(inf, d, networks).join()).toMatch(/población/);
+    expect(missing(inf, { ...d, population: "98000" }, networks)).toEqual([]);
+    expect(missing(inf, { ...d, unknownPopulation: true }, networks)).toEqual([]);
   });
 
   it("si el sistema es ambiguo, exige elegirlo (o importar sin mapa)", () => {
-    const inf = informe("ambiguo");
-    const d = { ...decisionInicial(inf), poblacion: "1000" };
-    expect(faltantes(inf, d, redes).join()).toMatch(/sistema de coordenadas/);
-    expect(faltantes(inf, { ...d, crs: "EPSG:3116" }, redes)).toEqual([]);
-    expect(faltantes(inf, { ...d, sinMapa: true }, redes)).toEqual([]);
+    const inf = report("ambiguo");
+    const d = { ...initialDecision(inf), population: "1000" };
+    expect(missing(inf, d, networks).join()).toMatch(/sistema de coordenadas/);
+    expect(missing(inf, { ...d, crs: "EPSG:3116" }, networks)).toEqual([]);
+    expect(missing(inf, { ...d, noMap: true }, networks)).toEqual([]);
   });
 
   it("coordenadas locales: dos o más puntos de control", () => {
-    const inf = informe("locales");
-    const d = { ...decisionInicial(inf), poblacion: "1000" };
-    const uno = [{ nodo: "1", lat: 8.8, lon: -75.8 }];
-    expect(faltantes(inf, { ...d, puntosControl: uno }, redes).join()).toMatch(/puntos de control/);
+    const inf = report("locales");
+    const d = { ...initialDecision(inf), population: "1000" };
+    const one = [{ node: "1", lat: 8.8, lon: -75.8 }];
+    expect(missing(inf, { ...d, controlPoints: one }, networks).join()).toMatch(/puntos de control/);
     expect(
-      faltantes(inf, { ...d, puntosControl: [...uno, { nodo: "2", lat: 8.81, lon: -75.79 }] }, redes)
+      missing(inf, { ...d, controlPoints: [...one, { node: "2", lat: 8.81, lon: -75.79 }] }, networks)
     ).toEqual([]);
   });
 
   it("sin coordenadas: se importa sin mapa por defecto", () => {
-    const inf = informe("sin_coordenadas");
-    const d = decisionInicial(inf);
-    expect(d.sinMapa).toBe(true);
-    expect(faltantes(inf, { ...d, poblacion: "10" }, redes)).toEqual([]);
+    const inf = report("sin_coordenadas");
+    const d = initialDecision(inf);
+    expect(d.noMap).toBe(true);
+    expect(missing(inf, { ...d, population: "10" }, networks)).toEqual([]);
   });
 
   it("reemplazar exige escribir el nombre exacto de la red elegida", () => {
-    const inf = informe("detectado");
-    const d = { ...decisionInicial(inf), poblacion: "1000", reemplazarId: 4 };
-    expect(faltantes(inf, { ...d, confirmacionTexto: "cerete" }, redes).join()).toMatch(/Cereté/);
-    expect(faltantes(inf, { ...d, confirmacionTexto: "Cereté" }, redes)).toEqual([]);
+    const inf = report("detectado");
+    const d = { ...initialDecision(inf), population: "1000", replaceId: 4 };
+    expect(missing(inf, { ...d, confirmationText: "cerete" }, networks).join()).toMatch(/Cereté/);
+    expect(missing(inf, { ...d, confirmationText: "Cereté" }, networks)).toEqual([]);
   });
 
   it("un modelo con errores bloqueantes no se puede confirmar", () => {
-    const inf = informe("detectado", false);
-    expect(faltantes(inf, { ...decisionInicial(inf), poblacion: "5" }, redes).join()).toMatch(/bloqueantes/);
+    const inf = report("detectado", false);
+    expect(missing(inf, { ...initialDecision(inf), population: "5" }, networks).join()).toMatch(/bloqueantes/);
   });
 });
 
-describe("cuerpoConfirmacion", () => {
+describe("confirmationBody", () => {
   it("no manda reemplazo si no se eligió red", () => {
-    const inf = informe("detectado");
-    const c = cuerpoConfirmacion(inf, { ...decisionInicial(inf), poblacion: "98000", confirmacionTexto: "x" });
-    expect(c).toMatchObject({ poblacion: 98000, crs: "EPSG:9377", red_existente_id: null, confirmacion_texto: null });
+    const inf = report("detectado");
+    const c = confirmationBody(inf, { ...initialDecision(inf), population: "98000", confirmationText: "x" });
+    expect(c).toMatchObject({ population: 98000, crs: "EPSG:9377", existing_network_id: null, confirmation_text: null });
   });
 
   it("solo manda puntos de control con coordenadas locales", () => {
-    const inf = informe("locales");
+    const inf = report("locales");
     const pts = [
-      { nodo: "1", lat: 8.8, lon: -75.8 },
-      { nodo: "2", lat: 8.81, lon: -75.79 },
+      { node: "1", lat: 8.8, lon: -75.8 },
+      { node: "2", lat: 8.81, lon: -75.79 },
     ];
-    const c = cuerpoConfirmacion(inf, { ...decisionInicial(inf), poblacionDesconocida: true, puntosControl: pts });
-    expect(c).toMatchObject({ poblacion: null, poblacion_desconocida: true, puntos_control: pts, crs: null });
+    const c = confirmationBody(inf, { ...initialDecision(inf), unknownPopulation: true, controlPoints: pts });
+    expect(c).toMatchObject({ population: null, population_unknown: true, control_points: pts, crs: null });
   });
 });

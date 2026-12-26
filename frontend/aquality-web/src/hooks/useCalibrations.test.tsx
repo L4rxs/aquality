@@ -3,9 +3,9 @@
 // "Calibración en cola…" si el servidor responde 502.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useTareaCalibracion } from "./useCalibrations";
+import { useCalibrationTask } from "./useCalibrations";
 import { apiClient } from "@/lib/api/client";
-import { crearEnvoltorio, errorHttp } from "@/test/utilities";
+import { createWrapper, errorHttp } from "@/test/utilities";
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
 const get = vi.mocked(apiClient.get);
@@ -16,21 +16,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("useTareaCalibracion", () => {
+describe("useCalibrationTask", () => {
   it("con 502 persistentes expone el error y 'volver a consultar' retoma la misma tarea", async () => {
     get.mockRejectedValue(errorHttp(502));
-    const { Envoltorio } = crearEnvoltorio();
-    const { result } = renderHook(() => useTareaCalibracion("cal-1"), { wrapper: Envoltorio });
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useCalibrationTask("cal-1"), { wrapper: Wrapper });
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
-    await waitFor(() => expect(result.current.errorEspera).toMatch(/502/));
+    await waitFor(() => expect(result.current.waitError).toMatch(/502/));
 
-    get.mockResolvedValue({ data: { state: "SUCCESS", estado_db: "COMPLETED", result: { estado: "calibrado" } } });
-    act(() => result.current.reintentar());
-    await waitFor(() => expect(result.current.data?.estado_db).toBe("COMPLETED"));
-    expect(result.current.errorEspera).toBeNull();
-    expect(get).toHaveBeenLastCalledWith("/tareas/cal-1");
+    get.mockResolvedValue({ data: { state: "SUCCESS", db_status: "COMPLETED", result: { status: "calibrado" } } });
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.data?.db_status).toBe("COMPLETED"));
+    expect(result.current.waitError).toBeNull();
+    expect(get).toHaveBeenLastCalledWith("/tasks/cal-1");
   });
 });

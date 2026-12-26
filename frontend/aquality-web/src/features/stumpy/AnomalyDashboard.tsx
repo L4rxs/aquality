@@ -3,8 +3,8 @@
 
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
-import { useAnomalias, Anomalia } from "@/hooks/useAnomalies";
-import { useEstadoIA, SIN_SENSORES_DETECCION } from "@/hooks/useAiStatus";
+import { useAnomalies, Anomaly } from "@/hooks/useAnomalies";
+import { useAiStatus, NO_DETECTION_SENSORS } from "@/hooks/useAiStatus";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
 import { fmtNum } from "@/lib/format";
@@ -14,20 +14,20 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import maplibregl from "maplibre-gl";
 import { AlertTriangle, AlertOctagon, Info, RefreshCw } from "lucide-react";
-import { OcupadoEnLinea } from "@/components/status/Busy";
+import { BusyInline } from "@/components/status/Busy";
 
 // Dashboard STUMPY (Anomalías). F5: solo sobre telemetría real; sin sensores
 // suficientes se dice "Sin datos de sensores" y no se muestra ninguna alerta.
 export default function AnomalyDashboard() {
-  const redId = useActiveNetworkId();
-  const estado = useEstadoIA(redId);
-  const sinSensores = !!estado.data && !estado.data.deteccion.disponible;
-  const { data: anomaliasApi = [], isLoading: cargandoAlertas, isError: errorAlertas, refetch } = useAnomalias(redId);
-  const anomalias = React.useMemo(() => (sinSensores ? [] : anomaliasApi), [sinSensores, anomaliasApi]);
-  const isLoading = cargandoAlertas || estado.isLoading;
-  const isError = errorAlertas || estado.isError;
-  const [selected, setSelected] = useState<Anomalia | null>(null);
-  const selectedNodoId = selected?.nodo_id ?? "";
+  const networkId = useActiveNetworkId();
+  const status = useAiStatus(networkId);
+  const noSensors = !!status.data && !status.data.detection.is_available;
+  const { data: anomaliesApi = [], isLoading: loadingAlerts, isError: alertsError, refetch } = useAnomalies(networkId);
+  const anomalies = React.useMemo(() => (noSensors ? [] : anomaliesApi), [noSensors, anomaliesApi]);
+  const isLoading = loadingAlerts || status.isLoading;
+  const isError = alertsError || status.isError;
+  const [selected, setSelected] = useState<Anomaly | null>(null);
+  const selectedNodeId = selected?.node_id ?? "";
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Stores globales de mapa
@@ -36,18 +36,18 @@ export default function AnomalyDashboard() {
 
   // Calcular contadores de severidad
   const counters = React.useMemo(() => {
-    let alta = 0;
-    let media = 0;
-    let baja = 0;
+    let high = 0;
+    let medium = 0;
+    let low = 0;
 
-    anomalias.forEach((a) => {
-      if (a.severidad === "critical") alta++;
-      else if (a.severidad === "warning") media++;
-      else baja++;
+    anomalies.forEach((a) => {
+      if (a.severity === "critical") high++;
+      else if (a.severity === "warning") medium++;
+      else low++;
     });
 
-    return { alta, media, baja };
-  }, [anomalias]);
+    return { high, medium, low };
+  }, [anomalies]);
 
   // Manejar refresco manual de la API
   const handleRefresh = async () => {
@@ -57,23 +57,23 @@ export default function AnomalyDashboard() {
   };
 
   // Manejar selección de anomalía (Foco y GIS integrado - R13)
-  const handleSelectAnomaly = (anomaly: Anomalia) => {
+  const handleSelectAnomaly = (anomaly: Anomaly) => {
     setSelected(anomaly);
 
     // 1. Abrir PropertiesPanel con lo que realmente se sabe de la alerta.
     //    Elevación, demanda y presión las carga el panel desde la API; nunca
     //    se estiman aquí (antes se derivaban del id y del puntaje).
     selectElement({
-      id: anomaly.nodo_id,
+      id: anomaly.node_id,
       type: "nodo",
       properties: {
-        id: anomaly.nodo_id,
-        tipo: anomaly.tipo === "presion_baja"
+        id: anomaly.node_id,
+        type: anomaly.type === "presion_baja"
           ? "Baja Presión"
-          : anomaly.tipo === "rotura_probable"
+          : anomaly.type === "rotura_probable"
           ? "Rotura Probable"
           : "Patrón atípico",
-        descripcion: anomaly.descripcion,
+        description: anomaly.description,
       },
     });
 
@@ -98,7 +98,7 @@ export default function AnomalyDashboard() {
     // Onda expansiva de neón (ping)
     const wave = document.createElement("div");
     const severityColor =
-      anomaly.severidad === "critical" ? MAP_COLORS.alarm : anomaly.severidad === "warning" ? MAP_COLORS.warning : MAP_COLORS.pipeHover;
+      anomaly.severity === "critical" ? MAP_COLORS.alarm : anomaly.severity === "warning" ? MAP_COLORS.warning : MAP_COLORS.pipeHover;
     wave.className = "absolute w-10 h-10 rounded-full border-2  opacity-75";
     wave.style.borderColor = severityColor;
     wave.style.backgroundColor = `${severityColor}1A`; // Opacidad 10%
@@ -149,7 +149,7 @@ export default function AnomalyDashboard() {
             disabled={isRefreshing}
             className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 rounded bg-fg/5 hover:bg-fg/10 text-xs font-semibold text-fg-muted hover:text-fg border border-fg/5 disabled:opacity-50 transition-all select-none"
           >
-            {isRefreshing ? <OcupadoEnLinea /> : <RefreshCw className="h-3 w-3" />}
+            {isRefreshing ? <BusyInline /> : <RefreshCw className="h-3 w-3" />}
             Actualizar
           </button>
         </div>
@@ -168,7 +168,7 @@ export default function AnomalyDashboard() {
               </div>
             </div>
             <span className="text-xl font-bold tabular-nums text-status-alarm tabular-nums">
-              {isLoading ? "..." : sinSensores ? "—" : counters.alta}
+              {isLoading ? "..." : noSensors ? "—" : counters.high}
             </span>
           </div>
 
@@ -184,7 +184,7 @@ export default function AnomalyDashboard() {
               </div>
             </div>
             <span className="text-xl font-bold tabular-nums text-status-warning tabular-nums">
-              {isLoading ? "..." : sinSensores ? "—" : counters.media}
+              {isLoading ? "..." : noSensors ? "—" : counters.medium}
             </span>
           </div>
 
@@ -200,7 +200,7 @@ export default function AnomalyDashboard() {
               </div>
             </div>
             <span className="text-xl font-bold tabular-nums text-fg tabular-nums">
-              {isLoading ? "..." : sinSensores ? "—" : counters.baja}
+              {isLoading ? "..." : noSensors ? "—" : counters.low}
             </span>
           </div>
         </div>
@@ -210,7 +210,7 @@ export default function AnomalyDashboard() {
           {/* Estado de Carga */}
           {isLoading && (
             <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-3 bg-surface-base/10 border border-fg/5 rounded-lg">
-              <OcupadoEnLinea className=" w-10 text-fg-muted" />
+              <BusyInline className=" w-10 text-fg-muted" />
               <span className="text-xs text-fg-muted tabular-nums">Cargando anomalías…</span>
             </div>
           )}
@@ -227,24 +227,24 @@ export default function AnomalyDashboard() {
           )}
 
           {/* F5: sin telemetría real no hay detección (ni alertas) */}
-          {!isLoading && !isError && sinSensores && (
+          {!isLoading && !isError && noSensors && (
             <div
               data-testid="ia-sin-sensores"
               role="status"
               className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2 bg-surface-base/10 border border-fg/5 rounded-lg px-6 text-center"
             >
-              <span className="text-sm text-fg font-bold">{estado.data?.deteccion.mensaje ?? SIN_SENSORES_DETECCION}</span>
+              <span className="text-sm text-fg font-bold">{status.data?.detection.message ?? NO_DETECTION_SENSORS}</span>
               <p className="text-xs text-fg-muted max-w-md">
-                La red tiene {estado.data?.deteccion.presion.sensores ?? 0} sensores de presión con lecturas en los
-                últimos {estado.data?.deteccion.presion.ventana_dias} días; se necesitan al menos{" "}
-                {estado.data?.deteccion.presion.horas_requeridas} horas de lecturas de un sensor. La IA no se ejecuta
+                La red tiene {status.data?.detection.pressure.sensors ?? 0} sensores de presión con lecturas en los
+                últimos {status.data?.detection.pressure.window_days} días; se necesitan al menos{" "}
+                {status.data?.detection.pressure.required_hours} horas de lecturas de un sensor. La IA no se ejecuta
                 sobre resultados de la simulación.
               </p>
             </div>
           )}
 
           {/* Con sensores y sin alertas */}
-          {!isLoading && !isError && !sinSensores && anomalias.length === 0 && (
+          {!isLoading && !isError && !noSensors && anomalies.length === 0 && (
             <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2 bg-surface-base/10 border border-fg/5 rounded-lg">
               <span className="text-xs text-fg font-bold">Sin anomalías en los sensores</span>
               <p className="text-xs text-fg-muted mt-0.5">
@@ -254,13 +254,13 @@ export default function AnomalyDashboard() {
           )}
 
           {/* Dashboard Funcional */}
-          {!isLoading && !isError && anomalias.length > 0 && (
+          {!isLoading && !isError && anomalies.length > 0 && (
             <>
               {/* Columna Izquierda: Tabla Virtualizada de Anomalías */}
               <div className="min-h-0 h-full flex flex-col">
                 <div className="flex-1 min-h-[260px] h-full overflow-hidden">
                   <AnomalyTable
-                    data={anomalias}
+                    data={anomalies}
                     onSelectAnomaly={handleSelectAnomaly}
                   />
                 </div>
@@ -269,16 +269,16 @@ export default function AnomalyDashboard() {
               {/* Columna Derecha: Gráfico de Matrix Profiles */}
               <div className="min-h-0 h-full flex flex-col bg-surface-base/20 border border-fg/5 rounded-lg p-3 overflow-hidden justify-between">
                 <div className="flex-1 min-h-[240px] h-full overflow-hidden">
-                  <MatrixProfileChart nodoId={selectedNodoId} />
+                  <MatrixProfileChart nodeId={selectedNodeId} />
                 </div>
                 {/* Atributos informativos del nodo seleccionado */}
                 <div className="mt-2 pt-2 border-t border-fg/5 flex justify-between items-center text-xs text-fg-muted tabular-nums select-none px-1">
                   <div className="flex items-center gap-1.5">
-                    <span>Sensor: <b>{selectedNodoId || "—"}</b></span>
+                    <span>Sensor: <b>{selectedNodeId || "—"}</b></span>
                   </div>
                   <span>
-                    {selected?.discord_score != null && selected?.referencia != null
-                      ? `Discordancia ${fmtNum(selected.discord_score)} · referencia del patrón ${fmtNum(selected.referencia)}`
+                    {selected?.discord_score != null && selected?.reference != null
+                      ? `Discordancia ${fmtNum(selected.discord_score)} · referencia del patrón ${fmtNum(selected.reference)}`
                       : "Seleccione una anomalía"}
                   </span>
                 </div>

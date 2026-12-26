@@ -4,43 +4,43 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore, type NetworkConfig } from "@/store/mapStore";
 import { DEMO_MODE } from "@/lib/demo";
-import { getDemoRedes } from "@/lib/demo/overviewDemo";
+import { getDemoNetworks } from "@/lib/demo/overviewDemo";
 
-export type RedDisponible = {
+export type AvailableNetwork = {
   id: number;
-  codigo: string;
-  nombre: string;
-  activo: boolean;
+  code: string;
+  name: string;
+  is_active: boolean;
   /** Red de demostración: no es el modelo del operador (F25). Se muestra en la interfaz y los PDF. */
-  es_demostracion?: boolean;
+  is_demo?: boolean;
   /** Cambia en cada importación: va en la URL de las teselas de la red (paso 0A de F27). */
-  teselas_version?: string;
-  total_nodos: number;
-  total_tuberias: number;
+  tiles_version?: string;
+  total_nodes: number;
+  total_pipes: number;
   // bbox [minx, miny, maxx, maxy] y centro [x, y] en EPSG:4326 (null sin nodos)
   bbox: [number, number, number, number] | null;
-  centro: [number, number] | null;
+  center: [number, number] | null;
 };
 
-export const REDES_QUERY_KEY = ["redes-disponibles"];
+export const NETWORKS_QUERY_KEY = ["redes-disponibles"];
 
-/** Lista dinamica de redes desde GET /api/v1/redes/. */
-export function useRedes() {
-  return useQuery<RedDisponible[]>({
-    queryKey: REDES_QUERY_KEY,
+/** Lista dinamica de redes desde GET /api/v1/networks/. */
+export function useNetworks() {
+  return useQuery<AvailableNetwork[]>({
+    queryKey: NETWORKS_QUERY_KEY,
     queryFn: async () => {
-      if (DEMO_MODE) return getDemoRedes();
+      if (DEMO_MODE) return getDemoNetworks();
 
-      const { data } = await apiClient.get<RedDisponible[]>("/redes/");
+      const { data } = await apiClient.get<AvailableNetwork[]>("/networks/");
       return data;
     },
     staleTime: 60000,
   });
 }
 
-export function useInvalidateRedes() {
+export function useInvalidateNetworks() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: REDES_QUERY_KEY });
+  return () => qc.invalidateQueries({ queryKey: NETWORKS_QUERY_KEY });
 }
 
 function zoomForBbox(bbox: [number, number, number, number] | null): number {
@@ -54,17 +54,17 @@ function zoomForBbox(bbox: [number, number, number, number] | null): number {
 }
 
 /** Registra las redes del backend en el store del mapa (centro real + zoom). */
-export function RedesMapSync() {
-  const { data } = useRedes();
+export function NetworksMapSync() {
+  const { data } = useNetworks();
   const register = useMapStore((s) => s.registerNetworkConfigs);
   useEffect(() => {
     if (!data) return;
     const configs: NetworkConfig[] = data.map((r) => ({
       id: r.id,
-      name: r.nombre,
-      center: r.centro ?? [-75.7924, 8.8842],
+      name: r.name,
+      center: r.center ?? [-75.7924, 8.8842],
       zoom: zoomForBbox(r.bbox),
-      teselasVersion: r.teselas_version,
+      tilesVersion: r.tiles_version,
     }));
     register(configs);
   }, [data, register]);
@@ -72,8 +72,8 @@ export function RedesMapSync() {
 }
 
 /** Código de red (p. ej. 'cerete') para un id, resuelto con las redes reales. */
-export function useCodigoRed(redId: number | null | undefined): string | null {
-  const { data } = useRedes();
-  if (redId == null) return null;
-  return data?.find((r) => r.id === redId)?.codigo ?? null;
+export function useNetworkCode(networkId: number | null | undefined): string | null {
+  const { data } = useNetworks();
+  if (networkId == null) return null;
+  return data?.find((r) => r.id === networkId)?.code ?? null;
 }

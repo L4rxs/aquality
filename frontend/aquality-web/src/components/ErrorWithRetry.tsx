@@ -3,17 +3,17 @@
 
 import { RotateCcw } from "lucide-react";
 
-type ErrorConReintentoProps = {
+type ErrorWithRetryProps = {
   /** Qué no se pudo hacer, p. ej. "No se pudo analizar el cierre." */
-  titulo: string;
+  title: string;
   /** Detalle del error (mensaje de la API o del plazo vencido). */
-  detalle: string | null;
+  detail: string | null;
   /** Vuelve a intentar; si no se pasa, no se muestra el botón. */
-  onReintentar?: () => void;
+  onRetry?: () => void;
   /** Texto del botón. */
-  textoBoton?: string;
+  buttonText?: string;
   /** Indicación adicional (qué revisar). */
-  pista?: string;
+  track?: string;
 };
 
 /**
@@ -21,27 +21,27 @@ type ErrorConReintentoProps = {
  * espera de tarea queda sin salida. Alarma con forma ■ (DESIGN.md) y botón de
  * 44 px.
  */
-export default function ErrorConReintento({
-  titulo,
-  detalle,
-  onReintentar,
-  textoBoton = "Reintentar",
-  pista,
-}: ErrorConReintentoProps) {
+export default function ErrorWithRetry({
+  title,
+  detail,
+  onRetry,
+  buttonText = "Reintentar",
+  track,
+}: ErrorWithRetryProps) {
   return (
     <div role="alert" className="rounded-lg border border-status-alarm/40 bg-status-alarm/10 p-3 text-xs text-fg">
       <p>
-        <span className="font-bold text-status-alarm">■ {titulo}</span> {detalle ?? "Error sin detalle."}
+        <span className="font-bold text-status-alarm">■ {title}</span> {detail ?? "Error sin detalle."}
       </p>
-      {pista && <p className="mt-1 text-fg-muted">{pista}</p>}
-      {onReintentar && (
+      {track && <p className="mt-1 text-fg-muted">{track}</p>}
+      {onRetry && (
         <button
           type="button"
-          onClick={onReintentar}
+          onClick={onRetry}
           className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border px-3 text-xs font-semibold text-fg hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          {textoBoton}
+          {buttonText}
         </button>
       )}
     </div>

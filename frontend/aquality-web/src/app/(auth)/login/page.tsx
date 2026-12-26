@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import { asApiError } from "@/lib/api/errors";
 import AqualityLogo from "@/components/brand/AqualityLogo";
-import { destinoInterno } from "@/lib/internalDestination";
+import { internalDestination } from "@/lib/internalDestination";
 
 // Capacidades reales del producto (ver PRODUCT.md), con el motor que las respalda.
-const CAPACIDADES = [
-  { nombre: "Simulación en el navegador", motor: "EPANET" },
-  { nombre: "Pronóstico de demanda a 24 horas", motor: "N-HiTS" },
-  { nombre: "Detección de anomalías", motor: "STUMPY" },
+const CAPABILITIES = [
+  { name: "Simulación en el navegador", engine: "EPANET" },
+  { name: "Pronóstico de demanda a 24 horas", engine: "N-HiTS" },
+  { name: "Detección de anomalías", engine: "STUMPY" },
 ];
 
 // Planos del logo, ampliados y casi invisibles como fondo del panel de marca.
@@ -37,20 +37,20 @@ function LogoBackdrop() {
 
 // 429 del login: la IP o el usuario acumularon 10 intentos fallidos.
 // Retry-After trae los segundos que faltan para poder intentar de nuevo.
-function mensajeBloqueo(retryAfter: unknown): string {
-  const segundos = Number(retryAfter);
-  const espera =
-    Number.isFinite(segundos) && segundos > 0
-      ? ` Intenta de nuevo en ${Math.ceil(segundos / 60)} min.`
+function lockMessage(retryAfter: unknown): string {
+  const seconds = Number(retryAfter);
+  const wait =
+    Number.isFinite(seconds) && seconds > 0
+      ? ` Intenta de nuevo en ${Math.ceil(seconds / 60)} min.`
       : " Intenta de nuevo más tarde.";
   return (
     "Demasiados intentos fallidos. Por seguridad, el ingreso quedó bloqueado temporalmente." +
-    espera +
+    wait +
     " Si no recuerdas tu contraseña, escríbele al administrador de tu red."
   );
 }
 
-const suscribirNada = () => () => {};
+const subscribeToNothing = () => () => {};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -62,9 +62,9 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   // F24c (D-M2-3): true solo en el cliente ya hidratado. Las pruebas E2E esperan
-  // `form[data-hidratado="true"]` antes de escribir: lo escrito antes de hidratar se perdía.
-  const hidratado = useSyncExternalStore(
-    suscribirNada,
+  // `form[data-hydrated="true"]` antes de escribir: lo escrito antes de hidratar se perdía.
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
     () => true,
     () => false
   );
@@ -92,9 +92,9 @@ export default function LoginPage() {
       }
       // Volver a la ruta protegida que pidió el login (solo rutas internas)
       const next = new URLSearchParams(window.location.search).get("next");
-      const destino = destinoInterno(next);
+      const destination = internalDestination(next);
       setTimeout(() => {
-        router.push(destino);
+        router.push(destination);
       }, 500);
     } catch (e) {
       const err = asApiError(e);
@@ -103,7 +103,7 @@ export default function LoginPage() {
         err.message === "401_UNAUTHORIZED" || err.response?.status === 401;
       if (err.response?.status === 429) {
         // Bloqueo temporal por exceso de intentos fallidos (F2)
-        setError(mensajeBloqueo(err.response.headers?.["retry-after"]));
+        setError(lockMessage(err.response.headers?.["retry-after"]));
       } else {
         setError(
           unauthorized
@@ -136,10 +136,10 @@ export default function LoginPage() {
             Simulación hidráulica, pronóstico de demanda y alarmas sobre un mismo mapa.
           </p>
           <ul className="mt-8 border-t border-line">
-            {CAPACIDADES.map((c) => (
-              <li key={c.motor} className="flex items-baseline justify-between gap-4 border-b border-line py-3.5">
-                <span className="font-semibold">{c.nombre}</span>
-                <span className="text-fg-muted">{c.motor}</span>
+            {CAPABILITIES.map((c) => (
+              <li key={c.engine} className="flex items-baseline justify-between gap-4 border-b border-line py-3.5">
+                <span className="font-semibold">{c.name}</span>
+                <span className="text-fg-muted">{c.engine}</span>
               </li>
             ))}
           </ul>
@@ -150,7 +150,7 @@ export default function LoginPage() {
 
       {/* ── FORMULARIO ── */}
       <section className="flex flex-1 items-center justify-center border-t border-line bg-surface-card px-6 py-11 lg:border-t-0 lg:border-l">
-        <form onSubmit={handleLogin} noValidate data-hidratado={hidratado ? "true" : "false"} className="flex w-full max-w-[400px] flex-col gap-5">
+        <form onSubmit={handleLogin} noValidate data-hydrated={hydrated ? "true" : "false"} className="flex w-full max-w-[400px] flex-col gap-5">
           <div>
             <h2 className="text-3xl font-bold tracking-[-0.01em]">Iniciar sesión</h2>
             <p className="mt-1.5 text-fg-muted">Ingresa con la cuenta de tu empresa de acueducto.</p>

@@ -6,13 +6,13 @@
  * Se resuelve como lo haría el navegador: "//sitio", "/\sitio" y "/<tabulador>/sitio" son otro
  * origen aunque empiecen por "/" (redirección abierta; S0, P3-03).
  */
-export function destinoInterno(next: string | null, origen: string = window.location.origin): string {
-  const porDefecto = "/overview";
-  if (!next?.startsWith("/")) return porDefecto;
+export function internalDestination(next: string | null, origin: string = window.location.origin): string {
+  const defaultValue = "/overview";
+  if (!next?.startsWith("/")) return defaultValue;
   try {
-    const url = new URL(next, origen);
-    return url.origin === origen ? url.pathname + url.search + url.hash : porDefecto;
+    const url = new URL(next, origin);
+    return url.origin === origin ? url.pathname + url.search + url.hash : defaultValue;
   } catch {
-    return porDefecto;
+    return defaultValue;
   }
 }

@@ -2,7 +2,7 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { API } from "./support/engineer";
-import { mapaBaseVacio, entrarComo, ADMIN } from "./support/screens";
+import { emptyBaseMap, enterAs, ADMIN } from "./support/screens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F24b · axe-core sin violaciones WCAG 2.2 AA en TODAS las pantallas, en tema
@@ -15,71 +15,71 @@ import { mapaBaseVacio, entrarComo, ADMIN } from "./support/screens";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const AXE = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
-const NORMAS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const REGULATIONS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Todas las pantallas con sesión (las del lanzador, el centro de operaciones y las de alta). */
-export const PANTALLAS = [
+export const SCREENS = [
   "/overview", "/map", "/telemetry", "/stumpy", "/nhits", "/scenarios", "/watermain", "/contingency", "/remote-control",
   "/visits", "/field", "/calibrations", "/audits", "/water-balance", "/quality", "/reports",
   "/signatures", "/users", "/access-logs", "/add-network",
 ];
 
-type Violacion = { id: string; impact: string | null; help: string; nodes: Array<{ target: string[] }> };
+type Violation = { id: string; impact: string | null; help: string; nodes: Array<{ target: string[] }> };
 
-async function revisar(page: Page, alcance?: string): Promise<string[]> {
+async function review(page: Page, scope?: string): Promise<string[]> {
   await page.addScriptTag({ path: AXE });
-  const violaciones = await page.evaluate(
-    async ([normas, sel]) => {
+  const violations = await page.evaluate(
+    async ([regulations, sel]) => {
       // @ts-expect-error axe lo inyecta la etiqueta de arriba
-      const r = await window.axe.run(sel ? document.querySelector(sel) : document, { runOnly: normas });
-      return r.violations as Violacion[];
+      const r = await window.axe.run(sel ? document.querySelector(sel) : document, { runOnly: regulations });
+      return r.violations as Violation[];
     },
-    [NORMAS, alcance ?? null] as const,
+    [REGULATIONS, scope ?? null] as const,
   );
-  return violaciones.map((v) => `${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 4).map((n) => n.target.join(" ")).join(" | ")}`);
+  return violations.map((v) => `${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 4).map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
 /** Espera a que la pantalla termine de cargar (sin esqueletos ni carga del mapa a la vista). */
-async function esperarCarga(page: Page) {
+async function waitLoad(page: Page) {
   await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator(".esqueleto")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
   await page.waitForTimeout(600);
 }
 
-for (const tema of ["dark", "light"] as const) {
-  test.describe(`axe AA · tema ${tema === "dark" ? "oscuro" : "claro"}`, () => {
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`axe AA · tema ${theme === "dark" ? "oscuro" : "claro"}`, () => {
     test.use({ contextOptions: { reducedMotion: "reduce" } });
 
     test.beforeEach(async ({ page }) => {
-      await page.addInitScript((t) => localStorage.setItem("aq-theme", t), tema);
-      await mapaBaseVacio(page);
+      await page.addInitScript((t) => localStorage.setItem("aq-theme", t), theme);
+      await emptyBaseMap(page);
     });
 
     test("login", async ({ page }) => {
       await page.goto("/login");
-      await esperarCarga(page);
-      expect(await revisar(page)).toEqual([]);
+      await waitLoad(page);
+      expect(await review(page)).toEqual([]);
     });
 
     test("todas las pantallas con sesión y el lanzador abierto", async ({ page }) => {
       test.setTimeout(300_000);
-      await entrarComo(page, ADMIN, "/overview");
-      const red = (await (await page.request.get(`${API}/api/v1/redes/`)).json())[0]?.id;
-      if (red) await page.evaluate((id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })), red);
-      const fallos: string[] = [];
-      for (const ruta of PANTALLAS) {
-        await page.goto(ruta);
-        await esperarCarga(page);
-        for (const v of await revisar(page)) fallos.push(`${ruta}: ${v}`);
+      await enterAs(page, ADMIN, "/overview");
+      const network = (await (await page.request.get(`${API}/api/v1/networks/`)).json())[0]?.id;
+      if (network) await page.evaluate((id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })), network);
+      const failures: string[] = [];
+      for (const path of SCREENS) {
+        await page.goto(path);
+        await waitLoad(page);
+        for (const v of await review(page)) failures.push(`${path}: ${v}`);
       }
       // El lanzador abierto (Ctrl+K) sobre una pantalla
       await page.goto("/telemetry");
-      await esperarCarga(page);
+      await waitLoad(page);
       await page.keyboard.press("Control+k");
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
       await page.getByTestId("attention-panel").getByRole("button").first().click();
-      for (const v of await revisar(page)) fallos.push(`lanzador abierto: ${v}`);
-      expect(fallos, fallos.join("\n")).toEqual([]);
+      for (const v of await review(page)) failures.push(`lanzador abierto: ${v}`);
+      expect(failures, failures.join("\n")).toEqual([]);
     });
   });
 }

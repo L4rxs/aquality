@@ -4,119 +4,119 @@
 import React, { useState, useEffect, useRef } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import ModificationForm from "./ModificationForm";
-import { useSimulacion, useEscenarioStatus, Modificacion } from "@/hooks/useSimulation";
+import { useSimulation, useScenarioStatus, Modification } from "@/hooks/useSimulation";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useRedes } from "@/hooks/useNetworks";
+import { useNetworks } from "@/hooks/useNetworks";
 import { describeApiError } from "@/lib/api/errors";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Play, Sparkles, CheckCircle, HelpCircle, XCircle } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
-import { OcupadoEnLinea } from "@/components/status/Busy";
+import { BusyInline } from "@/components/status/Busy";
 
 // Componente principal para construir y simular escenarios What-If — Fase 6 (R13, R23)
 export default function ScenarioBuilder() {
-  const [nombre, setNombre] = useState("");
-  const [modificaciones, setModificaciones] = useState<Modificacion[]>([]);
-  const prevEstadoRef = useRef<string | null>(null);
+  const [name, setName] = useState("");
+  const [changes, setModifications] = useState<Modification[]>([]);
+  const previousStatusRef = useRef<string | null>(null);
 
   // Red activa real
   const activeNetworkId = useActiveNetworkId();
-  const { data: redes } = useRedes();
-  const red = redes?.find((r) => r.id === activeNetworkId) ?? null;
+  const { data: networks } = useNetworks();
+  const network = networks?.find((r) => r.id === activeNetworkId) ?? null;
 
   // Hooks de simulación y Store global
-  const { crearEscenario, isCreando, simularEscenario, isSimulando } = useSimulacion();
+  const { createScenario, isCreating, simulateScenario, isSimulating } = useSimulation();
   const { activeScenarioId, setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { data: escenario, isLoading: isCargandoStatus } = useEscenarioStatus(activeScenarioId);
+  const { data: scenario, isLoading: isLoadingStatus } = useScenarioStatus(activeScenarioId);
 
   // Nombre por defecto determinista (fecha/hora local), sin aleatorios
-  const nombrePorDefecto = () =>
+  const defaultName = () =>
     `Escenario ${fmtDateTime(new Date().toISOString())}`;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNombre(nombrePorDefecto());
+    setName(defaultName());
   }, []);
 
   // INTEGRACIÓN CRÍTICA: Monitorear transiciones de estado y reportar con toasts de sonner (R16, R23)
   useEffect(() => {
-    if (!escenario) return;
+    if (!scenario) return;
 
-    const prevEstado = prevEstadoRef.current;
-    const nuevoEstado = escenario.estado;
+    const previousStatus = previousStatusRef.current;
+    const newStatus = scenario.status;
 
-    if (prevEstado !== nuevoEstado) {
-      if (nuevoEstado === "simulando") {
+    if (previousStatus !== newStatus) {
+      if (newStatus === "simulando") {
         toast.info("Iniciando simulación hidráulica. Procesando en cola Celery...", {
           id: "sim-toast",
           duration: 6000,
         });
-      } else if (nuevoEstado === "completado") {
-        const n = escenario.resumen?.total_nodos;
+      } else if (newStatus === "completado") {
+        const n = scenario.summary?.total_nodes;
         toast.success(
           n != null ? `Simulación completada: ${n} nodos evaluados.` : "Simulación completada.",
           { id: "sim-toast" }
         );
         
         // Sincronizar resultados del escenario en el Store global para activar DeltaLayer
-        if (escenario.resultados) {
-          setActiveScenarioResults(escenario.resultados);
+        if (scenario.results) {
+          setActiveScenarioResults(scenario.results);
         }
-      } else if (nuevoEstado === "error") {
+      } else if (newStatus === "error") {
         toast.error("La simulación hidráulica falló en el servidor (WNTR).", {
           id: "sim-toast",
-          description: escenario.notas_resultado ?? undefined,
+          description: scenario.result_notes ?? undefined,
         });
       }
       
-      prevEstadoRef.current = nuevoEstado;
+      previousStatusRef.current = newStatus;
     }
-  }, [escenario, setActiveScenarioResults]);
+  }, [scenario, setActiveScenarioResults]);
 
   // Agregar modificación localmente
-  const handleAddMod = (mod: Modificacion) => {
-    setModificaciones([...modificaciones, mod]);
+  const handleAddMod = (mod: Modification) => {
+    setModifications([...changes, mod]);
     toast.success("Modificación agregada al borrador del escenario.");
   };
 
   // Quitar modificación localmente
   const handleRemoveMod = (index: number) => {
-    setModificaciones(modificaciones.filter((_, i) => i !== index));
+    setModifications(changes.filter((_, i) => i !== index));
     toast.info("Modificación removida.");
   };
 
   // 1. Crear Escenario en la base de datos (Borrador)
   const handleCreate = async () => {
-    if (!nombre.trim()) {
+    if (!name.trim()) {
       toast.error("Por favor, especifica un nombre para el escenario.");
       return;
     }
 
-    if (modificaciones.length === 0) {
+    if (changes.length === 0) {
       toast.error("Debes agregar al menos una modificación virtual al escenario.");
       return;
     }
 
-    if (!red) {
+    if (!network) {
       toast.error("No hay una red seleccionada (o la API de redes no responde).");
       return;
     }
 
     try {
       const payload = {
-        nombre,
-        red_codigo: red.codigo,
-        modificaciones,
+        name,
+        network_code: network.code,
+        changes,
       };
 
-      const result = await crearEscenario(payload);
+      const result = await createScenario(payload);
       setActiveScenarioId(result.id);
-      prevEstadoRef.current = "borrador";
+      previousStatusRef.current = "borrador";
       
-      toast.success(`Escenario "${result.nombre}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
+      toast.success(`Escenario "${result.name}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
     } catch (error) {
       toast.error("Error al registrar el escenario.", { description: describeApiError(error) });
     }
@@ -128,7 +128,7 @@ export default function ScenarioBuilder() {
 
     // Regla R16: Confirmar acción crítica de simulación virtual
     const confirmed = window.confirm(
-      `¿Confirmar acción de simulación virtual?\n\nSe lanzará el motor hidráulico (WNTR) para evaluar el impacto de las ${modificaciones.length} modificaciones sobre ${red ? `los ${red.total_nodos} nodos de ${red.nombre}` : "la red"}.`
+      `¿Confirmar acción de simulación virtual?\n\nSe lanzará el motor hidráulico (WNTR) para evaluar el impacto de las ${changes.length} modificaciones sobre ${network ? `los ${network.total_nodes} nodos de ${network.name}` : "la red"}.`
     );
 
     if (!confirmed) {
@@ -136,7 +136,7 @@ export default function ScenarioBuilder() {
     }
 
     try {
-      await simularEscenario(activeScenarioId);
+      await simulateScenario(activeScenarioId);
     } catch (error) {
       toast.error("Error al encolar la simulación hidráulica.", { description: describeApiError(error) });
     }
@@ -146,9 +146,9 @@ export default function ScenarioBuilder() {
   const handleReset = () => {
     setActiveScenarioId(null);
     setActiveScenarioResults(null);
-    setModificaciones([]);
-    setNombre(nombrePorDefecto());
-    prevEstadoRef.current = null;
+    setModifications([]);
+    setName(defaultName());
+    previousStatusRef.current = null;
     toast.info("Escenario reiniciado. Listo para uno nuevo.");
   };
 
@@ -179,8 +179,8 @@ export default function ScenarioBuilder() {
             <label className="text-xs font-bold text-fg-muted">Nombre del Escenario</label>
             <Input
               placeholder="Ej: Cierre de Válvula Sector 1"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               disabled={!!activeScenarioId}
               className="bg-surface-base/40 border-fg/10 text-xs text-fg h-9 focus-visible:ring-status-info disabled:opacity-75 disabled:cursor-not-allowed"
             />
@@ -189,9 +189,9 @@ export default function ScenarioBuilder() {
           {/* Estado de Borrador / Modificación */}
           {!activeScenarioId ? (
             <ModificationForm
-              modificaciones={modificaciones}
-              onAddModificacion={handleAddMod}
-              onRemoveModificacion={handleRemoveMod}
+              changes={changes}
+              onAddChange={handleAddMod}
+              onRemoveChange={handleRemoveMod}
             />
           ) : (
             /* Bloque de Escenario Registrado y Stepper de Progreso (R13) */
@@ -210,30 +210,30 @@ export default function ScenarioBuilder() {
 
                 {/* Paso 2: Simulación Celery */}
                 <div className="flex items-center gap-2.5 text-xs">
-                  {escenario?.estado === "simulando" ? (
-                    <OcupadoEnLinea className="text-status-warning shrink-0" />
-                  ) : escenario?.estado === "completado" ? (
+                  {scenario?.status === "simulando" ? (
+                    <BusyInline className="text-status-warning shrink-0" />
+                  ) : scenario?.status === "completado" ? (
                     <CheckCircle className="h-4.5 w-4.5 text-fg shrink-0" />
-                  ) : escenario?.estado === "error" ? (
+                  ) : scenario?.status === "error" ? (
                     <XCircle className="h-4.5 w-4.5 text-status-alarm shrink-0" />
                   ) : (
                     <HelpCircle className="h-4.5 w-4.5 text-fg-muted shrink-0" />
                   )}
                   <span className={`
-                    ${escenario?.estado === "simulando" ? "text-status-warning font-semibold" : ""}
-                    ${escenario?.estado === "completado" ? "text-fg" : ""}
-                    ${escenario?.estado === "error" ? "text-status-alarm" : ""}
-                    ${escenario?.estado === "borrador" ? "text-fg-muted" : ""}
+                    ${scenario?.status === "simulando" ? "text-status-warning font-semibold" : ""}
+                    ${scenario?.status === "completado" ? "text-fg" : ""}
+                    ${scenario?.status === "error" ? "text-status-alarm" : ""}
+                    ${scenario?.status === "borrador" ? "text-fg-muted" : ""}
                   `} data-testid="scenario-status">
-                    2. Cálculo Hidráulico (Celery){escenario?.estado === "completado" ? " - completado" : escenario?.estado === "simulando" ? " - simulando" : escenario?.estado === "error" ? " - error" : ""}
+                    2. Cálculo Hidráulico (Celery){scenario?.status === "completado" ? " - completado" : scenario?.status === "simulando" ? " - simulando" : scenario?.status === "error" ? " - error" : ""}
                   </span>
                 </div>
               </div>
 
               {/* Notas del Servidor de Resultados */}
-              {escenario?.notas_resultado && (
+              {scenario?.result_notes && (
                 <div className="p-2.5 rounded bg-fg/5 border border-line-strong text-xs text-fg tabular-nums leading-relaxed mt-1.5">
-                  {escenario.notas_resultado}
+                  {scenario.result_notes}
                 </div>
               )}
             </div>
@@ -246,13 +246,13 @@ export default function ScenarioBuilder() {
           {!activeScenarioId && (
             <Button
               onClick={handleCreate}
-              disabled={isCreando || modificaciones.length === 0}
+              disabled={isCreating || changes.length === 0}
               data-testid="create-scenario-btn"
               className="w-full bg-status-info hover:bg-status-info/90 text-xs font-semibold py-2 cursor-pointer"
             >
-              {isCreando ? (
+              {isCreating ? (
                 <>
-                  <OcupadoEnLinea className="mr-1.5" />
+                  <BusyInline className="mr-1.5" />
                   Registrando Escenario...
                 </>
               ) : (
@@ -262,16 +262,16 @@ export default function ScenarioBuilder() {
           )}
 
           {/* Botón: Lanzar Simulación Celery */}
-          {activeScenarioId && escenario?.estado === "borrador" && (
+          {activeScenarioId && scenario?.status === "borrador" && (
             <Button
               onClick={handleSimulate}
-              disabled={isSimulando}
+              disabled={isSimulating}
               data-testid="simulate-btn"
               className="w-full bg-status-warning hover:bg-status-warning/90 text-xs font-semibold py-2 text-surface-base cursor-pointer"
             >
-              {isSimulando ? (
+              {isSimulating ? (
                 <>
-                  <OcupadoEnLinea className="mr-1.5" />
+                  <BusyInline className="mr-1.5" />
                   Lanzando en cola...
                 </>
               ) : (
@@ -284,7 +284,7 @@ export default function ScenarioBuilder() {
           )}
 
           {/* Botón: Crear otro Escenario (Reset) */}
-          {activeScenarioId && escenario?.estado !== "simulando" && (
+          {activeScenarioId && scenario?.status !== "simulando" && (
             <Button
               onClick={handleReset}
               className="w-full bg-surface-raised hover:bg-fg/5 border border-fg/10 hover:border-fg/20 text-fg text-xs font-semibold py-2 cursor-pointer"

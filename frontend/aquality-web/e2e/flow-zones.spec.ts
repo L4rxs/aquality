@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, test } from "@playwright/test";
-import { llenarLogin } from "./support/login";
+import { fillLogin } from "./support/login";
 
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
@@ -20,10 +20,10 @@ test("pérdidas por tramo: se rechaza el tramo con un camino sin medir", async (
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: 8, sources: {}, layers: [] }) })
     );
   await page.goto("/water-balance");
-  await llenarLogin(page, USER, PASS);
-  await page.waitForURL(/\/balance/);
-  const networks = (await (await page.request.get(`${API}/api/v1/redes/`)).json()) as { id: number; codigo: string }[];
-  const network = networks.find((n) => n.codigo === "cerete")!;
+  await fillLogin(page, USER, PASS);
+  await page.waitForURL(/\/water-balance/);
+  const networks = (await (await page.request.get(`${API}/api/v1/networks/`)).json()) as { id: number; code: string }[];
+  const network = networks.find((n) => n.code === "cerete")!;
   await page.evaluate(
     (id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })),
     network.id

@@ -5,12 +5,12 @@
  * primera lectura de la clave nueva copia el valor de la antigua y la borra.
  *
  * Es una ruta de compatibilidad documentada: el test de marca
- * (`tests/test_f10a_orden_estandar.py`) permite aquí los nombres antiguos.
+ * (`tests/test_f10a_standard_layout.py`) permite aquí los nombres antiguos.
  */
 import type { StateStorage } from "zustand/middleware";
 
 /** Clave nueva → clave antigua. */
-export const CLAVES_ANTIGUAS: Readonly<Record<string, string>> = {
+export const OLD_KEYS: Readonly<Record<string, string>> = {
   "aq-theme": "blue360-theme",
   "aq-alarm-acks": "blue360-alarm-acks",
   "aq-map-store": "blue360-map-store",
@@ -18,23 +18,23 @@ export const CLAVES_ANTIGUAS: Readonly<Record<string, string>> = {
 };
 
 /** Lee `nueva` y, si no existe, migra el valor de su clave antigua. */
-export function leerConMigracion(almacen: Storage, nueva: string): string | null {
-  const actual = almacen.getItem(nueva);
-  if (actual !== null) return actual;
-  const antigua = CLAVES_ANTIGUAS[nueva];
-  if (!antigua) return null;
-  const valor = almacen.getItem(antigua);
-  if (valor === null) return null;
-  almacen.setItem(nueva, valor);
-  almacen.removeItem(antigua);
-  return valor;
+export function readWithMigration(storage: Storage, newOne: string): string | null {
+  const current = storage.getItem(newOne);
+  if (current !== null) return current;
+  const old = OLD_KEYS[newOne];
+  if (!old) return null;
+  const value = storage.getItem(old);
+  if (value === null) return null;
+  storage.setItem(newOne, value);
+  storage.removeItem(old);
+  return value;
 }
 
 /** Almacén para `persist` de Zustand con la migración de claves. */
-export function almacenCompat(almacen: () => Storage): () => StateStorage {
+export function compatStorage(storage: () => Storage): () => StateStorage {
   return () => ({
-    getItem: (nombre) => leerConMigracion(almacen(), nombre),
-    setItem: (nombre, valor) => almacen().setItem(nombre, valor),
-    removeItem: (nombre) => almacen().removeItem(nombre),
+    getItem: (name) => readWithMigration(storage(), name),
+    setItem: (name, value) => storage().setItem(name, value),
+    removeItem: (name) => storage().removeItem(name),
   });
 }

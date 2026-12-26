@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore } from "@/store/mapStore";
-import { crearEnvoltorio } from "@/test/utilities";
+import { createWrapper } from "@/test/utilities";
 import type { ContingencyResult } from "@/hooks/useContingency";
 import ContingencyResults, { hoursAndMinutes } from "./ContingencyResults";
 import FailureForm from "./FailureForm";
@@ -15,7 +15,7 @@ const node = (id: string, state: string) => ({
   id, state, sector: "Norte", first_out_clock: "09:00", hours_out: 5, undelivered_m3: 180, failure_min_pressure_mwc: null, lon: -75.8, lat: 8.9,
 });
 const RESULT: ContingencyResult = {
-  estado: "completado",
+  status: "completado",
   network: { id: 1, code: "x", name: "Red de prueba" },
   failure: { element_type: "pump", element_ids: ["B1"], start_clock: "06:00", end_clock: "14:00", duration_h: 8, isolation_messages: [] },
   summary: { nodes: 3, without_service: 1, low_pressure: 0, already_without_service: 0, undelivered_m3: 180, first_out_clock: "09:00" },
@@ -36,9 +36,9 @@ const RESULT: ContingencyResult = {
 
 function form(props: Partial<React.ComponentProps<typeof FailureForm>> = {}) {
   const onSimulate = vi.fn();
-  const { Envoltorio } = crearEnvoltorio();
+  const { Wrapper } = createWrapper();
   render(
-    <Envoltorio>
+    <Wrapper>
       <FailureForm
         networkId={1}
         elements={[{ type: "pump", id: "B1" }, { type: "pump", id: "B2" }, { type: "tank", id: "T1" }]}
@@ -48,7 +48,7 @@ function form(props: Partial<React.ComponentProps<typeof FailureForm>> = {}) {
         onSimulate={onSimulate}
         {...props}
       />
-    </Envoltorio>
+    </Wrapper>
   );
   return onSimulate;
 }

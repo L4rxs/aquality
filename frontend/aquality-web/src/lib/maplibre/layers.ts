@@ -4,7 +4,7 @@
  *
  * Problema que resuelve (verificación de F6 + F12 en el PC del usuario): las
  * capas aparecían de forma intermitente, la red tapaba los nodos ajustados de
- * `/calibracion` y se acumulaban peticiones fallidas. Las causas eran:
+ * `/calibrations` y se acumulaban peticiones fallidas. Las causas eran:
  *  - cada capa se agregaba sin `beforeId`, así que su orden dependía de quién
  *    llegara primero (y la red se volvía a agregar encima tras recargar el
  *    estilo);
@@ -29,10 +29,10 @@ import type maplibregl from "maplibre-gl";
 import { markFramed } from "./networkCamera";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
 
-export type GrupoCapa = "red" | "resultados" | "simbolos" | "herramientas";
+export type LayerGroup = "red" | "resultados" | "simbolos" | "herramientas";
 
 /** Techo de cada grupo: las capas del grupo se insertan justo debajo. */
-export const RANURAS: Record<GrupoCapa, string> = {
+export const SLOTS: Record<LayerGroup, string> = {
   red: "aq-ranura-red",
   resultados: "aq-ranura-resultados",
   simbolos: "aq-ranura-simbolos",
@@ -40,21 +40,21 @@ export const RANURAS: Record<GrupoCapa, string> = {
 };
 
 /** De abajo hacia arriba. */
-const ORDEN_RANURAS: GrupoCapa[] = ["red", "resultados", "simbolos", "herramientas"];
+const SLOT_ORDER: LayerGroup[] = ["red", "resultados", "simbolos", "herramientas"];
 
 /** Se dispara cuando las ranuras y las formas ■/▲ existen en el estilo actual. */
-export const EVENTO_CAPAS_LISTAS = "aq:capas-listas";
+export const LAYERS_READY_EVENT = "aq:capas-listas";
 /** Se dispara cuando las capas de la red (tuberías y nodos) se agregaron. */
-export const EVENTO_RED_LISTA = "aq:red-lista";
+export const NETWORK_READY_EVENT = "aq:red-lista";
 
-const TAM_ICONO = 64;
+const ICON_SIZE = 64;
 
-type Dibujo = (ctx: CanvasRenderingContext2D) => void;
+type Drawing = (ctx: CanvasRenderingContext2D) => void;
 
 // Formas base, en blanco para colorearlas desde el estilo (SDF). El estado se
 // codifica con forma además de color: punto = normal, triángulo = advertencia,
 // cuadrado = alarma, ficha = activo singular.
-const FORMAS: Record<string, Dibujo> = {
+const SHAPES: Record<string, Drawing> = {
   "dot-sdf": (c) => {
     c.beginPath();
     c.arc(32, 32, 20, 0, Math.PI * 2);
@@ -80,18 +80,18 @@ const FORMAS: Record<string, Dibujo> = {
  * Registra las formas ■/▲ (y el punto y la ficha) de forma síncrona, una sola
  * vez por estilo. Así una capa de símbolos nunca se agrega antes que su ícono.
  */
-export function registrarFormas(map: maplibregl.Map): void {
-  for (const [id, dibujar] of Object.entries(FORMAS)) {
+export function registerShapes(map: maplibregl.Map): void {
+  for (const [id, draw] of Object.entries(SHAPES)) {
     if (map.hasImage(id)) continue;
-    const lienzo = document.createElement("canvas");
-    lienzo.width = TAM_ICONO;
-    lienzo.height = TAM_ICONO;
-    const ctx = lienzo.getContext("2d");
+    const canvas = document.createElement("canvas");
+    canvas.width = ICON_SIZE;
+    canvas.height = ICON_SIZE;
+    const ctx = canvas.getContext("2d");
     if (!ctx) continue;
     ctx.fillStyle = "#FFFFFF";
-    dibujar(ctx);
-    const datos = ctx.getImageData(0, 0, TAM_ICONO, TAM_ICONO);
-    map.addImage(id, { width: TAM_ICONO, height: TAM_ICONO, data: new Uint8Array(datos.data.buffer) }, {
+    draw(ctx);
+    const data = ctx.getImageData(0, 0, ICON_SIZE, ICON_SIZE);
+    map.addImage(id, { width: ICON_SIZE, height: ICON_SIZE, data: new Uint8Array(data.data.buffer) }, {
       pixelRatio: 2,
       sdf: true,
     });
@@ -99,13 +99,13 @@ export function registrarFormas(map: maplibregl.Map): void {
 }
 
 /** Trama diagonal de alarma para rellenar zonas (F24a): deja ver la red debajo. */
-export function registrarTramas(map: maplibregl.Map): void {
+export function registerFrames(map: maplibregl.Map): void {
   if (map.hasImage("aq-trama-alarma")) return;
   const t = 16;
-  const lienzo = document.createElement("canvas");
-  lienzo.width = t;
-  lienzo.height = t;
-  const ctx = lienzo.getContext("2d");
+  const canvas = document.createElement("canvas");
+  canvas.width = t;
+  canvas.height = t;
+  const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.strokeStyle = MAP_COLORS.alarm;
   ctx.lineWidth = 2;
@@ -118,21 +118,21 @@ export function registrarTramas(map: maplibregl.Map): void {
   ctx.moveTo(t / 2, t * 1.5);
   ctx.lineTo(t * 1.5, t / 2);
   ctx.stroke();
-  const datos = ctx.getImageData(0, 0, t, t);
-  map.addImage("aq-trama-alarma", { width: t, height: t, data: new Uint8Array(datos.data.buffer) }, { pixelRatio: 2 });
+  const data = ctx.getImageData(0, 0, t, t);
+  map.addImage("aq-trama-alarma", { width: t, height: t, data: new Uint8Array(data.data.buffer) }, { pixelRatio: 2 });
 }
 
 /** Prefijo de los íconos numerados (`aq-num-7`): el número del punto del plan. */
-export const PREFIJO_NUMERO = "aq-num-";
-const TAM_NUMERO = 52;
+export const NUMBER_PREFIX = "aq-num-";
+const NUMBER_SIZE = 52;
 
-function dibujarNumero(n: number): { width: number; height: number; data: Uint8Array } | null {
-  const lienzo = document.createElement("canvas");
-  lienzo.width = TAM_NUMERO;
-  lienzo.height = TAM_NUMERO;
-  const ctx = lienzo.getContext("2d");
+function drawNumber(n: number): { width: number; height: number; data: Uint8Array } | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = NUMBER_SIZE;
+  canvas.height = NUMBER_SIZE;
+  const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const r = TAM_NUMERO / 2;
+  const r = NUMBER_SIZE / 2;
   // Ficha neutra (medir no es anormal): fondo del mapa, borde y número claros.
   ctx.beginPath();
   ctx.arc(r, r, r - 3, 0, Math.PI * 2);
@@ -146,8 +146,8 @@ function dibujarNumero(n: number): { width: number; height: number; data: Uint8A
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(String(n), r, r + 1);
-  const datos = ctx.getImageData(0, 0, TAM_NUMERO, TAM_NUMERO);
-  return { width: TAM_NUMERO, height: TAM_NUMERO, data: new Uint8Array(datos.data.buffer) };
+  const data = ctx.getImageData(0, 0, NUMBER_SIZE, NUMBER_SIZE);
+  return { width: NUMBER_SIZE, height: NUMBER_SIZE, data: new Uint8Array(data.data.buffer) };
 }
 
 /**
@@ -156,20 +156,20 @@ function dibujarNumero(n: number): { width: number; height: number; data: Uint8A
  * dependen de las fuentes tipográficas del mapa base (el satélite no tiene, y
  * una instalación sin Internet tampoco). Se registra una vez por mapa.
  */
-export function registrarNumerosBajoDemanda(map: maplibregl.Map): void {
+export function registerNumbersOnDemand(map: maplibregl.Map): void {
   map.on("styleimagemissing", (e: { id: string }) => {
-    if (!e.id.startsWith(PREFIJO_NUMERO) || map.hasImage(e.id)) return;
-    const n = Number(e.id.slice(PREFIJO_NUMERO.length));
+    if (!e.id.startsWith(NUMBER_PREFIX) || map.hasImage(e.id)) return;
+    const n = Number(e.id.slice(NUMBER_PREFIX.length));
     if (!Number.isInteger(n) || n < 1 || n > 999) return;
-    const img = dibujarNumero(n);
+    const img = drawNumber(n);
     if (img) map.addImage(e.id, img, { pixelRatio: 2 });
   });
 }
 
 /** ¿El estilo actual ya tiene sus ranuras? (Es la condición para agregar capas.) */
-export function capasListas(map: maplibregl.Map): boolean {
+export function layersReady(map: maplibregl.Map): boolean {
   try {
-    return Boolean(map.style) && Boolean(map.getLayer(RANURAS.herramientas));
+    return Boolean(map.style) && Boolean(map.getLayer(SLOTS.herramientas));
   } catch {
     // El estilo se está reemplazando: todavía no.
     return false;
@@ -180,43 +180,43 @@ export function capasListas(map: maplibregl.Map): boolean {
  * Prepara un estilo recién cargado (inicial o tras cambiar el mapa base):
  * formas ■/▲ y ranuras, y avisa a las capas de cada pantalla.
  */
-export function prepararEstilo(map: maplibregl.Map): void {
-  registrarFormas(map);
-  registrarTramas(map);
-  for (const grupo of ORDEN_RANURAS) {
-    const id = RANURAS[grupo];
+export function prepareStyle(map: maplibregl.Map): void {
+  registerShapes(map);
+  registerFrames(map);
+  for (const group of SLOT_ORDER) {
+    const id = SLOTS[group];
     if (!map.getLayer(id)) {
       map.addLayer({ id, type: "background", layout: { visibility: "none" }, paint: {} });
     }
   }
-  map.fire(EVENTO_CAPAS_LISTAS);
+  map.fire(LAYERS_READY_EVENT);
 }
 
 /** Agrega una capa en su grupo (debajo de la ranura del grupo). No la duplica. */
-export function agregarCapa(map: maplibregl.Map, spec: maplibregl.LayerSpecification, grupo: GrupoCapa): void {
+export function addLayer(map: maplibregl.Map, spec: maplibregl.LayerSpecification, group: LayerGroup): void {
   if (map.getLayer(spec.id)) return;
-  map.addLayer(spec, RANURAS[grupo]);
+  map.addLayer(spec, SLOTS[group]);
 }
 
-export type CapaEnGrupo = { spec: maplibregl.LayerSpecification; grupo: GrupoCapa };
+export type GroupedLayer = { spec: maplibregl.LayerSpecification; group: LayerGroup };
 
-type OpcionesCapa = {
+type LayerOptions = {
   /** Id de la fuente GeoJSON propia de la pantalla. */
-  fuente: string;
+  source: string;
   /** Datos; `null` retira la fuente y sus capas. */
-  datos: GeoJSON.FeatureCollection | null;
+  data: GeoJSON.FeatureCollection | null;
   /**
    * Capas sobre la fuente. Deben venir memorizadas (`useMemo`): si cambian, se
    * recrean; si solo cambian los datos, se actualiza la fuente.
    */
-  capas: CapaEnGrupo[];
+  layers: GroupedLayer[];
 };
 
-function retirar(map: maplibregl.Map, fuente: string, ids: string[]): void {
+function remove(map: maplibregl.Map, source: string, ids: string[]): void {
   if (!map.style) return;
   try {
     for (const id of ids) if (map.getLayer(id)) map.removeLayer(id);
-    if (map.getSource(fuente)) map.removeSource(fuente);
+    if (map.getSource(source)) map.removeSource(source);
   } catch {
     // El mapa se está destruyendo: no queda nada que retirar.
   }
@@ -230,58 +230,58 @@ function retirar(map: maplibregl.Map, fuente: string, ids: string[]): void {
  * - Cambiar los datos solo llama a `setData` (no recrea capas ni pide nada).
  * - Al desmontar la pantalla se retira.
  */
-export function useCapaGeoJSON(map: maplibregl.Map | null, { fuente, datos, capas }: OpcionesCapa): void {
-  const capasCreadas = useRef<CapaEnGrupo[] | null>(null);
+export function useGeoJSONLayer(map: maplibregl.Map | null, { source, data, layers }: LayerOptions): void {
+  const createdLayers = useRef<GroupedLayer[] | null>(null);
 
   useEffect(() => {
     if (!map) return;
-    const ids = capas.map((c) => c.spec.id);
-    if (!datos) {
-      retirar(map, fuente, ids);
-      capasCreadas.current = null;
+    const ids = layers.map((c) => c.spec.id);
+    if (!data) {
+      remove(map, source, ids);
+      createdLayers.current = null;
       return;
     }
-    const aplicar = () => {
-      if (!capasListas(map)) return;
-      const src = map.getSource(fuente) as maplibregl.GeoJSONSource | undefined;
-      if (src) src.setData(datos);
-      else map.addSource(fuente, { type: "geojson", data: datos });
-      if (capasCreadas.current !== capas) {
+    const apply = () => {
+      if (!layersReady(map)) return;
+      const src = map.getSource(source) as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(data);
+      else map.addSource(source, { type: "geojson", data: data });
+      if (createdLayers.current !== layers) {
         // Especificación nueva (p. ej. llegaron los umbrales): se recrean.
-        for (const c of capasCreadas.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
-        capasCreadas.current = capas;
+        for (const c of createdLayers.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
+        createdLayers.current = layers;
       }
-      for (const c of capas) agregarCapa(map, c.spec, c.grupo);
+      for (const c of layers) addLayer(map, c.spec, c.group);
     };
-    const trasNuevoEstilo = () => {
+    const afterNewStyle = () => {
       // El estilo nuevo no trae la fuente ni las capas: se crean de nuevo.
-      capasCreadas.current = null;
-      aplicar();
+      createdLayers.current = null;
+      apply();
     };
-    aplicar();
-    map.on(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    apply();
+    map.on(LAYERS_READY_EVENT, afterNewStyle);
     return () => {
-      map.off(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+      map.off(LAYERS_READY_EVENT, afterNewStyle);
     };
-  }, [map, fuente, datos, capas]);
+  }, [map, source, data, layers]);
 
   // Al salir de la pantalla (o al cambiar de fuente) se retiran sus capas.
   useEffect(() => {
     if (!map) return;
     return () => {
-      retirar(map, fuente, (capasCreadas.current ?? []).map((c) => c.spec.id));
-      capasCreadas.current = null;
+      remove(map, source, (createdLayers.current ?? []).map((c) => c.spec.id));
+      createdLayers.current = null;
     };
-  }, [map, fuente]);
+  }, [map, source]);
 }
 
-type OpcionesCapaTeselas = {
+type TileLayerOptions = {
   /** Id de la fuente vectorial propia de la pantalla. */
-  fuente: string;
+  source: string;
   /** Plantilla de URL de las teselas; `null` retira la fuente y sus capas. */
   url: string | null;
   /** Capas sobre la fuente (memorizadas, como en `useCapaGeoJSON`). */
-  capas: CapaEnGrupo[];
+  layers: GroupedLayer[];
 };
 
 /**
@@ -290,67 +290,67 @@ type OpcionesCapaTeselas = {
  * vuelve tras cambiar el mapa base, cambiar la URL solo llama a `setTiles` y se
  * retira al salir de la pantalla. El navegador guarda solo las teselas que se ven.
  */
-export function useCapaTeselas(map: maplibregl.Map | null, { fuente, url, capas }: OpcionesCapaTeselas): void {
-  const capasCreadas = useRef<CapaEnGrupo[] | null>(null);
+export function useTilesLayer(map: maplibregl.Map | null, { source, url, layers }: TileLayerOptions): void {
+  const createdLayers = useRef<GroupedLayer[] | null>(null);
 
   useEffect(() => {
     if (!map) return;
-    const ids = capas.map((c) => c.spec.id);
+    const ids = layers.map((c) => c.spec.id);
     if (!url) {
-      retirar(map, fuente, ids);
-      capasCreadas.current = null;
+      remove(map, source, ids);
+      createdLayers.current = null;
       return;
     }
-    const aplicar = () => {
-      if (!capasListas(map)) return;
-      const src = map.getSource(fuente) as maplibregl.VectorTileSource | undefined;
+    const apply = () => {
+      if (!layersReady(map)) return;
+      const src = map.getSource(source) as maplibregl.VectorTileSource | undefined;
       if (src) {
         if (src.tiles?.[0] !== url) src.setTiles([url]);
-      } else map.addSource(fuente, { type: "vector", tiles: [url], minzoom: 0, maxzoom: 14 });
-      if (capasCreadas.current !== capas) {
-        for (const c of capasCreadas.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
-        capasCreadas.current = capas;
+      } else map.addSource(source, { type: "vector", tiles: [url], minzoom: 0, maxzoom: 14 });
+      if (createdLayers.current !== layers) {
+        for (const c of createdLayers.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
+        createdLayers.current = layers;
       }
-      for (const c of capas) agregarCapa(map, c.spec, c.grupo);
+      for (const c of layers) addLayer(map, c.spec, c.group);
     };
-    const trasNuevoEstilo = () => {
-      capasCreadas.current = null;
-      aplicar();
+    const afterNewStyle = () => {
+      createdLayers.current = null;
+      apply();
     };
-    aplicar();
-    map.on(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    apply();
+    map.on(LAYERS_READY_EVENT, afterNewStyle);
     return () => {
-      map.off(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+      map.off(LAYERS_READY_EVENT, afterNewStyle);
     };
-  }, [map, fuente, url, capas]);
+  }, [map, source, url, layers]);
 
   useEffect(() => {
     if (!map) return;
     return () => {
-      retirar(map, fuente, (capasCreadas.current ?? []).map((c) => c.spec.id));
-      capasCreadas.current = null;
+      remove(map, source, (createdLayers.current ?? []).map((c) => c.spec.id));
+      createdLayers.current = null;
     };
-  }, [map, fuente]);
+  }, [map, source]);
 }
 
 /**
  * Encuadra el mapa a un conjunto de puntos [lon, lat]. Con un solo punto se
  * centra en él. No hace nada sin puntos.
  */
-export function encuadrar(
+export function frame(
   map: maplibregl.Map,
-  puntos: Array<[number, number]>,
-  opciones: { padding?: maplibregl.PaddingOptions | number; maxZoom?: number; duration?: number } = {}
+  points: Array<[number, number]>,
+  options: { padding?: maplibregl.PaddingOptions | number; maxZoom?: number; duration?: number } = {}
 ): void {
-  if (puntos.length === 0) return;
+  if (points.length === 0) return;
   let [minx, miny, maxx, maxy] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [x, y] of puntos) {
+  for (const [x, y] of points) {
     minx = Math.min(minx, x);
     miny = Math.min(miny, y);
     maxx = Math.max(maxx, x);
     maxy = Math.max(maxy, y);
   }
-  const { padding = 80, maxZoom = 16, duration = 800 } = opciones;
+  const { padding = 80, maxZoom = 16, duration = 800 } = options;
   markFramed(map);
   map.fitBounds(
     [
@@ -366,27 +366,27 @@ export function encuadrar(
  * en 300 ms). Un `easeTo` de padding corta cualquier encuadre en curso, así
  * que el encuadre que sigue a abrir un panel espera a que termine (F24a).
  */
-export const ESPERA_MARGENES_MS = 350;
+export const MARGIN_WAIT_MS = 350;
 
 /** `encuadrar` cuando los paneles ya cedieron su ancho; devuelve la cancelación. */
-export function encuadrarTrasMargenes(
+export function frameWhenMarginsSettle(
   map: maplibregl.Map,
-  puntos: Array<[number, number]>,
-  opciones: Parameters<typeof encuadrar>[2] = {}
+  points: Array<[number, number]>,
+  options: Parameters<typeof frame>[2] = {}
 ): () => void {
-  const t = setTimeout(() => encuadrar(map, puntos, opciones), ESPERA_MARGENES_MS);
+  const t = setTimeout(() => frame(map, points, options), MARGIN_WAIT_MS);
   return () => clearTimeout(t);
 }
 
 /** Todos los vértices [lon, lat] de una geometría GeoJSON. */
-export function verticesDe(geom: GeoJSON.Geometry | null | undefined): Array<[number, number]> {
+export function verticesOf(geom: GeoJSON.Geometry | null | undefined): Array<[number, number]> {
   if (!geom) return [];
-  if (geom.type === "GeometryCollection") return geom.geometries.flatMap(verticesDe);
+  if (geom.type === "GeometryCollection") return geom.geometries.flatMap(verticesOf);
   const out: Array<[number, number]> = [];
-  const recorrer = (c: unknown): void => {
+  const walk = (c: unknown): void => {
     if (Array.isArray(c) && typeof c[0] === "number") out.push([c[0] as number, c[1] as number]);
-    else if (Array.isArray(c)) c.forEach(recorrer);
+    else if (Array.isArray(c)) c.forEach(walk);
   };
-  recorrer(geom.coordinates);
+  walk(geom.coordinates);
   return out;
 }

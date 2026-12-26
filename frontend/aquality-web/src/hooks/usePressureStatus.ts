@@ -6,51 +6,51 @@ import { DEMO_MODE } from "@/lib/demo";
 // Estado de presión de la red según la última simulación (paso 0 de F9).
 // Única fuente del panel de /mapa, del contador de la barra superior y de los
 // ■/▲ de presión en el mapa: las alertas agrupadas vigentes de F5 con sus
-// nodos y los umbrales de auditoria_reglas (GET /red/estado-presion).
+// nodos y los umbrales de auditoria_reglas (GET /network-elements/pressure-status).
 
-export type NodoFuera = { nodo_id: string; presion_mca: number };
+export type NodeOutside = { node_id: string; pressure_mwc: number };
 
-export type ResumenPresion = {
+export type PressureSummary = {
   /** Nodos fuera del umbral; `null` si no hay regla (p. ej. red sin población). */
-  conteo: number | null;
-  sin_regla: boolean;
-  nota?: string | null;
-  evaluados: number | null;
-  umbral_mca: number | null;
-  periodo: { inicio: string; fin: string } | null;
-  nodos: NodoFuera[];
+  count: number | null;
+  without_rule: boolean;
+  note?: string | null;
+  evaluated: number | null;
+  threshold_mwc: number | null;
+  period: { start: string; end: string } | null;
+  nodes: NodeOutside[];
   /** false si los resultados del periodo cambiaron después de la alerta (el mapa marca los actuales). */
-  nodos_coinciden?: boolean;
+  nodes_match?: boolean;
 };
 
-export type AlertaPresion = {
+export type PressureAlert = {
   id: number;
-  tipo: "presion_baja" | "presion_alta";
-  severidad: string;
-  descripcion: string;
-  accion_sugerida: string | null;
-  creada_en: string;
-  periodo: { inicio: string; fin: string } | null;
-  nodos_afectados: number | null;
-  peores: NodoFuera[];
+  type: "presion_baja" | "presion_alta";
+  severity: string;
+  description: string;
+  suggested_action: string | null;
+  created_at: string;
+  period: { start: string; end: string } | null;
+  affected_nodes: number | null;
+  worst: NodeOutside[];
 };
 
-export type EstadoPresion = {
-  red_id: number;
-  fuente: string;
-  umbrales: { minima: number | null; maxima: number | null };
-  bajo_minimo: ResumenPresion;
-  sobre_maximo: ResumenPresion;
-  alertas: AlertaPresion[];
+export type PressureStatus = {
+  network_id: number;
+  source: string;
+  thresholds: { minimum: number | null; maximum: number | null };
+  below_minimum: PressureSummary;
+  above_maximum: PressureSummary;
+  alerts: PressureAlert[];
 };
 
-export function useEstadoPresion(redId: number | null | undefined) {
-  return useQuery<EstadoPresion>({
-    queryKey: ["estado-presion", redId],
+export function usePressureStatus(networkId: number | null | undefined) {
+  return useQuery<PressureStatus>({
+    queryKey: ["pressure-status", networkId],
     queryFn: async () =>
-      (await apiClient.get<EstadoPresion>("/red/estado-presion", { params: { red_id: redId } })).data,
+      (await apiClient.get<PressureStatus>("/network-elements/pressure-status", { params: { network_id: networkId } })).data,
     // Sin red elegida no hay estado (nunca una red supuesta); la demo no tiene API.
-    enabled: redId != null && !DEMO_MODE,
+    enabled: networkId != null && !DEMO_MODE,
     // La simulación es horaria: refrescar cada 5 min basta.
     refetchInterval: 300_000,
     staleTime: 60_000,

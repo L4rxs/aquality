@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { test, expect, type Browser, type Page } from "@playwright/test";
-import { API, aleatoria, ingenieroConPerfilValidado, sufijoCorrida } from "./support/engineer";
-import { llenarLogin } from "./support/login";
+import { API, random, engineerWithValidatedProfile, runSuffix } from "./support/engineer";
+import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F27b · gestión de usuarios y revocación del aval contra el backend real (sin mocks):
@@ -17,106 +17,106 @@ import { llenarLogin } from "./support/login";
 // Los usuarios creados y sus contraseñas son ficticios y aleatorios en cada corrida.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const ADMIN = { usuario: process.env.E2E_ADMIN_USER ?? "", clave: process.env.E2E_ADMIN_PASSWORD ?? "" };
+const ADMIN = { user: process.env.E2E_ADMIN_USER ?? "", key: process.env.E2E_ADMIN_PASSWORD ?? "" };
 
 test.beforeAll(() => {
-  if (!ADMIN.usuario || !ADMIN.clave)
+  if (!ADMIN.user || !ADMIN.key)
     throw new Error("Defina E2E_ADMIN_USER y E2E_ADMIN_PASSWORD (cuenta admin local de prueba).");
 });
 
-async function abrirLogin(browser: Browser, destino: string): Promise<Page> {
+async function openLogin(browser: Browser, destination: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await page.goto(destino);
+  await page.goto(destination);
   await page.waitForURL(/\/login/);
   return page;
 }
 
-async function ingresar(page: Page, usuario: string, clave: string) {
-  await llenarLogin(page, usuario, clave);
+async function login(page: Page, user: string, key: string) {
+  await fillLogin(page, user, key);
 }
 
-async function entrar(browser: Browser, cuenta: { usuario: string; clave: string }, destino: string): Promise<Page> {
-  const page = await abrirLogin(browser, destino);
-  await ingresar(page, cuenta.usuario, cuenta.clave);
-  await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
+async function enter(browser: Browser, account: { user: string; key: string }, destination: string): Promise<Page> {
+  const page = await openLogin(browser, destination);
+  await login(page, account.user, account.key);
+  await page.waitForURL(new RegExp(destination.replace("/", "\\/")));
   return page;
 }
 
 test("F27b · el admin crea un usuario, la persona cambia la contraseña inicial, el admin lo desactiva y lo reactiva", async ({ browser }) => {
   test.setTimeout(120_000);
-  const nuevo = { usuario: `e2e_${sufijoCorrida()}`, clave: aleatoria() };
+  const newItem = { user: `e2e_${runSuffix()}`, key: random() };
 
-  // 1. El admin crea el usuario desde /usuarios (sin SQL).
-  const adm = await entrar(browser, ADMIN, "/users");
+  // 1. El admin crea el usuario desde /users (sin SQL).
+  const adm = await enter(browser, ADMIN, "/users");
   const form = adm.getByTestId("crear-usuario");
   await expect(form).toBeVisible();
-  await adm.fill("#nu-usuario", nuevo.usuario);
-  await adm.fill("#nu-correo", `${nuevo.usuario}@prueba.invalid`);
+  await adm.fill("#nu-usuario", newItem.user);
+  await adm.fill("#nu-correo", `${newItem.user}@prueba.invalid`);
   await adm.fill("#nu-nombre", "Persona Ficticia E2E");
   await adm.selectOption("#nu-rol", "operador");
-  await adm.fill("#nu-clave", nuevo.clave);
+  await adm.fill("#nu-clave", newItem.key);
   await form.getByRole("button", { name: "Crear usuario" }).click();
-  const fila = adm.getByTestId(`usuario-${nuevo.usuario}`);
-  await expect(fila.getByTestId("estado-usuario")).toContainText("debe cambiar la contraseña inicial");
+  const row = adm.getByTestId(`usuario-${newItem.user}`);
+  await expect(row.getByTestId("estado-usuario")).toContainText("debe cambiar la contraseña inicial");
 
   // 2. La persona entra y la plataforma le pide cambiar la contraseña inicial.
-  const persona = await abrirLogin(browser, "/overview");
-  await ingresar(persona, nuevo.usuario, nuevo.clave);
-  await expect(persona.getByTestId("cambio-password-inicial")).toBeVisible();
-  const propia = aleatoria();
-  await persona.fill("#cpi-actual", nuevo.clave);
-  await persona.fill("#cpi-nueva", propia);
-  await persona.fill("#cpi-repetida", propia);
-  await persona.getByRole("button", { name: "Cambiar contraseña y continuar" }).click();
-  await expect(persona.getByTestId("cambio-password-inicial")).toBeHidden();
-  const me = await (await persona.request.get(`${API}/api/v1/auth/me`)).json();
-  expect(me.debe_cambiar_password).toBe(false);
+  const person = await openLogin(browser, "/overview");
+  await login(person, newItem.user, newItem.key);
+  await expect(person.getByTestId("cambio-password-inicial")).toBeVisible();
+  const own = random();
+  await person.fill("#cpi-actual", newItem.key);
+  await person.fill("#cpi-nueva", own);
+  await person.fill("#cpi-repetida", own);
+  await person.getByRole("button", { name: "Cambiar contraseña y continuar" }).click();
+  await expect(person.getByTestId("cambio-password-inicial")).toBeHidden();
+  const me = await (await person.request.get(`${API}/api/v1/auth/me`)).json();
+  expect(me.must_change_password).toBe(false);
 
   // 3. El admin lo desactiva: su sesión se cierra y no puede volver a entrar.
   await adm.reload();
   // F24c: pide confirmación (cierra sus sesiones)
   adm.once("dialog", (d) => void d.accept());
-  await fila.getByRole("button", { name: "Desactivar usuario" }).click();
-  await expect(fila.getByTestId("estado-usuario")).toContainText("Desactivado");
-  expect((await persona.request.get(`${API}/api/v1/auth/me`)).status()).toBe(401);
-  const otra = await abrirLogin(browser, "/overview");
-  await ingresar(otra, nuevo.usuario, propia);
-  await expect(otra.getByRole("alert")).toBeVisible();
-  await expect(otra).toHaveURL(/\/login/);
+  await row.getByRole("button", { name: "Desactivar usuario" }).click();
+  await expect(row.getByTestId("estado-usuario")).toContainText("Desactivado");
+  expect((await person.request.get(`${API}/api/v1/auth/me`)).status()).toBe(401);
+  const other = await openLogin(browser, "/overview");
+  await login(other, newItem.user, own);
+  await expect(other.getByRole("alert")).toBeVisible();
+  await expect(other).toHaveURL(/\/login/);
 
   // 4. Lo reactiva: vuelve a entrar con su contraseña.
-  await fila.getByRole("button", { name: "Reactivar usuario" }).click();
-  await expect(fila.getByTestId("estado-usuario")).toContainText("Activo");
-  const deNuevo = await entrar(browser, { usuario: nuevo.usuario, clave: propia }, "/overview");
-  expect((await deNuevo.request.get(`${API}/api/v1/auth/me`)).ok()).toBeTruthy();
+  await row.getByRole("button", { name: "Reactivar usuario" }).click();
+  await expect(row.getByTestId("estado-usuario")).toContainText("Activo");
+  const again = await enter(browser, { user: newItem.user, key: own }, "/overview");
+  expect((await again.request.get(`${API}/api/v1/auth/me`)).ok()).toBeTruthy();
 });
 
 test("F27b · el ingeniero revoca su aval con motivo y las reglas vuelven a quedar sin aval", async ({ browser }) => {
   test.setTimeout(120_000);
   // Ingeniero ficticio de esta corrida, con perfil validado: nunca avaló esta versión.
-  const ING = await ingenieroConPerfilValidado(ADMIN);
-  const ing = await entrar(browser, ING, "/signatures");
-  const perfil = (await (await ing.request.get(`${API}/api/v1/perfil-profesional`)).json()).perfil;
-  expect(perfil?.puede_firmar).toBe(true);
+  const ING = await engineerWithValidatedProfile(ADMIN);
+  const ing = await enter(browser, ING, "/signatures");
+  const profile = (await (await ing.request.get(`${API}/api/v1/professional-profile`)).json()).profile;
+  expect(profile?.can_sign).toBe(true);
 
   // Aval de la versión vigente de las reglas.
-  const vigente = await (await ing.request.get(`${API}/api/v1/firmas/reglas/aval`)).json();
-  const r = await ing.request.post(`${API}/api/v1/firmas/reglas/aval`, {
-    data: { reglas_version: vigente.reglas_version, password: ING.clave, acepta_declaracion: true },
+  const isCurrent = await (await ing.request.get(`${API}/api/v1/signatures/rules/endorsement`)).json();
+  const r = await ing.request.post(`${API}/api/v1/signatures/rules/endorsement`, {
+    data: { rules_version: isCurrent.rules_version, password: ING.key, accepts_statement: true },
   });
   expect(r.status(), await r.text()).toBe(200);
-  const estado = await r.json();
-  const aval = estado.historial.find((h: { reglas_version: string; avala?: boolean; ingeniero_id?: number }) =>
-    h.reglas_version === estado.reglas_version && h.avala && h.ingeniero_id === ING.id);
-  expect(aval).toBeTruthy();
+  const status = await r.json();
+  const endorsement = status.history.find((h: { rules_version: string; endorses?: boolean; engineer_id?: number }) =>
+    h.rules_version === status.rules_version && h.endorses && h.engineer_id === ING.id);
+  expect(endorsement).toBeTruthy();
 
   await ing.reload();
-  const item = ing.getByTestId(`aval-${aval.id}`);
+  const item = ing.getByTestId(`aval-${endorsement.id}`);
   await expect(item).toContainText("vigente");
   await item.getByLabel("Motivo de la revocación del aval").fill("Prueba E2E: revisión ficticia de una regla");
   await item.getByRole("button", { name: "Revocar aval" }).click();
   await expect(item).toContainText("revocado: Prueba E2E: revisión ficticia de una regla");
-  const despues = await (await ing.request.get(`${API}/api/v1/firmas/reglas/aval`)).json();
-  if (!despues.historial.some((h: { reglas_version: string; avala?: boolean }) => h.reglas_version === despues.reglas_version && h.avala))
+  const after = await (await ing.request.get(`${API}/api/v1/signatures/rules/endorsement`)).json();
+  if (!after.history.some((h: { rules_version: string; endorses?: boolean }) => h.rules_version === after.rules_version && h.endorses))
     await expect(ing.getByTestId("estado-aval-reglas")).toContainText("Reglas sin aval profesional");
 });

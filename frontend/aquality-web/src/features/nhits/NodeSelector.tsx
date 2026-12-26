@@ -10,11 +10,11 @@ import { Check, ChevronsUpDown, Search, MapPin } from "lucide-react";
 import maplibregl from "maplibre-gl";
 
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useNodosRed, type NodoRed } from "@/hooks/useNetworkNodes";
+import { useNetworkNodes, type NetworkNode } from "@/hooks/useNetworkNodes";
 
-function describir(n: NodoRed): string {
-  const elev = n.elevacion != null ? `Elev. ${n.elevacion.toFixed(1)} m` : "Elev. s/d";
-  return `${n.tipo} · ${elev}`;
+function describe(n: NetworkNode): string {
+  const elev = n.elevation != null ? `Elev. ${n.elevation.toFixed(1)} m` : "Elev. s/d";
+  return `${n.type} · ${elev}`;
 }
 
 type NodeSelectorProps = {
@@ -27,9 +27,9 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Nodos reales de la red activa (antes: 9 nodos ficticios N-101…N-400)
-  const redId = useActiveNetworkId();
-  const { data: nodos = [], isLoading, isError } = useNodosRed(redId);
-  const junctions = useMemo(() => nodos.filter((n) => n.tipo === "junction"), [nodos]);
+  const networkId = useActiveNetworkId();
+  const { data: nodes = [], isLoading, isError } = useNetworkNodes(networkId);
+  const junctions = useMemo(() => nodes.filter((n) => n.type === "junction"), [nodes]);
 
   // Zustand MapStore e Instancia global
   const { selectedElement, selectElement } = useMapStore();
@@ -114,9 +114,9 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         // Solo atributos reales del nodo (antes se inventaban elevación y presión)
         properties: {
           id: targetNode.id,
-          tipo: targetNode.tipo,
-          elevacion: targetNode.elevacion,
-          demanda_base: targetNode.demanda_base,
+          type: targetNode.type,
+          elevation: targetNode.elevation,
+          base_demand: targetNode.base_demand,
         },
       });
     }
@@ -134,7 +134,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
           <MapPin className="h-4 w-4 text-status-info shrink-0" />
           <span className="truncate">
             {activeNode
-              ? `${activeNode.id} · ${describir(activeNode)}`
+              ? `${activeNode.id} · ${describe(activeNode)}`
               : isLoading
               ? "Cargando nodos…"
               : isError
@@ -161,7 +161,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
                 {junctions.map((node) => (
                   <CommandItem
                     key={node.id}
-                    value={`${node.id} ${describir(node)}`}
+                    value={`${node.id} ${describe(node)}`}
                     onSelect={() => handleSelect(node.id)}
                     className="flex items-center justify-between px-2.5 py-2 hover:bg-fg/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-fg/5 data-selected:text-fg text-fg"
                   >
@@ -170,7 +170,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
                         {node.id}
                       </span>
                       <span className="text-xs text-fg-muted truncate">
-                        {describir(node)}
+                        {describe(node)}
                       </span>
                     </div>
                     {selectedNodeId === node.id && (

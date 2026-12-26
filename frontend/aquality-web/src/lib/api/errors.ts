@@ -30,7 +30,7 @@ export function describeApiError(err: unknown): string {
   if (e.response) {
     const status = e.response.status;
     const detail = e.response.data?.detail as string | { detail?: string } | { msg?: string }[] | undefined;
-    const texto =
+    const text =
       typeof detail === "string"
         ? detail
         : Array.isArray(detail)
@@ -38,10 +38,10 @@ export function describeApiError(err: unknown): string {
         : typeof detail?.detail === "string"
         ? detail.detail
         : null;
-    if (status === 403) return texto ?? "Tu rol no tiene permiso para esta acción.";
-    if (status === 404) return texto ?? "El recurso no existe en el servidor.";
-    if (status >= 500) return `Error del servidor (${status})${texto ? `: ${texto}` : ""}.`;
-    return texto ?? `La API respondió ${status}.`;
+    if (status === 403) return text ?? "Tu rol no tiene permiso para esta acción.";
+    if (status === 404) return text ?? "El recurso no existe en el servidor.";
+    if (status >= 500) return `Error del servidor (${status})${text ? `: ${text}` : ""}.`;
+    return text ?? `La API respondió ${status}.`;
   }
   if (e.code === "ECONNABORTED") return "El servidor tardó demasiado en responder.";
   if (e.request || e.code === "ERR_NETWORK") {

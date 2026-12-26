@@ -13,9 +13,9 @@
  */
 import type maplibregl from "maplibre-gl";
 
-export const ESTILO_OSCURO_URL = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+export const DARK_STYLE_URL = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
-export const ESTILO_SATELITE: maplibregl.StyleSpecification = {
+export const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
     "esri-satellite": {
@@ -29,26 +29,26 @@ export const ESTILO_SATELITE: maplibregl.StyleSpecification = {
 };
 
 /** Ruta de los glifos (se resuelve contra el origen de la página: MapLibre pide una URL absoluta). */
-export const RUTA_GLIFOS = "/map/glyphs/{fontstack}/{range}.pbf";
+export const GLYPHS_PATH = "/map/glyphs/{fontstack}/{range}.pbf";
 
-export function urlGlifos(origen: string = typeof window === "undefined" ? "" : window.location.origin): string {
-  return `${origen}${RUTA_GLIFOS}`;
+export function glyphsUrl(origin: string = typeof window === "undefined" ? "" : window.location.origin): string {
+  return `${origin}${GLYPHS_PATH}`;
 }
 
 /** Tipografía propia que reemplaza a una del mapa base. */
-export function fuentePropia(fuentes: unknown): string[] {
-  const texto = Array.isArray(fuentes) ? fuentes.join(" ") : String(fuentes ?? "");
-  return /bold|semibold|black|heavy/i.test(texto) ? ["AtkinsonNext-Bold"] : ["AtkinsonNext-Regular"];
+export function ownSource(sources: unknown): string[] {
+  const text = Array.isArray(sources) ? sources.join(" ") : String(sources ?? "");
+  return /bold|semibold|black|heavy/i.test(text) ? ["AtkinsonNext-Bold"] : ["AtkinsonNext-Regular"];
 }
 
 /** `transformStyle` de MapLibre: glifos propios y tipografía de la interfaz en todas las etiquetas. */
-export function transformarEstilo(
-  _anterior: maplibregl.StyleSpecification | undefined,
-  siguiente: maplibregl.StyleSpecification
+export function transformStyle(
+  _previous: maplibregl.StyleSpecification | undefined,
+  next: maplibregl.StyleSpecification
 ): maplibregl.StyleSpecification {
-  const layers = siguiente.layers.map((capa) => {
-    if (capa.type !== "symbol" || !capa.layout || !("text-font" in capa.layout)) return capa;
-    return { ...capa, layout: { ...capa.layout, "text-font": fuentePropia(capa.layout["text-font"]) } };
+  const layers = next.layers.map((layer) => {
+    if (layer.type !== "symbol" || !layer.layout || !("text-font" in layer.layout)) return layer;
+    return { ...layer, layout: { ...layer.layout, "text-font": ownSource(layer.layout["text-font"]) } };
   });
-  return { ...siguiente, glyphs: urlGlifos(), layers } as maplibregl.StyleSpecification;
+  return { ...next, glyphs: glyphsUrl(), layers } as maplibregl.StyleSpecification;
 }

@@ -3,13 +3,13 @@
 
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
-import { useCapaSectores } from "./hooks/useSectorsLayer";
+import { useSectorsLayer } from "./hooks/useSectorsLayer";
 
 /** Sectores de `[TAGS]` de la red elegida en `/mapa` (F24a). Sin red elegida no dibuja nada. */
-export default function CapaSectoresMapa() {
+export default function SectorMapLayer() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
-  const redId = useMapStore((s) => s.selectedNetworkId);
+  const networkId = useMapStore((s) => s.selectedNetworkId);
   const visible = useMapStore((s) => s.activeLayers.includes("sectores"));
-  useCapaSectores(mapInstance, redId, visible);
+  useSectorsLayer(mapInstance, networkId, visible);
   return null;
 }

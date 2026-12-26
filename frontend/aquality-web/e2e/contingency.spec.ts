@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, test } from "@playwright/test";
-import { llenarLogin } from "./support/login";
+import { fillLogin } from "./support/login";
 
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
@@ -17,7 +17,7 @@ test("contingencia: falla de la bomba → sin agua, reserva, orden y aviso", asy
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: 8, sources: {}, layers: [] }) })
     );
   await page.goto("/contingency");
-  await llenarLogin(page, USER, PASS);
+  await fillLogin(page, USER, PASS);
   await page.waitForURL(/\/contingency/);
   const bar = page.getByRole("button", { name: "Seleccionar red hidráulica" });
   await expect(bar).not.toContainText("Todas las redes");

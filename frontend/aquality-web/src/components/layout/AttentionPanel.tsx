@@ -2,8 +2,8 @@
 import React, { useId, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import ErrorConReintento from "@/components/ErrorWithRetry";
-import { OcupadoBloque } from "@/components/status/Busy";
+import ErrorWithRetry from "@/components/ErrorWithRetry";
+import { BusyBlock } from "@/components/status/Busy";
 import type { AttentionItem, AttentionLevel, useModuleAttention } from "@/hooks/useModuleAttention";
 import { DEMO_MODE } from "@/lib/demo";
 import { timeAgo } from "@/lib/format";
@@ -52,15 +52,15 @@ export default function AttentionPanel({ attention, modules, showNetwork, onSele
       <div className="relative lg:min-h-0 lg:flex-1">
         <div className="flex flex-col gap-2 lg:absolute lg:inset-0 lg:overflow-y-auto">
           {isError ? (
-            <ErrorConReintento
-              titulo="No se pudo consultar el estado de los módulos."
-              detalle="Los módulos siguen disponibles."
-              onReintentar={() => void refetch()}
+            <ErrorWithRetry
+              title="No se pudo consultar el estado de los módulos."
+              detail="Los módulos siguen disponibles."
+              onRetry={() => void refetch()}
             />
           ) : DEMO_MODE ? (
             <p className="text-fg-muted">Sin datos en el modo demo.</p>
           ) : !data ? (
-            <OcupadoBloque texto="Consultando los módulos…" />
+            <BusyBlock text="Consultando los módulos…" />
           ) : (
             <>
               {nothingPending && (

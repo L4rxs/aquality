@@ -2,51 +2,51 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-/** Fila de GET /alertas tal como la envía la API. */
+/** Fila de GET /alerts tal como la envía la API. */
 export type AlertDto = {
   id: number;
-  nodo_id: string | null;
-  tipo: string;
-  severidad: string;
-  origen: string | null;
-  descripcion: string;
+  node_id: string | null;
+  type: string;
+  severity: string;
+  origin: string | null;
+  description: string;
   created_at: string;
   lat: number | null;
   lon: number | null;
-  detalle: { puntaje?: number; referencia?: number; nodos_afectados?: number } | null;
+  detail: { score?: number; reference?: number; affected_nodes?: number } | null;
 };
 
-/** Alerta vigente de cualquier origen (GET /alertas?activa=true). */
-export type AlertaActiva = {
+/** Alerta vigente de cualquier origen (GET /alerts?activa=true). */
+export type ActiveAlert = {
   id: number;
-  nodo_id: string | null;
-  tipo: string;
-  severidad: "critical" | "warning" | "info";
-  origen: string;
-  descripcion: string;
-  creada_en: string;
+  node_id: string | null;
+  type: string;
+  severity: "critical" | "warning" | "info";
+  origin: string;
+  description: string;
+  created_at: string;
   lat: number | null;
   lon: number | null;
   /** Alerta agrupada de la simulación: cuántos nudos toca (`detalle.nodos_afectados`). */
-  nodos_afectados?: number | null;
+  affected_nodes?: number | null;
 };
 
 /** Un grupo de alertas del mismo tipo, severidad y origen. */
-export type GrupoAlertas = {
-  clave: string;
-  tipo: string;
-  severidad: AlertaActiva["severidad"];
-  origen: string;
-  alertas: AlertaActiva[];
-  nodos: string[];
-  ultima: string;
+export type AlertGroup = {
+  key: string;
+  type: string;
+  severity: ActiveAlert["severity"];
+  origin: string;
+  alerts: ActiveAlert[];
+  nodes: string[];
+  lastOne: string;
   /** Suma de nudos de las alertas agrupadas de la simulación; null si ninguna lo dice. */
-  nodosAfectados: number | null;
+  affectedNodes: number | null;
 };
 
-const PRIORIDAD: Record<AlertaActiva["severidad"], number> = { critical: 0, warning: 1, info: 2 };
+const PRIORITY: Record<ActiveAlert["severity"], number> = { critical: 0, warning: 1, info: 2 };
 
-export const NOMBRE_TIPO: Record<string, string> = {
+export const TYPE_NAME: Record<string, string> = {
   presion_baja: "Presión baja",
   presion_alta: "Presión alta",
   rotura_probable: "Rotura probable",
@@ -58,13 +58,13 @@ export const NOMBRE_TIPO: Record<string, string> = {
 };
 
 /** F24c (D-M2-11): nombre para personas de un tipo de alerta; nunca el código interno. */
-export function nombreTipoAlerta(tipo: string): string {
-  if (NOMBRE_TIPO[tipo]) return NOMBRE_TIPO[tipo];
-  const texto = tipo.replace(/_/g, " ").trim();
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
+export function alertTypeName(type: string): string {
+  if (TYPE_NAME[type]) return TYPE_NAME[type];
+  const text = type.replace(/_/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export const NOMBRE_ORIGEN: Record<string, string> = {
+export const ORIGIN_NAME: Record<string, string> = {
   simulacion: "simulación",
   telemetria: "telemetría",
   ia_telemetria: "detector sobre telemetría",
@@ -72,10 +72,10 @@ export const NOMBRE_ORIGEN: Record<string, string> = {
   manual: "registro manual",
 };
 
-export function severidadDe(s: string, tipo?: string, origen?: string): AlertaActiva["severidad"] {
+export function severityOf(s: string, type?: string, origin?: string): ActiveAlert["severity"] {
   // F24c (D-M2-9): presión bajo la mínima del art. 61 en la simulación es alarma (■), como en
   // el mapa y la barra superior, aunque la alerta se haya emitido antes como advertencia.
-  if (tipo === "presion_baja" && origen === "simulacion") return "critical";
+  if (type === "presion_baja" && origin === "simulacion") return "critical";
   return s === "critical" || s === "alta" ? "critical" : s === "warning" ? "warning" : "info";
 }
 
@@ -84,54 +84,54 @@ export function severidadDe(s: string, tipo?: string, origen?: string): AlertaAc
  * luego advertencias e informativas; dentro de cada severidad, el grupo más
  * numeroso y después el más reciente.
  */
-export function agruparAlertas(alertas: AlertaActiva[]): GrupoAlertas[] {
-  const grupos = new Map<string, GrupoAlertas>();
-  for (const a of alertas) {
-    const clave = `${a.severidad}|${a.tipo}|${a.origen}`;
-    const g = grupos.get(clave) ?? {
-      clave,
-      tipo: a.tipo,
-      severidad: a.severidad,
-      origen: a.origen,
-      alertas: [],
-      nodos: [],
-      ultima: a.creada_en,
-      nodosAfectados: null,
+export function groupAlerts(alerts: ActiveAlert[]): AlertGroup[] {
+  const groups = new Map<string, AlertGroup>();
+  for (const a of alerts) {
+    const key = `${a.severity}|${a.type}|${a.origin}`;
+    const g = groups.get(key) ?? {
+      key,
+      type: a.type,
+      severity: a.severity,
+      origin: a.origin,
+      alerts: [],
+      nodes: [],
+      lastOne: a.created_at,
+      affectedNodes: null,
     };
-    g.alertas.push(a);
-    if (a.nodos_afectados != null) g.nodosAfectados = (g.nodosAfectados ?? 0) + a.nodos_afectados;
-    if (a.nodo_id && !g.nodos.includes(a.nodo_id)) g.nodos.push(a.nodo_id);
-    if (a.creada_en > g.ultima) g.ultima = a.creada_en;
-    grupos.set(clave, g);
+    g.alerts.push(a);
+    if (a.affected_nodes != null) g.affectedNodes = (g.affectedNodes ?? 0) + a.affected_nodes;
+    if (a.node_id && !g.nodes.includes(a.node_id)) g.nodes.push(a.node_id);
+    if (a.created_at > g.lastOne) g.lastOne = a.created_at;
+    groups.set(key, g);
   }
-  return [...grupos.values()].sort(
+  return [...groups.values()].sort(
     (x, y) =>
-      PRIORIDAD[x.severidad] - PRIORIDAD[y.severidad] ||
-      y.alertas.length - x.alertas.length ||
-      y.ultima.localeCompare(x.ultima)
+      PRIORITY[x.severity] - PRIORITY[y.severity] ||
+      y.alerts.length - x.alerts.length ||
+      y.lastOne.localeCompare(x.lastOne)
   );
 }
 
 /** Alertas vigentes de la red, de todos los orígenes, para la vista agrupada. */
-export function useAlertasActivas(redId: number | null) {
-  return useQuery<AlertaActiva[]>({
-    queryKey: ["alertas-activas", redId],
-    enabled: redId != null,
+export function useActiveAlerts(networkId: number | null) {
+  return useQuery<ActiveAlert[]>({
+    queryKey: ["active-alerts", networkId],
+    enabled: networkId != null,
     queryFn: async () => {
-      const { data } = await apiClient.get<{ alertas: AlertDto[] }>("/alertas", {
-        params: { activa: true, limit: 200, red_id: redId },
+      const { data } = await apiClient.get<{ alerts: AlertDto[] }>("/alerts", {
+        params: { is_active: true, limit: 200, network_id: networkId },
       });
-      return (data.alertas ?? []).map((a) => ({
+      return (data.alerts ?? []).map((a) => ({
         id: a.id,
-        nodo_id: a.nodo_id ?? null,
-        tipo: a.tipo,
-        severidad: severidadDe(a.severidad, a.tipo, a.origen ?? "manual"),
-        origen: a.origen ?? "manual",
-        descripcion: a.descripcion,
-        creada_en: a.created_at,
+        node_id: a.node_id ?? null,
+        type: a.type,
+        severity: severityOf(a.severity, a.type, a.origin ?? "manual"),
+        origin: a.origin ?? "manual",
+        description: a.description,
+        created_at: a.created_at,
         lat: typeof a.lat === "number" ? a.lat : null,
         lon: typeof a.lon === "number" ? a.lon : null,
-        nodos_afectados: typeof a.detalle?.nodos_afectados === "number" ? a.detalle.nodos_afectados : null,
+        affected_nodes: typeof a.detail?.affected_nodes === "number" ? a.detail.affected_nodes : null,
       }));
     },
     refetchInterval: 60_000,

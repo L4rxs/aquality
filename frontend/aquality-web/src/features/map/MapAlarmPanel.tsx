@@ -8,42 +8,42 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useAlarmAckStore } from "@/store/alarmAckStore";
-import { useAnomalias, type Anomalia } from "@/hooks/useAnomalies";
-import { useUmbralesPresion } from "@/hooks/usePressureThresholds";
-import { useEstadoPresion, type AlertaPresion, type ResumenPresion } from "@/hooks/usePressureStatus";
-import { fmtDateTime, fmtInt, fmtNum, timeAgo, instanteColombia } from "@/lib/format";
-import { nombreTipoAlerta } from "@/hooks/useActiveAlerts";
+import { useAnomalies, type Anomaly } from "@/hooks/useAnomalies";
+import { usePressureThresholds } from "@/hooks/usePressureThresholds";
+import { usePressureStatus, type PressureAlert, type PressureSummary } from "@/hooks/usePressureStatus";
+import { fmtDateTime, fmtInt, fmtNum, timeAgo, colombiaInstant } from "@/lib/format";
+import { alertTypeName } from "@/hooks/useActiveAlerts";
 
 export const ALARM_PANEL_WIDTH = 320;
 
-const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
+const TYPE_BY_NAME: Record<Anomaly["type"], string> = {
   presion_baja: "Presión baja",
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
   patron_atipico: "Patrón atípico",
 };
 
-const PRIORIDAD: Record<Anomalia["severidad"], number> = { critical: 1, warning: 2, info: 3 };
+const PRIORITY: Record<Anomaly["severity"], number> = { critical: 1, warning: 2, info: 3 };
 
-const TIPO_PRESION: Record<AlertaPresion["tipo"], string> = {
+const PRESSURE_TYPE: Record<PressureAlert["type"], string> = {
   presion_baja: "Presión bajo la mínima",
   presion_alta: "Presión sobre la máxima",
 };
 
 /** "17 de 1.585 nodos", "0 nodos" o "Sin regla". */
 /** Umbrales de la red elegida; sin red, ninguno (nunca los de otra red). */
-function estadoUmbrales(
-  redId: number | null,
-  reglas: { minima: { valor: number | null }; maxima: { valor: number | null } } | undefined
-): { minima: number | null; maxima: number | null } {
-  if (redId == null || !reglas) return { minima: null, maxima: null };
-  return { minima: reglas.minima.valor, maxima: reglas.maxima.valor };
+function thresholdsStatus(
+  networkId: number | null,
+  rules: { minimum: { value: number | null }; maximum: { value: number | null } } | undefined
+): { minimum: number | null; maximum: number | null } {
+  if (networkId == null || !rules) return { minimum: null, maximum: null };
+  return { minimum: rules.minimum.value, maximum: rules.maximum.value };
 }
 
-function textoConteo(r: ResumenPresion | undefined): string {
+function countText(r: PressureSummary | undefined): string {
   if (!r) return "–";
-  if (r.sin_regla || r.conteo == null) return "Sin regla";
-  return r.evaluados != null ? `${fmtInt(r.conteo)} de ${fmtInt(r.evaluados)}` : fmtInt(r.conteo);
+  if (r.without_rule || r.count == null) return "Sin regla";
+  return r.evaluated != null ? `${fmtInt(r.count)} de ${fmtInt(r.evaluated)}` : fmtInt(r.count);
 }
 
 /**
@@ -51,7 +51,7 @@ function textoConteo(r: ResumenPresion | undefined): string {
  * al activo) y la leyenda de presión.
  *
  * Paso 0 de F9: la leyenda y las alertas de presión salen de una sola fuente
- * (`/red/estado-presion`: alertas agrupadas de la última simulación y umbrales
+ * (`/network-elements/pressure-status`: alertas agrupadas de la última simulación y umbrales
  * de auditoria_reglas), la misma que marca los nodos en el mapa y el contador de la
  * barra superior. Antes contaba una presión que las teselas no traen (siempre
  * 0) y solo listaba las alertas de IA.
@@ -62,66 +62,66 @@ export default function MapAlarmPanel() {
   const simulationDate = useScenarioStore((s) => s.simulationDate);
   const simulationHour = useScenarioStore((s) => s.simulationHour);
   const acks = useAlarmAckStore((s) => s.acks);
-  const { data: anomalias } = useAnomalias(selectedNetworkId);
+  const { data: anomalies } = useAnomalies(selectedNetworkId);
   // Solo para el nombre de la regla en la ayuda; los valores vienen del estado
-  const { data: reglas } = useUmbralesPresion(selectedNetworkId);
-  const umbrales = estadoUmbrales(selectedNetworkId, reglas);
-  const { data: estado, isError: estadoError } = useEstadoPresion(selectedNetworkId);
+  const { data: rules } = usePressureThresholds(selectedNetworkId);
+  const thresholds = thresholdsStatus(selectedNetworkId, rules);
+  const { data: status, isError: errorStatus } = usePressureStatus(selectedNetworkId);
 
-  const [abierto, setAbierto] = useState(true);
-  const [activa, setActiva] = useState<number | null>(null);
+  const [open, setOpen] = useState(true);
+  const [isActive, setActive] = useState<number | null>(null);
 
   // Alarmas vigentes a la hora de la línea de tiempo, por prioridad y antigüedad
-  const vigentes = useMemo(() => {
-    if (!anomalias) return [];
-    const simTime = instanteColombia(simulationDate, simulationHour);
-    return anomalias
-      .filter((a) => new Date(a.creada_en) <= simTime)
+  const current = useMemo(() => {
+    if (!anomalies) return [];
+    const simTime = colombiaInstant(simulationDate, simulationHour);
+    return anomalies
+      .filter((a) => new Date(a.created_at) <= simTime)
       .sort(
         (a, b) =>
-          PRIORIDAD[a.severidad] - PRIORIDAD[b.severidad] ||
-          new Date(b.creada_en).getTime() - new Date(a.creada_en).getTime()
+          PRIORITY[a.severity] - PRIORITY[b.severity] ||
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       );
-  }, [anomalias, simulationDate, simulationHour]);
+  }, [anomalies, simulationDate, simulationHour]);
 
   // El mapa cede el ancho del panel
   useEffect(() => {
     if (!mapInstance) return;
-    mapInstance.easeTo({ padding: { left: abierto ? ALARM_PANEL_WIDTH : 0 }, duration: 300 });
+    mapInstance.easeTo({ padding: { left: open ? ALARM_PANEL_WIDTH : 0 }, duration: 300 });
     return () => {
       mapInstance.easeTo({ padding: { left: 0 }, duration: 300 });
     };
-  }, [abierto, mapInstance]);
+  }, [open, mapInstance]);
 
-  const alertasPresion = estado?.alertas ?? [];
-  const totalVigentes = vigentes.length + alertasPresion.length;
+  const pressureAlerts = status?.alerts ?? [];
+  const currentTotal = current.length + pressureAlerts.length;
 
   // Alerta de presión: el mapa va al peor nodo
-  const irAPeor = (a: AlertaPresion) => {
-    const peor = a.peores[0];
-    if (!peor || !estado) return;
-    const lista = a.tipo === "presion_baja" ? estado.bajo_minimo.nodos : estado.sobre_maximo.nodos;
-    if (!lista.some((n) => n.nodo_id === peor.nodo_id)) return;
-    useMapStore.getState().selectElement({ id: peor.nodo_id, type: "nodo", properties: { id: peor.nodo_id } });
+  const goToWorst = (a: PressureAlert) => {
+    const worst = a.worst[0];
+    if (!worst || !status) return;
+    const list = a.type === "presion_baja" ? status.below_minimum.nodes : status.above_maximum.nodes;
+    if (!list.some((n) => n.node_id === worst.node_id)) return;
+    useMapStore.getState().selectElement({ id: worst.node_id, type: "nodo", properties: { id: worst.node_id } });
   };
 
-  const irA = (a: Anomalia) => {
-    setActiva(a.id);
+  const goTo = (a: Anomaly) => {
+    setActive(a.id);
     if (a.lon != null && a.lat != null) {
       mapInstance?.flyTo({ center: [a.lon, a.lat], zoom: 16, duration: 1200 });
     }
   };
 
-  if (!abierto) {
+  if (!open) {
     return (
       <button
         type="button"
-        onClick={() => setAbierto(true)}
+        onClick={() => setOpen(true)}
         aria-label="Mostrar el panel de alarmas"
         className="absolute top-[72px] left-0 z-30 flex h-11 items-center gap-2 rounded-r-md border border-l-0 border-line bg-surface-card pr-2 pl-3 text-[15px] font-semibold text-fg"
       >
         Alarmas
-        <span className="tabular-nums">{totalVigentes}</span>
+        <span className="tabular-nums">{currentTotal}</span>
         <ChevronRight className="h-4 w-4 text-fg-muted" aria-hidden />
       </button>
     );
@@ -141,7 +141,7 @@ export default function MapAlarmPanel() {
           </Link>
           <button
             type="button"
-            onClick={() => setAbierto(false)}
+            onClick={() => setOpen(false)}
             aria-label="Ocultar el panel de alarmas"
             className="grid h-11 w-11 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-raised hover:text-fg"
           >
@@ -152,32 +152,32 @@ export default function MapAlarmPanel() {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Alertas de presión de la última simulación (resultado del modelo, no medición) */}
-        {alertasPresion.length > 0 && (
+        {pressureAlerts.length > 0 && (
           <ul aria-label="Alertas de presión de la simulación" data-testid="alertas-presion">
-            {alertasPresion.map((a) => (
+            {pressureAlerts.map((a) => (
               <li key={`p-${a.id}`} className="border-t border-surface-raised">
                 <button
                   type="button"
-                  onClick={() => irAPeor(a)}
+                  onClick={() => goToWorst(a)}
                   className="grid w-full grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 px-4 py-2.5 text-left hover:bg-surface-raised"
                 >
                   <span
                     className={`grid h-8 w-8 place-items-center font-bold ${
-                      a.tipo === "presion_baja" ? "bg-status-alarm text-surface-base" : "border-2 border-status-warning text-status-warning"
+                      a.type === "presion_baja" ? "bg-status-alarm text-surface-base" : "border-2 border-status-warning text-status-warning"
                     }`}
                     aria-hidden
                   >
-                    {a.tipo === "presion_baja" ? "■" : "▲"}
+                    {a.type === "presion_baja" ? "■" : "▲"}
                   </span>
                   <span className="min-w-0">
                     <span className="block font-bold text-fg">
-                      {TIPO_PRESION[a.tipo]}: {a.nodos_afectados != null ? fmtInt(a.nodos_afectados) : "Sin datos"} nodos
+                      {PRESSURE_TYPE[a.type]}: {a.affected_nodes != null ? fmtInt(a.affected_nodes) : "Sin datos"} nodos
                     </span>
                     <span className="block text-[13px] text-fg-muted" data-variable-visual>
-                      Simulación{a.periodo ? ` ${fmtDateTime(a.periodo.inicio)} a ${fmtDateTime(a.periodo.fin)}` : ""}.
+                      Simulación{a.period ? ` ${fmtDateTime(a.period.start)} a ${fmtDateTime(a.period.end)}` : ""}.
                       Peores:{" "}
                       <span className="font-mono">
-                        {a.peores.map((n) => `${n.nodo_id} (${fmtNum(n.presion_mca, 1)} mca)`).join(", ")}
+                        {a.worst.map((n) => `${n.node_id} (${fmtNum(n.pressure_mwc, 1)} mca)`).join(", ")}
                       </span>
                     </span>
                   </span>
@@ -186,49 +186,49 @@ export default function MapAlarmPanel() {
             ))}
           </ul>
         )}
-        {totalVigentes === 0 ? (
+        {currentTotal === 0 ? (
           <p className="px-4 py-3 text-fg-muted">
-            {estadoError
+            {errorStatus
               ? "No se pudo consultar el estado de presión de la red."
               : "Sin alarmas a esta hora. Mueve la línea de tiempo para ver las de otro momento del día."}
           </p>
-        ) : vigentes.length === 0 ? null : (
+        ) : current.length === 0 ? null : (
           <ul>
-            {vigentes.map((a) => {
-              const reconocida = !!acks[a.id];
-              const sel = activa === a.id;
+            {current.map((a) => {
+              const acknowledged = !!acks[a.id];
+              const sel = isActive === a.id;
               const badge =
-                a.severidad === "critical"
+                a.severity === "critical"
                   ? "bg-status-alarm text-surface-base"
-                  : a.severidad === "warning"
+                  : a.severity === "warning"
                     ? "border-2 border-status-warning text-status-warning"
                     : "border border-line-strong text-fg-muted";
               return (
                 <li key={a.id} className="border-t border-surface-raised">
                   <button
                     type="button"
-                    onClick={() => irA(a)}
+                    onClick={() => goTo(a)}
                     aria-pressed={sel}
                     className={`grid w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-left transition-colors ${
                       sel ? "bg-line" : "hover:bg-surface-raised"
-                    } ${reconocida ? "text-fg-muted" : ""}`}
+                    } ${acknowledged ? "text-fg-muted" : ""}`}
                   >
                     <span
                       className={`grid h-8 w-8 place-items-center font-bold tabular-nums ${badge} ${
-                        !reconocida && a.severidad !== "info" ? "alarm-unack" : ""
+                        !acknowledged && a.severity !== "info" ? "alarm-unack" : ""
                       }`}
                       aria-hidden
                     >
-                      {PRIORIDAD[a.severidad]}
+                      {PRIORITY[a.severity]}
                     </span>
                     <span className="min-w-0">
-                      <span className={`block text-fg ${reconocida ? "font-semibold" : "font-bold"}`}>
-                        {TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)}
+                      <span className={`block text-fg ${acknowledged ? "font-semibold" : "font-bold"}`}>
+                        {TYPE_BY_NAME[a.type] ?? alertTypeName(a.type)}
                       </span>
-                      <span className="block truncate font-mono text-[13px] text-fg-muted">{a.nodo_id}</span>
+                      <span className="block truncate font-mono text-[13px] text-fg-muted">{a.node_id}</span>
                     </span>
                     <span className="text-right text-[13px] text-fg-muted">
-                      {reconocida ? "Reconocida" : timeAgo(a.creada_en).replace("hace ", "")}
+                      {acknowledged ? "Reconocida" : timeAgo(a.created_at).replace("hace ", "")}
                     </span>
                   </button>
                 </li>
@@ -242,18 +242,18 @@ export default function MapAlarmPanel() {
         <h3 className="mb-2 font-bold">Presión en nodos</h3>
         <div className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-y-2 text-sm">
           <span className="h-3.5 w-3.5 bg-status-alarm" aria-hidden />
-          <span title={reglas ? `${reglas.minima.regla ?? ""} ${reglas.minima.nota}`.trim() : undefined}>
-            {umbrales.minima == null ? "Bajo el mínimo: sin regla para esta red" : `Menor de ${fmtNum(umbrales.minima, 1)} mca`}
+          <span title={rules ? `${rules.minimum.rule ?? ""} ${rules.minimum.note}`.trim() : undefined}>
+            {thresholds.minimum == null ? "Bajo el mínimo: sin regla para esta red" : `Menor de ${fmtNum(thresholds.minimum, 1)} mca`}
           </span>
-          <span className="font-bold tabular-nums" data-testid="conteo-bajo-minimo">{textoConteo(estado?.bajo_minimo)}</span>
+          <span className="font-bold tabular-nums" data-testid="conteo-bajo-minimo">{countText(status?.below_minimum)}</span>
 
           <span className="text-[15px] leading-none text-status-warning" aria-hidden>▲</span>
-          <span title={reglas ? `${reglas.maxima.regla ?? ""} ${reglas.maxima.nota}`.trim() : undefined}>
-            {umbrales.maxima == null ? "Sobre el máximo: sin regla" : `Mayor de ${fmtNum(umbrales.maxima, 1)} mca (estática máx.)`}
+          <span title={rules ? `${rules.maximum.rule ?? ""} ${rules.maximum.note}`.trim() : undefined}>
+            {thresholds.maximum == null ? "Sobre el máximo: sin regla" : `Mayor de ${fmtNum(thresholds.maximum, 1)} mca (estática máx.)`}
           </span>
-          <span className="font-bold tabular-nums" data-testid="conteo-sobre-maximo">{textoConteo(estado?.sobre_maximo)}</span>
+          <span className="font-bold tabular-nums" data-testid="conteo-sobre-maximo">{countText(status?.above_maximum)}</span>
         </div>
-        {(estado?.bajo_minimo.nodos_coinciden === false || estado?.sobre_maximo.nodos_coinciden === false) && (
+        {(status?.below_minimum.nodes_match === false || status?.above_maximum.nodes_match === false) && (
           <p className="mt-2 text-[13px] font-semibold text-status-warning" role="status">
             ▲ Los resultados de la simulación cambiaron después de la alerta: el mapa marca los nodos de los resultados
             actuales y el conteo es el de la alerta. Se corrige con la próxima simulación.

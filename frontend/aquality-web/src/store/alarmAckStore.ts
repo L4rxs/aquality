@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/legacyKeys";
+import { compatStorage } from "@/lib/legacyKeys";
 
 type AlarmAckState = {
   /** id de anomalía -> instante en que se reconoció (ISO). */
@@ -22,7 +22,7 @@ export const useAlarmAckStore = create<AlarmAckState>()(
     }),
     {
       name: "aq-alarm-acks",
-      storage: createJSONStorage(almacenCompat(() => localStorage)),
+      storage: createJSONStorage(compatStorage(() => localStorage)),
     }
   )
 );

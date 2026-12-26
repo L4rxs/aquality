@@ -1,223 +1,223 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { nombreDeDescarga } from "@/lib/api/downloads";
+import { downloadName } from "@/lib/api/downloads";
 
 // ──────────────────────────────────────────────────────────────────────
 // F27 · perfil profesional del ingeniero y firma electrónica.
-//   GET/PUT /perfil-profesional                   perfil propio (multipart)
-//   GET     /perfil-profesional/todos              admin: perfiles y vencimientos
-//   POST    /perfil-profesional/{id}/validacion    admin: validar o rechazar
+//   GET/PUT /professional-profile                   perfil propio (multipart)
+//   GET     /professional-profile/all              admin: perfiles y vencimientos
+//   POST    /professional-profile/{id}/validation    admin: validar o rechazar
 // La autorización la decide siempre el backend (require_role).
 // ──────────────────────────────────────────────────────────────────────
 
-export type Vigencia = "vigente" | "por_vencer" | "vencido" | "sin_certificado";
+export type Validity = "vigente" | "por_vencer" | "vencido" | "sin_certificado";
 
-export type PerfilProfesional = {
+export type ProfessionalProfile = {
   id: number;
-  usuario_id: number;
+  user_id: number;
   username?: string;
-  nombre_completo: string;
-  profesion: string;
-  matricula: string;
-  matricula_expedida: string;
-  certificado_expedido: string | null;
-  certificado_vence: string | null;
-  estado: "pendiente_validacion" | "validado" | "rechazado";
-  motivo_rechazo: string | null;
-  validado_en: string | null;
-  tiene_certificado: boolean;
-  tiene_firma: boolean;
-  vigencia: Vigencia;
-  dias_para_vencer: number | null;
-  aviso: string | null;
-  puede_firmar: boolean;
-  motivo_no_firma: string | null;
+  full_name: string;
+  profession: string;
+  license_number: string;
+  license_issued_on: string;
+  certificate_issued_on: string | null;
+  certificate_expires_on: string | null;
+  status: "pendiente_validacion" | "validado" | "rechazado";
+  rejection_reason: string | null;
+  validated_at: string | null;
+  has_certificate: boolean;
+  has_signature: boolean;
+  validity: Validity;
+  days_to_expiry: number | null;
+  notice: string | null;
+  can_sign: boolean;
+  not_signing_reason: string | null;
   /** F27b: un perfil desactivado no firma ni avala; sus documentos firmados se conservan. */
-  activo?: boolean;
-  motivo_desactivacion?: string | null;
+  is_active?: boolean;
+  deactivation_reason?: string | null;
 };
 
-export type MiPerfil = { perfil: PerfilProfesional | null; finalidad: string; finalidad_version: string };
+export type MyProfile = { profile: ProfessionalProfile | null; purpose: string; purpose_version: string };
 
-export const ESTADO_PERFIL: Record<PerfilProfesional["estado"], string> = {
+export const PROFILE_STATUS: Record<ProfessionalProfile["status"], string> = {
   pendiente_validacion: "Pendiente de validación",
   validado: "Validado",
   rechazado: "Rechazado",
 };
 
-export function useMiPerfil(habilitado = true) {
-  return useQuery<MiPerfil>({
-    queryKey: ["perfil-profesional"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get<MiPerfil>("/perfil-profesional")).data,
+export function useMyProfile(isEnabled = true) {
+  return useQuery<MyProfile>({
+    queryKey: ["professional-profile"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get<MyProfile>("/professional-profile")).data,
   });
 }
 
-export function useGuardarPerfil() {
+export function useSaveProfile() {
   const qc = useQueryClient();
-  return useMutation<PerfilProfesional, unknown, FormData>({
+  return useMutation<ProfessionalProfile, unknown, FormData>({
     // El cliente envía JSON por defecto: sin este encabezado el FormData llega vacío.
-    mutationFn: async (f) => (await apiClient.put<PerfilProfesional>("/perfil-profesional", f, {
+    mutationFn: async (f) => (await apiClient.put<ProfessionalProfile>("/professional-profile", f, {
       headers: { "Content-Type": "multipart/form-data" },
     })).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["perfil-profesional"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["professional-profile"] }),
   });
 }
 
-export type PerfilesAdmin = {
-  perfiles: PerfilProfesional[];
-  por_vencer: Array<{ perfil_id: number; vigencia: Vigencia; dias_para_vencer: number | null; aviso: string | null }>;
+export type ProfilesAdmin = {
+  profiles: ProfessionalProfile[];
+  expiring: Array<{ profile_id: number; validity: Validity; days_to_expiry: number | null; notice: string | null }>;
 };
 
-export function usePerfilesAdmin(habilitado: boolean) {
-  return useQuery<PerfilesAdmin>({
-    queryKey: ["perfiles-profesionales"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get<PerfilesAdmin>("/perfil-profesional/todos")).data,
+export function useProfilesAdmin(isEnabled: boolean) {
+  return useQuery<ProfilesAdmin>({
+    queryKey: ["professional-profiles"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get<ProfilesAdmin>("/professional-profile/all")).data,
   });
 }
 
 /** F27b: el admin desactiva (con motivo) o reactiva un perfil profesional. */
-export function useActivarPerfil() {
+export function useActivateProfile() {
   const qc = useQueryClient();
-  return useMutation<PerfilProfesional, unknown, { id: number; activo: boolean; motivo?: string }>({
-    mutationFn: async ({ id, ...b }) => (await apiClient.post<PerfilProfesional>(`/perfil-profesional/${id}/activacion`, b)).data,
+  return useMutation<ProfessionalProfile, unknown, { id: number; is_active: boolean; reason?: string }>({
+    mutationFn: async ({ id, ...b }) => (await apiClient.post<ProfessionalProfile>(`/professional-profile/${id}/activation`, b)).data,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["perfiles-profesionales"] });
-      qc.invalidateQueries({ queryKey: ["aval-reglas"] });
+      qc.invalidateQueries({ queryKey: ["professional-profiles"] });
+      qc.invalidateQueries({ queryKey: ["endorsement-rules"] });
     },
   });
 }
 
-export function useValidarPerfil() {
+export function useValidateProfile() {
   const qc = useQueryClient();
-  return useMutation<PerfilProfesional, unknown, { id: number; aprobar: boolean; motivo?: string }>({
-    mutationFn: async ({ id, ...b }) => (await apiClient.post<PerfilProfesional>(`/perfil-profesional/${id}/validacion`, b)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["perfiles-profesionales"] }),
+  return useMutation<ProfessionalProfile, unknown, { id: number; approve: boolean; reason?: string }>({
+    mutationFn: async ({ id, ...b }) => (await apiClient.post<ProfessionalProfile>(`/professional-profile/${id}/validation`, b)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["professional-profiles"] }),
   });
 }
 
-// ── Documentos firmables (F27): /firmas ────────────────────────────────
+// ── Documentos firmables (F27): /signatures ────────────────────────────────
 
-export type Documento = {
+export type Document = {
   id: number;
-  tipo: "dictamen_auditoria" | "reporte_regulatorio";
-  referencia_id: number;
+  type: "dictamen_auditoria" | "reporte_regulatorio";
+  reference_id: number;
   /** F27b: identificador visible del dictamen (AUD-…) o del reporte (REP-…). */
-  id_visible?: string | null;
-  declaracion?: string | null;
-  titulo: string;
-  estado: "pendiente_firma" | "firmado" | "anulado";
-  reglas_version: string | null;
-  firmante: { nombre: string; profesion: string; matricula: string } | null;
-  aval_reglas: { avalado: boolean } | null;
-  firma_tipo: string | null;
-  huella_firma: string | null;
-  firmado_en: string | null;
-  anulado_en: string | null;
-  motivo_anulacion: string | null;
-  reemplaza_a: number | null;
-  reemplazado_por: number | null;
-  creado_en: string;
+  public_id?: string | null;
+  statement?: string | null;
+  title: string;
+  status: "pendiente_firma" | "firmado" | "anulado";
+  rules_version: string | null;
+  signer: { name: string; profession: string; license_number: string } | null;
+  rule_endorsement: { is_endorsed: boolean } | null;
+  signature_type: string | null;
+  signature_hash: string | null;
+  signed_at: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  replaces_id: number | null;
+  replaced_by_id: number | null;
+  created_at: string;
 };
 
-export const ESTADO_DOCUMENTO: Record<Documento["estado"], string> = {
+export const DOCUMENT_STATUS: Record<Document["status"], string> = {
   pendiente_firma: "Pendiente de firma",
   firmado: "Firmado",
   anulado: "Anulado",
 };
-export const TIPO_DOCUMENTO: Record<Documento["tipo"], string> = {
+export const DOCUMENT_TYPE: Record<Document["type"], string> = {
   dictamen_auditoria: "Dictamen de auditoría",
   reporte_regulatorio: "Reporte regulatorio",
 };
 
-export function useDocumentos(habilitado: boolean) {
-  return useQuery<{ documentos: Documento[]; declaracion: string; declaraciones?: Partial<Record<Documento["tipo"], string>> }>({
-    queryKey: ["firmas"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get("/firmas")).data,
+export function useDocuments(isEnabled: boolean) {
+  return useQuery<{ documents: Document[]; statement: string; statements?: Partial<Record<Document["type"], string>> }>({
+    queryKey: ["signatures"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get("/signatures")).data,
   });
 }
 
-export function useFirmarDocumento() {
+export function useSignDocument() {
   const qc = useQueryClient();
-  return useMutation<Documento, unknown, { id: number; password: string; acepta_declaracion: boolean }>({
-    mutationFn: async ({ id, ...b }) => (await apiClient.post<Documento>(`/firmas/${id}/firmar`, b)).data,
+  return useMutation<Document, unknown, { id: number; password: string; accepts_statement: boolean }>({
+    mutationFn: async ({ id, ...b }) => (await apiClient.post<Document>(`/signatures/${id}/sign`, b)).data,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["firmas"] });
-      qc.invalidateQueries({ queryKey: ["auditoria"] });
-      qc.invalidateQueries({ queryKey: ["reportes"] });
+      qc.invalidateQueries({ queryKey: ["signatures"] });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+      qc.invalidateQueries({ queryKey: ["reports"] });
     },
   });
 }
 
-export function useAnularDocumento() {
+export function useVoidDocument() {
   const qc = useQueryClient();
-  return useMutation<{ anulado: Documento; reemplazo: Documento }, unknown, { id: number; motivo: string }>({
-    mutationFn: async ({ id, motivo }) => (await apiClient.post(`/firmas/${id}/anular`, { motivo })).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["firmas"] }),
+  return useMutation<{ voided: Document; replacement: Document }, unknown, { id: number; reason: string }>({
+    mutationFn: async ({ id, reason }) => (await apiClient.post(`/signatures/${id}/void`, { reason })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["signatures"] }),
   });
 }
 
 /** Descarga el PDF vigente del documento (el firmado si lo hay). */
-export async function descargarDocumento(id: number): Promise<void> {
-  const r = await apiClient.get(`/firmas/${id}/pdf`, { responseType: "blob" });
-  const nombre = nombreDeDescarga(r.headers["content-disposition"], `documento_${id}.pdf`);
+export async function downloadDocument(id: number): Promise<void> {
+  const r = await apiClient.get(`/signatures/${id}/pdf`, { responseType: "blob" });
+  const name = downloadName(r.headers["content-disposition"], `documento_${id}.pdf`);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(r.data as Blob);
-  a.download = nombre;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
 }
 
 // ─────────────────────────── aval del conjunto de reglas ───────────────────
 
-export type AvalReglas =
-  | { avalado: false; reglas_version: string }
-  | { avalado: true; reglas_version: string; aval_id: number; nombre: string; matricula: string; fecha: string };
+export type RuleEndorsement =
+  | { is_endorsed: false; rules_version: string }
+  | { is_endorsed: true; rules_version: string; endorsement_id: number; name: string; license_number: string; date: string };
 
-export type EstadoAval = {
-  reglas_version: string;
-  aval: AvalReglas;
-  declaracion: string;
-  historial: {
+export type EndorsementStatus = {
+  rules_version: string;
+  endorsement: RuleEndorsement;
+  statement: string;
+  history: {
     id: number;
-    reglas_version: string;
-    nombre: string;
-    matricula: string;
-    avalado_en: string | null;
-    vigente: boolean;
+    rules_version: string;
+    name: string;
+    license_number: string;
+    endorsed_at: string | null;
+    is_current: boolean;
     /** F27b: si el aval sigue avalando dictámenes nuevos y por qué no (revocado, perfil desactivado o vencido). */
-    ingeniero_id?: number;
-    avala?: boolean;
-    motivo_no_avala?: string | null;
-    revocado_en?: string | null;
-    motivo_revocacion?: string | null;
+    engineer_id?: number;
+    endorses?: boolean;
+    not_endorsing_reason?: string | null;
+    revoked_at?: string | null;
+    revocation_reason?: string | null;
   }[];
 };
 
-export function useAvalReglas(habilitado = true) {
-  return useQuery<EstadoAval>({
-    queryKey: ["aval-reglas"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get("/firmas/reglas/aval")).data,
+export function useRuleEndorsement(isEnabled = true) {
+  return useQuery<EndorsementStatus>({
+    queryKey: ["endorsement-rules"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get("/signatures/rules/endorsement")).data,
   });
 }
 
-export function useAvalarReglas() {
+export function useEndorseRules() {
   const qc = useQueryClient();
-  return useMutation<EstadoAval, unknown, { reglas_version: string; password: string; acepta_declaracion: boolean }>({
-    mutationFn: async (b) => (await apiClient.post<EstadoAval>("/firmas/reglas/aval", b)).data,
-    onSuccess: (d) => qc.setQueryData(["aval-reglas"], d),
+  return useMutation<EndorsementStatus, unknown, { rules_version: string; password: string; accepts_statement: boolean }>({
+    mutationFn: async (b) => (await apiClient.post<EndorsementStatus>("/signatures/rules/endorsement", b)).data,
+    onSuccess: (d) => qc.setQueryData(["endorsement-rules"], d),
   });
 }
 
 /** F27b: revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian. */
-export function useRevocarAval() {
+export function useRevokeEndorsement() {
   const qc = useQueryClient();
-  return useMutation<EstadoAval, unknown, { id: number; motivo: string }>({
-    mutationFn: async ({ id, motivo }) => (await apiClient.post<EstadoAval>(`/firmas/reglas/aval/${id}/revocar`, { motivo })).data,
-    onSuccess: (d) => qc.setQueryData(["aval-reglas"], d),
+  return useMutation<EndorsementStatus, unknown, { id: number; reason: string }>({
+    mutationFn: async ({ id, reason }) => (await apiClient.post<EndorsementStatus>(`/signatures/rules/endorsement/${id}/revoke`, { reason })).data,
+    onSuccess: (d) => qc.setQueryData(["endorsement-rules"], d),
   });
 }

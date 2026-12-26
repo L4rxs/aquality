@@ -1,55 +1,55 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // F24a: la leyenda explica solo lo visible y no pasa de 8 líneas.
 import { describe, expect, it } from "vitest";
-import { agruparLeyenda, entradasLeyenda, MAX_LINEAS_LEYENDA, type EntidadVisible } from "./legend";
+import { groupLegend, legendEntries, MAX_LEGEND_LINES, type VisibleEntity } from "./legend";
 
-const tubo = (d: unknown, extra: Record<string, unknown> = {}): EntidadVisible => ({
-  capa: "tuberias-core-layer",
-  propiedades: { type: "pipe", diameter_mm: d, ...extra },
+const pipe = (d: unknown, extra: Record<string, unknown> = {}): VisibleEntity => ({
+  layer: "tuberias-core-layer",
+  properties: { type: "pipe", diameter_mm: d, ...extra },
 });
-const valvula = (tipo: string | null, consigna: unknown = null, estado = "activa"): EntidadVisible => ({
-  capa: "valvulas-regulacion",
-  propiedades: { type: "valve", valve_type: tipo, setpoint: consigna, initial_status: estado },
+const valve = (type: string | null, setpoint: unknown = null, status = "activa"): VisibleEntity => ({
+  layer: "valvulas-regulacion",
+  properties: { type: "valve", valve_type: type, setpoint: setpoint, initial_status: status },
 });
-const union = (imagen: string, elemento?: string): EntidadVisible => ({
-  capa: "nodos-junction-layer",
-  propiedades: { type: "junction", ...(elemento ? { element: elemento } : {}) },
-  imagen,
+const union = (image: string, element?: string): VisibleEntity => ({
+  layer: "nodos-junction-layer",
+  properties: { type: "junction", ...(element ? { element: element } : {}) },
+  image,
 });
 
-describe("entradasLeyenda", () => {
+describe("legendEntries", () => {
   it("sin nada visible no hay leyenda", () => {
-    expect(entradasLeyenda([])).toEqual([]);
+    expect(legendEntries([])).toEqual([]);
   });
 
   it("rango de diámetros en es-CO y tuberías sin diámetro aparte", () => {
-    const e = entradasLeyenda([tubo("100.00"), tubo(1200), tubo(null)]);
-    expect(e.find((x) => x.clave === "tuberia")?.texto).toContain("Ø 100 a 1.200 mm");
-    expect(e.some((x) => x.clave === "tuberia-sin")).toBe(true);
+    const e = legendEntries([pipe("100.00"), pipe(1200), pipe(null)]);
+    expect(e.find((x) => x.key === "tuberia")?.text).toContain("Ø 100 a 1.200 mm");
+    expect(e.some((x) => x.key === "tuberia-sin")).toBe(true);
   });
 
   it("■ y ▲ con los umbrales de la red, y la unión normal", () => {
-    const e = entradasLeyenda([union("square-sdf"), union("triangle-sdf"), union("dot-sdf")], { minima: 15, maxima: 50.5 });
-    expect(e.map((x) => x.clave)).toEqual(["alarma", "advertencia", "union"]);
-    expect(e[0].texto).toContain("15 mca");
-    expect(e[1].texto).toContain("50,5 mca");
+    const e = legendEntries([union("square-sdf"), union("triangle-sdf"), union("dot-sdf")], { minimum: 15, maximum: 50.5 });
+    expect(e.map((x) => x.key)).toEqual(["alarma", "advertencia", "union"]);
+    expect(e[0].text).toContain("15 mca");
+    expect(e[1].text).toContain("50,5 mca");
   });
 
   it("un ■ manda sobre el símbolo del hidrante (doble codificación)", () => {
-    const e = entradasLeyenda([union("square-sdf", "hidrante")]);
-    expect(e.map((x) => x.clave)).toEqual(["alarma"]);
-    expect(entradasLeyenda([union("aqh-hidrante", "hidrante")]).map((x) => x.clave)).toEqual(["hidrante"]);
+    const e = legendEntries([union("square-sdf", "hidrante")]);
+    expect(e.map((x) => x.key)).toEqual(["alarma"]);
+    expect(legendEntries([union("aqh-hidrante", "hidrante")]).map((x) => x.key)).toEqual(["hidrante"]);
   });
 
   it("the ▲ of a stretch has its own entry, and a normal stretch none", () => {
-    const zone = (warning: boolean): EntidadVisible => ({ capa: "flow-zones-names", propiedades: { name: "Norte", warning } });
-    expect(entradasLeyenda([zone(true)]).map((x) => x.clave)).toEqual(["flow-zone-loss"]);
-    expect(entradasLeyenda([zone(false)])).toEqual([]);
+    const zone = (warning: boolean): VisibleEntity => ({ layer: "flow-zones-names", properties: { name: "Norte", warning } });
+    expect(legendEntries([zone(true)]).map((x) => x.key)).toEqual(["flow-zone-loss"]);
+    expect(legendEntries([zone(false)])).toEqual([]);
   });
 
   it("válvulas por tipo: TCV con consigna 0 es de cierre, cerradas aparte", () => {
-    const e = entradasLeyenda([valvula("PRV", 30), valvula("TCV", 0), valvula("TCV", "5.0"), valvula("TCV", 0, "cerrada")]);
-    expect(e.filter((x) => x.grupo === "valvulas").map((x) => x.clave)).toEqual([
+    const e = legendEntries([valve("PRV", 30), valve("TCV", 0), valve("TCV", "5.0"), valve("TCV", 0, "cerrada")]);
+    expect(e.filter((x) => x.group === "valvulas").map((x) => x.key)).toEqual([
       "valvula-cierre",
       "valvula-cierre-cerrada",
       "valvula-prv",
@@ -58,47 +58,47 @@ describe("entradasLeyenda", () => {
   });
 
   it("flujo: una entrada por clase de velocidad visible y flechas con movimiento reducido", () => {
-    const f = (q: number, v: number): EntidadVisible => ({ capa: "flujo-pos-1-f0", propiedades: { flow_lps: q, velocity_ms: v } });
-    const e = entradasLeyenda([f(2, 0.1), f(-3, 1.5), f(0.001, 2), { capa: "flujo-flechas", propiedades: {} }]);
-    expect(e.filter((x) => x.grupo === "flujo").map((x) => x.clave)).toEqual(["flujo-0", "flujo-1", "flujo-3"]);
+    const f = (q: number, v: number): VisibleEntity => ({ layer: "flujo-pos-1-f0", properties: { flow_lps: q, velocity_ms: v } });
+    const e = legendEntries([f(2, 0.1), f(-3, 1.5), f(0.001, 2), { layer: "flujo-flechas", properties: {} }]);
+    expect(e.filter((x) => x.group === "flujo").map((x) => x.key)).toEqual(["flujo-0", "flujo-1", "flujo-3"]);
   });
 });
 
-describe("agruparLeyenda", () => {
+describe("groupLegend", () => {
   it("una familia de una sola entrada no se pliega", () => {
-    const l = agruparLeyenda(entradasLeyenda([tubo(100), valvula("PRV", 1)]));
-    expect(l.every((x) => x.tipo === "entrada")).toBe(true);
+    const l = groupLegend(legendEntries([pipe(100), valve("PRV", 1)]));
+    expect(l.every((x) => x.type === "entrada")).toBe(true);
   });
 
   it("todo a la vez cabe en 8 líneas, con las familias plegadas", () => {
-    const todo: EntidadVisible[] = [
+    const everything: VisibleEntity[] = [
       union("square-sdf"),
       union("triangle-sdf"),
       union("dot-sdf"),
       union("aqh-hidrante", "hidrante"),
       union("aqh-sensor", "sensor"),
       union("aqh-medidor", "medidor"),
-      { capa: "nodos-icon-layer", propiedades: { type: "tank" } },
-      { capa: "nodos-icon-layer", propiedades: { type: "reservoir" } },
-      { capa: "bombas-icono-layer", propiedades: {} },
-      ...["PRV", "PSV", "PBV", "FCV", "GPV"].map((t) => valvula(t, 1)),
-      valvula("TCV", 0),
-      valvula(null),
-      tubo(100),
-      tubo(null),
-      tubo(200, { initial_status: "cerrada" }),
-      { capa: "flujo-pos-1-f0", propiedades: { flow_lps: 1, velocity_ms: 0.1 } },
-      { capa: "flujo-pos-1-f0", propiedades: { flow_lps: 1, velocity_ms: 0.5 } },
+      { layer: "nodos-icon-layer", properties: { type: "tank" } },
+      { layer: "nodos-icon-layer", properties: { type: "reservoir" } },
+      { layer: "bombas-icono-layer", properties: {} },
+      ...["PRV", "PSV", "PBV", "FCV", "GPV"].map((t) => valve(t, 1)),
+      valve("TCV", 0),
+      valve(null),
+      pipe(100),
+      pipe(null),
+      pipe(200, { initial_status: "cerrada" }),
+      { layer: "flujo-pos-1-f0", properties: { flow_lps: 1, velocity_ms: 0.1 } },
+      { layer: "flujo-pos-1-f0", properties: { flow_lps: 1, velocity_ms: 0.5 } },
     ];
-    const lineas = agruparLeyenda(entradasLeyenda(todo));
-    expect(lineas.length).toBeLessThanOrEqual(MAX_LINEAS_LEYENDA);
-    const valvulas = lineas.find((x) => x.tipo === "grupo" && x.grupo === "valvulas");
-    expect(valvulas && valvulas.tipo === "grupo" && valvulas.texto).toBe("Válvulas (7)");
+    const lines = groupLegend(legendEntries(everything));
+    expect(lines.length).toBeLessThanOrEqual(MAX_LEGEND_LINES);
+    const valves = lines.find((x) => x.type === "grupo" && x.group === "valvulas");
+    expect(valves && valves.type === "grupo" && valves.text).toBe("Válvulas (7)");
   });
 });
 
 it("los nudos de una contingencia dicen que es una falla simulada, no una presión medida", () => {
-  const nodo = (imagen: string): EntidadVisible => ({ capa: "contingency-nodes", propiedades: {}, imagen });
-  const textos = entradasLeyenda([nodo("square-sdf"), nodo("triangle-sdf")], { minima: 15, maxima: 60 }).map((e) => e.texto);
-  expect(textos).toEqual(["Sin agua por la falla simulada", "Presión baja por la falla simulada"]);
+  const node = (image: string): VisibleEntity => ({ layer: "contingency-nodes", properties: {}, image });
+  const texts = legendEntries([node("square-sdf"), node("triangle-sdf")], { minimum: 15, maximum: 60 }).map((e) => e.text);
+  expect(texts).toEqual(["Sin agua por la falla simulada", "Presión baja por la falla simulada"]);
 });

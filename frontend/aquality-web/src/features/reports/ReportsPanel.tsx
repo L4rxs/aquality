@@ -1,26 +1,26 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import BarraProgreso from "@/components/status/ProgressBar";
+import ProgressBar from "@/components/status/ProgressBar";
 import React, { useState } from "react";
 import { FileDown, FileText } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
-import { useRedes } from "@/hooks/useNetworks";
-import { useReportes, type Estadistica, type ReporteItem } from "@/hooks/useReports";
+import { useNetworks } from "@/hooks/useNetworks";
+import { useReports, type Statistic, type ReportItem } from "@/hooks/useReports";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { useMapStore } from "@/store/mapStore";
-import ErrorConReintento from "@/components/ErrorWithRetry";
-import { OcupadoEnLinea } from "@/components/status/Busy";
+import ErrorWithRetry from "@/components/ErrorWithRetry";
+import { BusyInline } from "@/components/status/Busy";
 
-const campo =
+const field =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-steel";
-const botonPrimario =
+const primaryButton =
   "flex h-11 w-full items-center justify-center gap-2 rounded-md bg-fg font-bold text-surface-base " +
   "hover:bg-fg/90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-steel";
 
-function Alerta({ children }: { children: React.ReactNode }) {
+function Alert({ children }: { children: React.ReactNode }) {
   return (
     <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 text-[15px] font-bold text-surface-base">
       ■ {children}
@@ -28,18 +28,18 @@ function Alerta({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Indicador({ nombre, s, unidad, digitos }: { nombre: string; s: Estadistica | null; unidad: string; digitos: number }) {
+function Indicator({ name, s, unit, digits }: { name: string; s: Statistic | null; unit: string; digits: number }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[13px] text-fg-muted">{nombre}</dt>
+      <dt className="text-[13px] text-fg-muted">{name}</dt>
       {s ? (
         <dd>
-          <span className="metric-value text-[17px] font-bold">{fmtNum(s.promedio, digitos)}</span>{" "}
-          <span className="text-[13px] text-fg-muted">{unidad} prom.</span>
+          <span className="metric-value text-[17px] font-bold">{fmtNum(s.mean, digits)}</span>{" "}
+          <span className="text-[13px] text-fg-muted">{unit} prom.</span>
           <span className="block text-[13px] text-fg-subtle">
-            {fmtInt(s.registros)} registros · {fmtNum(s.minimo, digitos)}–{fmtNum(s.maximo, digitos)}
-            {s.registros_no_cumplen != null && s.registros_no_cumplen > 0 && (
-              <span className="font-semibold text-status-warning"> · ▲ {fmtInt(s.registros_no_cumplen)} no conformes</span>
+            {fmtInt(s.records)} registros · {fmtNum(s.minimum, digits)}–{fmtNum(s.maximum, digits)}
+            {s.non_compliant_records != null && s.non_compliant_records > 0 && (
+              <span className="font-semibold text-status-warning"> · ▲ {fmtInt(s.non_compliant_records)} no conformes</span>
             )}
           </span>
         </dd>
@@ -50,8 +50,8 @@ function Indicador({ nombre, s, unidad, digitos }: { nombre: string; s: Estadist
   );
 }
 
-function FilaReporte({ r, descargar }: { r: ReporteItem; descargar: (r: ReporteItem) => Promise<string> }) {
-  const [bajando, setBajando] = useState(false);
+function ReportRow({ r, download }: { r: ReportItem; download: (r: ReportItem) => Promise<string> }) {
+  const [downloading, setDownloading] = useState(false);
   const [sha, setSha] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -59,41 +59,41 @@ function FilaReporte({ r, descargar }: { r: ReporteItem; descargar: (r: ReporteI
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-semibold">
-            Semana del {r.periodo_inicio} al {r.periodo_fin}
+            Semana del {r.period_start} al {r.period_end}
           </p>
           <p className="text-[13px] text-fg-subtle">
-            Generado {fmtDateTime(r.generado)} · {r.estado === "bloqueado" ? "Bloqueado (inmutable)" : r.estado}
-            {r.firma && (
+            Generado {fmtDateTime(r.generated)} · {r.status === "bloqueado" ? "Bloqueado (inmutable)" : r.status}
+            {r.signature && (
               <span data-testid="estado-firma-reporte">
-                {" · "}{r.firma.estado === "firmado" ? "Firmado" : <>▲ Pendiente de firma (<a href="/signatures" className="underline">firmar</a>)</>}
+                {" · "}{r.signature.status === "firmado" ? "Firmado" : <>▲ Pendiente de firma (<a href="/signatures" className="underline">firmar</a>)</>}
               </span>
             )}
           </p>
         </div>
         <button
           type="button"
-          disabled={bajando}
+          disabled={downloading}
           onClick={async () => {
-            setBajando(true);
+            setDownloading(true);
             setError(null);
             try {
-              setSha(await descargar(r));
+              setSha(await download(r));
             } catch (e) {
               setError(describeApiError(e));
             } finally {
-              setBajando(false);
+              setDownloading(false);
             }
           }}
           className="flex h-11 shrink-0 items-center gap-2 rounded-md border border-line-strong px-3 font-semibold hover:bg-surface-raised disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-steel"
         >
-          {bajando ? <OcupadoEnLinea className="" /> : <FileDown className="h-4 w-4" aria-hidden />}
+          {downloading ? <BusyInline className="" /> : <FileDown className="h-4 w-4" aria-hidden />}
           PDF
         </button>
       </div>
-      {r.indicadores ? (
+      {r.indicators ? (
         <dl className="grid grid-cols-2 gap-3">
-          <Indicador nombre="IANC" s={r.indicadores.ianc_pct} unidad="%" digitos={1} />
-          <Indicador nombre="Cloro residual" s={r.indicadores.cloro_residual_mg_l} unidad="mg/L" digitos={2} />
+          <Indicator name="IANC" s={r.indicators.nrw_pct} unit="%" digits={1} />
+          <Indicator name="Cloro residual" s={r.indicators.residual_chlorine_mg_l} unit="mg/L" digits={2} />
         </dl>
       ) : (
         <p className="text-[13px] text-fg-subtle">Reporte anterior a la Semana 4: los indicadores solo están en el PDF.</p>
@@ -104,21 +104,21 @@ function FilaReporte({ r, descargar }: { r: ReporteItem; descargar: (r: ReporteI
           {sha && sha === r.sha256 && <span className="text-fg-muted"> · descarga verificada</span>}
         </p>
       )}
-      {error && <Alerta>{error}</Alerta>}
+      {error && <Alert>{error}</Alert>}
     </li>
   );
 }
 
-export default function ReportesPanel() {
-  const { data: redes, error: errorRedes, isLoading: cargandoRedes } = useRedes();
-  const seleccionGlobal = useMapStore((s) => s.selectedNetworkId);
-  const [redId, setRedId] = useState<number | null>(null);
-  const idEfectivo = redId ?? seleccionGlobal;
-  const red = (redes ?? []).find((r) => r.id === idEfectivo) ?? null;
-  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar, progreso } = useReportes(
-    red?.codigo ?? null
+export default function ReportsPanel() {
+  const { data: networks, error: networksError, isLoading: loadingNetworks } = useNetworks();
+  const globalSelection = useMapStore((s) => s.selectedNetworkId);
+  const [networkId, setNetworkId] = useState<number | null>(null);
+  const effectiveId = networkId ?? globalSelection;
+  const network = (networks ?? []).find((r) => r.id === effectiveId) ?? null;
+  const { reports, loading, historyError, status, generationError, refetch, generate, download, progress } = useReports(
+    network?.code ?? null
   );
-  const ocupado = estado === "encolado" || estado === "generando";
+  const busy = status === "encolado" || status === "generando";
 
   return (
     <ModulePanel title="Reportes regulatorios" width={480}>
@@ -134,52 +134,52 @@ export default function ReportesPanel() {
           </label>
           <select
             id="rep-red"
-            className={campo}
-            value={idEfectivo ?? ""}
-            onChange={(e) => setRedId(e.target.value ? Number(e.target.value) : null)}
-            disabled={cargandoRedes}
+            className={field}
+            value={effectiveId ?? ""}
+            onChange={(e) => setNetworkId(e.target.value ? Number(e.target.value) : null)}
+            disabled={loadingNetworks}
           >
             <option value="">Elegir…</option>
-            {(redes ?? []).map((r) => (
+            {(networks ?? []).map((r) => (
               <option key={r.id} value={r.id}>
-                {r.nombre}
+                {r.name}
               </option>
             ))}
           </select>
         </div>
-        {errorRedes != null && <Alerta>{describeApiError(errorRedes)}</Alerta>}
+        {networksError != null && <Alert>{describeApiError(networksError)}</Alert>}
 
-        <button type="button" className={botonPrimario} disabled={!red || ocupado} onClick={generar}>
+        <button type="button" className={primaryButton} disabled={!network || busy} onClick={generate}>
           <FileText className="h-4 w-4" aria-hidden />
-          {ocupado ? "Generando en el servidor…" : "Generar reporte de los últimos 7 días"}
+          {busy ? "Generando en el servidor…" : "Generar reporte de los últimos 7 días"}
         </button>
-        {ocupado && <BarraProgreso titulo="Reporte semanal" progreso={progreso} />}
-        {errorGeneracion && (
-          <ErrorConReintento
-            titulo={reconsultar ? "No se pudo seguir la generación del reporte." : "No se generó el reporte."}
-            detalle={errorGeneracion}
-            onReintentar={reconsultar ?? (red ? generar : undefined)}
-            textoBoton={reconsultar ? "Volver a consultar" : "Reintentar"}
+        {busy && <ProgressBar title="Reporte semanal" progress={progress} />}
+        {generationError && (
+          <ErrorWithRetry
+            title={refetch ? "No se pudo seguir la generación del reporte." : "No se generó el reporte."}
+            detail={generationError}
+            onRetry={refetch ?? (network ? generate : undefined)}
+            buttonText={refetch ? "Volver a consultar" : "Reintentar"}
           />
         )}
 
         <section aria-label="Historial de reportes" className="flex flex-col">
-          <h3 className="font-bold">Historial{red ? ` · ${red.nombre}` : ""}</h3>
-          {!red ? (
+          <h3 className="font-bold">Historial{network ? ` · ${network.name}` : ""}</h3>
+          {!network ? (
             <p className="text-fg-muted">Elija una red hidráulica para ver sus reportes.</p>
-          ) : cargando ? (
+          ) : loading ? (
             <p className="text-fg-muted">Cargando historial…</p>
-          ) : errorHistorial ? (
-            <Alerta>{errorHistorial}</Alerta>
-          ) : reportes.length === 0 ? (
+          ) : historyError ? (
+            <Alert>{historyError}</Alert>
+          ) : reports.length === 0 ? (
             <p className="text-fg-muted" data-testid="reportes-vacio">
               Esta red aún no tiene reportes generados. El reporte usa el balance hídrico y los resultados de calidad
               del periodo; si no existen, lo indicará como &ldquo;sin datos&rdquo; en lugar de estimarlos.
             </p>
           ) : (
             <ul data-testid="lista-reportes">
-              {reportes.map((r) => (
-                <FilaReporte key={r.id} r={r} descargar={descargar} />
+              {reports.map((r) => (
+                <ReportRow key={r.id} r={r} download={download} />
               ))}
             </ul>
           )}

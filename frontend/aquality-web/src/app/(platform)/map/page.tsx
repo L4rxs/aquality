@@ -4,17 +4,17 @@
 import React from "react";
 import MapTimeline from "@/features/map/MapTimeline";
 import MapAlarmPanel from "@/features/map/MapAlarmPanel";
-import CapaSectoresMapa from "@/features/map/SectorMapLayer";
+import SectorMapLayer from "@/features/map/SectorMapLayer";
 
 // Vista de mapa.
 // El mapa, sus controles y el inspector viven en AqualityShell y no se reinician al
 // cambiar de módulo. Esta página aporta sus paneles propios: alarmas y línea de tiempo.
-export default function MapaPage() {
+export default function MapPage() {
   return (
     <>
       <MapAlarmPanel />
       <MapTimeline />
-      <CapaSectoresMapa />
+      <SectorMapLayer />
     </>
   );
 }

@@ -14,7 +14,7 @@ const ControlPanel = dynamic(() => import("@/features/remote-control/ControlPane
 // Página del Módulo de Tele-Control Virtual (R13, R15, R23)
 // Permite operar válvulas y bombas en el MODELO (no en campo) con simulación previa obligatoria.
 // El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
-export default function TelecontrolPage() {
+export default function RemoteControlPage() {
   return (
     <>
       {/* Panel Flotante de Tele-Control Virtual (Lazy Loaded - R8) */}

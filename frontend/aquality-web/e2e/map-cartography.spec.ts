@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { llenarLogin } from "./support/login";
+import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 19. Cartografía de la red (F24a)
@@ -22,13 +22,13 @@ import { llenarLogin } from "./support/login";
 const API = process.env.E2E_API_URL ?? "http://localhost:8000";
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
-const CICLOS = Number(process.env.E2E_CICLOS_MEMORIA ?? "20");
-const MAX_CRECIMIENTO_MB = Number(process.env.E2E_MEMORIA_MAX_MB ?? "10");
+const CYCLES = Number(process.env.E2E_CICLOS_MEMORIA ?? "20");
+const MAX_GROWTH_MB = Number(process.env.E2E_MEMORIA_MAX_MB ?? "10");
 /** Variación máxima entre las dos últimas muestras: la serie ya es plana. */
 const MAX_FINAL_MB = Number(process.env.E2E_MEMORIA_MAX_FINAL_MB ?? "2.5");
 
-type Red = { id: number; codigo: string; nombre: string; centro?: [number, number] | null };
-type Mapa = {
+type Network = { id: number; code: string; name: string; center?: [number, number] | null };
+type TestMap = {
   getSource: (id: string) => unknown;
   getCenter: () => { lng: number; lat: number };
   jumpTo: (o: { center: [number, number]; zoom: number }) => void;
@@ -43,7 +43,7 @@ test.beforeAll(() => {
   if (!USER || !PASS) throw new Error("Defina E2E_USER y E2E_PASSWORD (usuario admin/ingeniero real).");
 });
 
-async function prepararMapaBase(page: Page) {
+async function prepareBaseMap(page: Page) {
   if (process.env.E2E_MAPA_BASE_LOCAL !== "1") return;
   await page.route("https://basemaps.cartocdn.com/**", (route) =>
     route.fulfill({
@@ -57,39 +57,39 @@ async function prepararMapaBase(page: Page) {
   );
 }
 
-async function login(page: Page, destino: string) {
-  await page.goto(destino);
-  await llenarLogin(page, USER, PASS);
-  await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
+async function login(page: Page, destination: string) {
+  await page.goto(destination);
+  await fillLogin(page, USER, PASS);
+  await page.waitForURL(new RegExp(destination.replace("/", "\\/")));
 }
 
-async function redDemo(page: Page): Promise<Red> {
-  const res = await page.request.get(`${API}/api/v1/redes/`);
+async function demoNetwork(page: Page): Promise<Network> {
+  const res = await page.request.get(`${API}/api/v1/networks/`);
   expect(res.ok()).toBeTruthy();
-  const redes = (await res.json()) as Red[];
-  const pedida = process.env.E2E_RED_DEMO;
-  const red =
-    (pedida && redes.find((r) => r.nombre === pedida)) ||
-    redes.find((r) => /demostraci[oó]n/i.test(r.nombre)) ||
-    redes.find((r) => r.codigo === "cerete") ||
-    redes[0];
-  expect(red, "No hay redes visibles para el usuario de pruebas").toBeTruthy();
-  return red;
+  const networks = (await res.json()) as Network[];
+  const requested = process.env.E2E_RED_DEMO;
+  const network =
+    (requested && networks.find((r) => r.name === requested)) ||
+    networks.find((r) => /demostraci[oó]n/i.test(r.name)) ||
+    networks.find((r) => r.code === "cerete") ||
+    networks[0];
+  expect(network, "No hay redes visibles para el usuario de pruebas").toBeTruthy();
+  return network;
 }
 
-async function elegirRed(page: Page, red: Red) {
-  const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
-  await barra.click();
-  await page.getByRole("menuitem", { name: red.nombre, exact: true }).click();
-  await expect(barra).toContainText(red.nombre);
-  await page.waitForFunction(() => !!(window as unknown as { __aqMapa?: Mapa }).__aqMapa?.getSource("nodos"), null, {
+async function chooseNetwork(page: Page, network: Network) {
+  const bar = page.getByRole("button", { name: "Seleccionar red hidráulica" });
+  await bar.click();
+  await page.getByRole("menuitem", { name: network.name, exact: true }).click();
+  await expect(bar).toContainText(network.name);
+  await page.waitForFunction(() => !!(window as unknown as { __aqMap?: TestMap }).__aqMap?.getSource("nodos"), null, {
     timeout: 60_000,
   });
 }
 
-const tesela = (page: Page) =>
+const tile = (page: Page) =>
   page
-    .waitForFunction(() => (window as unknown as { __aqMapa: Mapa }).__aqMapa.areTilesLoaded(), null, { timeout: 30_000 })
+    .waitForFunction(() => (window as unknown as { __aqMap: TestMap }).__aqMap.areTilesLoaded(), null, { timeout: 30_000 })
     .catch(() => undefined);
 
 /**
@@ -98,19 +98,19 @@ const tesela = (page: Page) =>
  * del encuadre (o el `centro` de la API, centro de la bbox) puede caer en un
  * hueco sin red y entonces la leyenda queda vacía, con razón (19c fallaba así).
  */
-async function irARed(page: Page, red: Red, zoom: number) {
-  await page.waitForFunction(() => !(window as unknown as { __aqMapa: Mapa }).__aqMapa.isMoving(), null, { timeout: 30_000 });
-  await tesela(page);
+async function goToNetwork(page: Page, network: Network, zoom: number) {
+  await page.waitForFunction(() => !(window as unknown as { __aqMap: TestMap }).__aqMap.isMoving(), null, { timeout: 30_000 });
+  await tile(page);
   await page.evaluate(
-    ([centro, z]) => {
-      const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
-      const tubos = m.querySourceFeatures("tuberias", { sourceLayer: "mvt_pipes" });
-      const linea = tubos.find((f) => f.geometry.type === "LineString")?.geometry as GeoJSON.LineString | undefined;
-      const punto = linea?.coordinates[Math.floor(linea.coordinates.length / 2)];
-      const c = punto ?? centro ?? [m.getCenter().lng, m.getCenter().lat];
+    ([center, z]) => {
+      const m = (window as unknown as { __aqMap: TestMap }).__aqMap;
+      const pipes = m.querySourceFeatures("tuberias", { sourceLayer: "mvt_pipes" });
+      const line = pipes.find((f) => f.geometry.type === "LineString")?.geometry as GeoJSON.LineString | undefined;
+      const point = line?.coordinates[Math.floor(line.coordinates.length / 2)];
+      const c = point ?? center ?? [m.getCenter().lng, m.getCenter().lat];
       m.jumpTo({ center: c as [number, number], zoom: z as number });
     },
-    [red.centro ?? null, zoom] as const
+    [network.center ?? null, zoom] as const
   );
 }
 
@@ -120,10 +120,10 @@ test.describe("19. cartografía de la red (F24a)", () => {
   test("19a. memoria de /mapa acotada con zoom y desplazamiento repetidos", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "JSHeapUsedSize se lee por CDP (solo Chromium)");
     test.setTimeout(420_000);
-    await prepararMapaBase(page);
+    await prepareBaseMap(page);
     await login(page, "/map");
-    const red = await redDemo(page);
-    await elegirRed(page, red);
+    const network = await demoNetwork(page);
+    await chooseNetwork(page, network);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
     const heap = async () => {
@@ -133,56 +133,56 @@ test.describe("19. cartografía de la red (F24a)", () => {
       const { metrics } = await cdp.send("Performance.getMetrics");
       return (metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? 0) / 1048576;
     };
-    await irARed(page, red, 16);
-    await tesela(page);
-    const centro = await page.evaluate(() => {
-      const c = (window as unknown as { __aqMapa: Mapa }).__aqMapa.getCenter();
+    await goToNetwork(page, network, 16);
+    await tile(page);
+    const center = await page.evaluate(() => {
+      const c = (window as unknown as { __aqMap: TestMap }).__aqMap.getCenter();
       return [c.lng, c.lat] as [number, number];
     });
-    const ciclo = async (i: number) => {
+    const cycle = async (i: number) => {
       await page.evaluate(
         ([c, i]) => {
           const d = 0.004 * ((i % 4) - 1.5);
-          (window as unknown as { __aqMapa: Mapa }).__aqMapa.jumpTo({ center: [c[0] + d, c[1] - d], zoom: 13 + (i % 5) });
+          (window as unknown as { __aqMap: TestMap }).__aqMap.jumpTo({ center: [c[0] + d, c[1] - d], zoom: 13 + (i % 5) });
         },
-        [centro, i] as const
+        [center, i] as const
       );
       await page.waitForTimeout(250);
-      await tesela(page);
-      await page.evaluate(([c]) => (window as unknown as { __aqMapa: Mapa }).__aqMapa.jumpTo({ center: c, zoom: 16 }), [centro] as const);
+      await tile(page);
+      await page.evaluate(([c]) => (window as unknown as { __aqMap: TestMap }).__aqMap.jumpTo({ center: c, zoom: 16 }), [center] as const);
       await page.waitForTimeout(250);
-      await tesela(page);
+      await tile(page);
     };
     // Calentamiento: primera carga de teselas, iconos y glifos
-    for (let i = 0; i < 3; i++) await ciclo(i);
-    const inicio = await heap();
-    const serie: number[] = [];
-    const cada = Math.max(1, Math.floor(CICLOS / 5));
-    for (let i = 0; i < CICLOS; i++) {
-      await ciclo(i);
-      if ((i + 1) % cada === 0) serie.push(await heap());
+    for (let i = 0; i < 3; i++) await cycle(i);
+    const start = await heap();
+    const series: number[] = [];
+    const each = Math.max(1, Math.floor(CYCLES / 5));
+    for (let i = 0; i < CYCLES; i++) {
+      await cycle(i);
+      if ((i + 1) % each === 0) series.push(await heap());
     }
-    const fin = serie[serie.length - 1];
+    const end = series[series.length - 1];
     const mb = (v: number) => v.toFixed(1);
     test.info().annotations.push({
       type: "memoria",
-      description: `${red.nombre}: ${mb(inicio)} MB → ${serie.map(mb).join(" → ")} MB en ${CICLOS} ciclos`,
+      description: `${network.name}: ${mb(start)} MB → ${series.map(mb).join(" → ")} MB en ${CYCLES} ciclos`,
     });
-    expect(fin - inicio, `La memoria creció ${mb(fin - inicio)} MB (máximo ${MAX_CRECIMIENTO_MB})`).toBeLessThan(MAX_CRECIMIENTO_MB);
-    const [penultima, ultima] = serie.slice(-2);
-    expect(Math.abs(ultima - penultima), "La memoria sigue creciendo al final de la serie").toBeLessThan(MAX_FINAL_MB);
+    expect(end - start, `La memoria creció ${mb(end - start)} MB (máximo ${MAX_GROWTH_MB})`).toBeLessThan(MAX_GROWTH_MB);
+    const [penultimate, lastOne] = series.slice(-2);
+    expect(Math.abs(lastOne - penultimate), "La memoria sigue creciendo al final de la serie").toBeLessThan(MAX_FINAL_MB);
   });
 
-  /** Espera a que el mapa publique `dataset.aqFlujo` y a que las capas coincidan con ese estado. */
-  async function esperarFlujo(page: Page) {
+  /** Espera a que el mapa publique `dataset.aqFlow` y a que las capas coincidan con ese estado. */
+  async function waitFlow(page: Page) {
     await page.waitForFunction(
       () => {
-        const m = (window as unknown as { __aqMapa?: Mapa }).__aqMapa;
-        const e = document.documentElement.dataset.aqFlujo;
+        const m = (window as unknown as { __aqMap?: TestMap }).__aqMap;
+        const e = document.documentElement.dataset.aqFlow;
         if (!m || !e || e === "apagado" || !m.getLayer("flujo-flechas") || !m.getLayer("flujo-pos-1-f0")) return false;
-        const flechas = m.getLayoutProperty("flujo-flechas", "visibility");
-        const raya = m.getLayoutProperty("flujo-pos-1-f0", "visibility");
-        return e === "animado" ? flechas === "none" && raya === "visible" : flechas === "visible" && raya === "none";
+        const arrows = m.getLayoutProperty("flujo-flechas", "visibility");
+        const dash = m.getLayoutProperty("flujo-pos-1-f0", "visibility");
+        return e === "animado" ? arrows === "none" && dash === "visible" : arrows === "visible" && dash === "none";
       },
       undefined,
       { timeout: 30_000 }
@@ -194,73 +194,73 @@ test.describe("19. cartografía de la red (F24a)", () => {
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
       const ctx = await browser.newContext({ reducedMotion, viewport: { width: 1280, height: 720 } });
       const page = await ctx.newPage();
-      await prepararMapaBase(page);
+      await prepareBaseMap(page);
       await login(page, "/map");
-      const red = await redDemo(page);
-      await elegirRed(page, red);
-      await irARed(page, red, 16);
-      await tesela(page);
-      // F24d (D-M2b-5): el mapa publica dataset.aqFlujo al montar el efecto del flujo, que en un
+      const network = await demoNetwork(page);
+      await chooseNetwork(page, network);
+      await goToNetwork(page, network, 16);
+      await tile(page);
+      // F24d (D-M2b-5): el mapa publica dataset.aqFlow al montar el efecto del flujo, que en un
       // equipo lento llega después de la primera tesela. Se espera a que lo publique y a que las
       // capas ya estén en el estado que dice (sin tiempos fijos).
-      await esperarFlujo(page);
-      const estado = await page.evaluate(() => document.documentElement.dataset.aqFlujo);
+      await waitFlow(page);
+      const status = await page.evaluate(() => document.documentElement.dataset.aqFlow);
       if (reducedMotion === "reduce") {
-        expect(estado).toBe("flechas-movimiento-reducido");
+        expect(status).toBe("flechas-movimiento-reducido");
       } else {
         // Si el equipo no llega a 50 fps, el vigilante pasa a flechas fijas
-        expect(["animado", "flechas-equipo-lento"]).toContain(estado);
+        expect(["animado", "flechas-equipo-lento"]).toContain(status);
       }
       const vis = await page.evaluate(() => {
-        const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
+        const m = (window as unknown as { __aqMap: TestMap }).__aqMap;
         return {
-          estado: document.documentElement.dataset.aqFlujo,
-          flechas: m.getLayoutProperty("flujo-flechas", "visibility"),
-          raya: m.getLayoutProperty("flujo-pos-1-f0", "visibility"),
+          status: document.documentElement.dataset.aqFlow,
+          arrows: m.getLayoutProperty("flujo-flechas", "visibility"),
+          dash: m.getLayoutProperty("flujo-pos-1-f0", "visibility"),
         };
       });
-      if (vis.estado === "animado") {
-        expect(vis.flechas).toBe("none");
-        expect(vis.raya).toBe("visible");
+      if (vis.status === "animado") {
+        expect(vis.arrows).toBe("none");
+        expect(vis.dash).toBe("visible");
       } else {
-        expect(vis.flechas).toBe("visible");
-        expect(vis.raya).toBe("none");
+        expect(vis.arrows).toBe("visible");
+        expect(vis.dash).toBe("none");
       }
       await ctx.close();
     }
   });
 
   test("19c. leyenda automática de 8 líneas como máximo, con familias plegadas", async ({ page }) => {
-    await prepararMapaBase(page);
+    await prepareBaseMap(page);
     await login(page, "/map");
-    const red = await redDemo(page);
-    await elegirRed(page, red);
-    await irARed(page, red, 16);
-    await tesela(page);
-    const leyenda = page.getByTestId("leyenda-mapa");
-    await expect(leyenda).toBeVisible({ timeout: 15_000 });
-    const lineas = leyenda.locator(":scope > ul > li");
-    expect(await lineas.count()).toBeLessThanOrEqual(8);
+    const network = await demoNetwork(page);
+    await chooseNetwork(page, network);
+    await goToNetwork(page, network, 16);
+    await tile(page);
+    const legend = page.getByTestId("leyenda-mapa");
+    await expect(legend).toBeVisible({ timeout: 15_000 });
+    const lines = legend.locator(":scope > ul > li");
+    expect(await lines.count()).toBeLessThanOrEqual(8);
     // Una familia plegada se despliega y se vuelve a plegar
-    const grupo = leyenda.locator(":scope > ul > li > button[aria-expanded]").first();
-    if (await grupo.count()) {
-      await grupo.click();
-      await expect(grupo).toHaveAttribute("aria-expanded", "true");
-      await grupo.click();
-      await expect(grupo).toHaveAttribute("aria-expanded", "false");
+    const group = legend.locator(":scope > ul > li > button[aria-expanded]").first();
+    if (await group.count()) {
+      await group.click();
+      await expect(group).toHaveAttribute("aria-expanded", "true");
+      await group.click();
+      await expect(group).toHaveAttribute("aria-expanded", "false");
     }
     // La leyenda se puede plegar entera
-    await leyenda.getByRole("button", { name: "Leyenda" }).click();
-    await expect(lineas).toHaveCount(0);
+    await legend.getByRole("button", { name: "Leyenda" }).click();
+    await expect(lines).toHaveCount(0);
   });
 
   test("19d. atribución del mapa base visible en las pantallas con mapa", async ({ page }) => {
-    await prepararMapaBase(page);
+    await prepareBaseMap(page);
     await login(page, "/map");
-    for (const ruta of ["/map", "/watermain", "/visits", "/calibrations", "/audits"]) {
-      await page.goto(ruta);
-      await expect(page.getByText(/OpenStreetMap/).first(), `Sin atribución en ${ruta}`).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText(/CARTO/).first(), `Sin atribución en ${ruta}`).toBeVisible();
+    for (const path of ["/map", "/watermain", "/visits", "/calibrations", "/audits"]) {
+      await page.goto(path);
+      await expect(page.getByText(/OpenStreetMap/).first(), `Sin atribución en ${path}`).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/CARTO/).first(), `Sin atribución en ${path}`).toBeVisible();
     }
   });
 });

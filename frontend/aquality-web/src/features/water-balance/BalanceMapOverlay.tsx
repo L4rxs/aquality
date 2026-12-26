@@ -5,16 +5,16 @@ import { useEffect, useMemo } from "react";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useFlowZonePipes, useFlowZones } from "@/hooks/useFlowZones";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { encuadrarTrasMargenes, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
-import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
+import { frameWhenMarginsSettle, useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
+import { MAP_SOURCES, SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
 
 const SOURCE = "flow-zones-source";
 const WARNING = ["loss", "negative"];
 
 // Normal in grey, abnormal in amber and always with its ▲ (DESIGN.md)
-const LAYERS: CapaEnGrupo[] = [
+const LAYERS: GroupedLayer[] = [
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
       id: "flow-zones-pipes",
       type: "line",
@@ -29,7 +29,7 @@ const LAYERS: CapaEnGrupo[] = [
     },
   },
   {
-    grupo: "simbolos",
+    group: "simbolos",
     spec: {
       id: "flow-zones-names",
       type: "symbol",
@@ -37,10 +37,10 @@ const LAYERS: CapaEnGrupo[] = [
       filter: ["==", ["geometry-type"], "Point"],
       layout: {
         "icon-image": ["case", ["get", "warning"], "triangle-sdf", ""],
-        "icon-size": TAMANO_ESTADO,
+        "icon-size": STATUS_SIZE,
         "icon-allow-overlap": true,
         "text-field": ["get", "name"],
-        "text-font": FUENTES_MAPA.negrita as unknown as string[],
+        "text-font": MAP_SOURCES.bold as unknown as string[],
         "text-size": 13,
         "text-anchor": "top",
         "text-offset": [0, 0.9],
@@ -48,7 +48,7 @@ const LAYERS: CapaEnGrupo[] = [
       },
       paint: {
         "icon-color": MAP_COLORS.warning,
-        ...HALO_SIMBOLO,
+        ...SYMBOL_HALO,
         "text-color": MAP_COLORS.selection,
         "text-halo-color": MAP_COLORS.base,
         "text-halo-width": 2,
@@ -85,14 +85,14 @@ export default function BalanceMapOverlay() {
     return { type: "FeatureCollection", features };
   }, [zones, pipes]);
 
-  useCapaGeoJSON(mapInstance, { fuente: SOURCE, datos: data, capas: LAYERS });
+  useGeoJSONLayer(mapInstance, { source: SOURCE, data: data, layers: LAYERS });
 
   // Only when the stretches change, not on every hourly refresh: the map stays where it was left
   const shown = zones?.map((z) => z.id).sort().join() ?? "";
   useEffect(() => {
     if (!mapInstance || !shown || !pipes?.features.length) return;
     const points = pipes.features.flatMap((f) => f.geometry.coordinates as [number, number][]);
-    return encuadrarTrasMargenes(mapInstance, points, { padding: 60, maxZoom: 16, duration: 900 });
+    return frameWhenMarginsSettle(mapInstance, points, { padding: 60, maxZoom: 16, duration: 900 });
   }, [mapInstance, shown, pipes]);
 
   return null;

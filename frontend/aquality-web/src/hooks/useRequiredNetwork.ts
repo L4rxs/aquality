@@ -1,37 +1,37 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useEffect } from "react";
 import { useMapStore } from "@/store/mapStore";
-import { useRedes, type RedDisponible } from "@/hooks/useNetworks";
+import { useNetworks, type AvailableNetwork } from "@/hooks/useNetworks";
 
 /**
  * Red concreta para los módulos que trabajan sobre una sola red (/watermain,
- * /calibracion). Paso 0 de F6: la barra decía "Todas las redes" mientras el
+ * /calibrations). Paso 0 de F6: la barra decía "Todas las redes" mientras el
  * análisis corría sobre una red fija. Si no hay red elegida (o la elegida ya
  * no existe), se fija la primera red real del backend en el store, y la barra
  * superior la muestra; nunca se supone un id que no venga de la API.
  */
-export function useRedObligatoria(): {
-  red: RedDisponible | null;
-  redId: number | null;
-  cargando: boolean;
+export function useRequiredNetwork(): {
+  network: AvailableNetwork | null;
+  networkId: number | null;
+  loading: boolean;
   error: boolean;
-  sinRedes: boolean;
+  noNetworks: boolean;
 } {
   const selected = useMapStore((s) => s.selectedNetworkId);
   const setNetworkId = useMapStore((s) => s.setNetworkId);
-  const { data: redes, isLoading, isError } = useRedes();
+  const { data: networks, isLoading, isError } = useNetworks();
 
-  const red = redes?.find((r) => r.id === selected) ?? null;
+  const network = networks?.find((r) => r.id === selected) ?? null;
 
   useEffect(() => {
-    if (redes && redes.length > 0 && !red) setNetworkId(redes[0].id);
-  }, [redes, red, setNetworkId]);
+    if (networks && networks.length > 0 && !network) setNetworkId(networks[0].id);
+  }, [networks, network, setNetworkId]);
 
   return {
-    red,
-    redId: red?.id ?? null,
-    cargando: isLoading,
+    network,
+    networkId: network?.id ?? null,
+    loading: isLoading,
     error: isError,
-    sinRedes: !!redes && redes.length === 0,
+    noNetworks: !!networks && networks.length === 0,
   };
 }

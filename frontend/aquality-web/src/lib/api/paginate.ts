@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { apiClient } from "@/lib/api/client";
 
-/** Tamaño de página de /red/nodos y /red/tuberias (el backend admite hasta 10 000). */
-export const TAMANO_PAGINA = 5000;
+/** Tamaño de página de /network-elements/nodes y /network-elements/pipes (el backend admite hasta 10 000). */
+export const PAGE_SIZE = 5000;
 
 /** Tope de seguridad: una red con más páginas que esto indica un cursor que no avanza. */
-const PAGINAS_MAXIMAS = 1000;
+const MAX_PAGES = 1000;
 
 /** Feature GeoJSON de un listado de la API: `P` son sus propiedades. */
 export type ApiFeature<P> = { geometry: GeoJSON.Geometry | null; properties: P };
 
-type PaginaGeoJSON<P> = {
+type GeoJSONPage<P> = {
   features?: ApiFeature<P>[];
-  siguiente?: string | null;
+  next?: string | null;
 };
 
 /**
@@ -21,23 +21,23 @@ type PaginaGeoJSON<P> = {
  * Sustituye los topes fijos de 5 000 nodos y 1 000 válvulas: pide páginas de
  * `TAMANO_PAGINA` siguiendo `siguiente` hasta que el backend devuelve `null`.
  */
-export async function traerTodasLasPaginas<P>(
+export async function fetchAllPages<P>(
   url: string,
   params: Record<string, unknown>,
-  tamano: number = TAMANO_PAGINA
+  size: number = PAGE_SIZE
 ): Promise<ApiFeature<P>[]> {
-  const todas: ApiFeature<P>[] = [];
+  const all: ApiFeature<P>[] = [];
   let cursor: string | null = null;
-  for (let pagina = 0; pagina < PAGINAS_MAXIMAS; pagina++) {
-    const respuesta: { data: PaginaGeoJSON<P> | undefined } = await apiClient.get<PaginaGeoJSON<P>>(url, {
-      params: { ...params, limit: tamano, ...(cursor ? { despues_de: cursor } : {}) },
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const response: { data: GeoJSONPage<P> | undefined } = await apiClient.get<GeoJSONPage<P>>(url, {
+      params: { ...params, limit: size, ...(cursor ? { after: cursor } : {}) },
     });
-    const data = respuesta.data;
+    const data = response.data;
     const features = data?.features ?? [];
-    todas.push(...features);
-    const siguiente: string | null = data?.siguiente ?? null;
-    if (!siguiente || siguiente === cursor || features.length === 0) return todas;
-    cursor = siguiente;
+    all.push(...features);
+    const next: string | null = data?.next ?? null;
+    if (!next || next === cursor || features.length === 0) return all;
+    cursor = next;
   }
-  throw new Error(`El listado ${url} no terminó tras ${PAGINAS_MAXIMAS} páginas`);
+  throw new Error(`El listado ${url} no terminó tras ${MAX_PAGES} páginas`);
 }

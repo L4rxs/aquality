@@ -3,7 +3,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { DEMO_MODE } from "@/lib/demo";
-import { cargarConfigEjecucion } from "@/lib/config/runtime";
+import { loadExecutionConfig } from "@/lib/config/runtime";
 import { registerDemoTileProtocol } from "@/lib/demo/tileProtocol";
 import { motion, AnimatePresence } from "framer-motion";
 import maplibregl from "maplibre-gl";
@@ -12,42 +12,42 @@ import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { markFramed, shouldFlyToNetwork } from "@/lib/maplibre/networkCamera";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useAnomalias } from "@/hooks/useAnomalies";
+import { useAnomalies } from "@/hooks/useAnomalies";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
-import { useUmbralesPresion } from "@/hooks/usePressureThresholds";
-import { useEstadoPresion } from "@/hooks/usePressureStatus";
-import { useUsuarioActual } from "@/hooks/useCurrentUser";
-import { registrarIconosHidraulicos } from "@/lib/maplibre/hydraulicIcons";
-import { ESTILO_OSCURO_URL, ESTILO_SATELITE, transformarEstilo } from "@/lib/maplibre/baseStyle";
-import { useFlujoAnimado } from "./hooks/useAnimatedFlow";
-import LeyendaMapa from "./MapLegend";
-import { agregarCapa, capasListas, EVENTO_RED_LISTA, prepararEstilo, registrarNumerosBajoDemanda } from "@/lib/maplibre/layers";
+import { usePressureThresholds } from "@/hooks/usePressureThresholds";
+import { usePressureStatus } from "@/hooks/usePressureStatus";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { registerHydraulicIcons } from "@/lib/maplibre/hydraulicIcons";
+import { DARK_STYLE_URL, SATELLITE_STYLE, transformStyle } from "@/lib/maplibre/baseStyle";
+import { useAnimatedFlow } from "./hooks/useAnimatedFlow";
+import MapLegend from "./MapLegend";
+import { addLayer, layersReady, NETWORK_READY_EVENT, prepareStyle, registerNumbersOnDemand } from "@/lib/maplibre/layers";
 import {
-  nodosSourceSpec,
-  tuberiasSourceSpec,
-  urlTeselas,
-  type OrganizacionTeselas,
-  type RedTeselas,
-  tuberiasCasingLayerSpec,
-  tuberiasCoreLayerSpec,
-  nodosHaloLayerSpec,
-  nodosJunctionLayerSpec,
-  nodosSymbolLayerSpec,
-  nodosIconLayerSpec,
-  tuberiasCerradasLayerSpec,
-  capasFlujo,
-  flujoFlechasLayerSpec,
-  capasValvulas,
-  bombasFichaLayerSpec,
-  bombasIconoLayerSpec,
-  etiquetasActivosLayerSpec,
-  etiquetasEnlacesLayerSpec,
-  etiquetasUnionesLayerSpec,
-  filtroDe,
+  nodesSourceSpec,
+  pipesSourceSpec,
+  tilesUrl,
+  type TileOrganization,
+  type TiledNetwork,
+  pipesCasingLayerSpec,
+  pipesCoreLayerSpec,
+  nodesHaloLayerSpec,
+  nodesJunctionLayerSpec,
+  nodesSymbolLayerSpec,
+  nodesIconLayerSpec,
+  pipesClosedLayerSpec,
+  flowLayers,
+  flowArrowsLayerSpec,
+  valveLayers,
+  pumpsPlateLayerSpec,
+  pumpsIconLayerSpec,
+  assetsLabelsLayerSpec,
+  linksLabelsLayerSpec,
+  junctionsLabelsLayerSpec,
+  filterOf,
 } from "@/lib/maplibre/styles";
 
 /** Capas que dependen de la visibilidad de las tuberías (F24a: flujo, válvulas, bombas y sus etiquetas). */
-const CAPAS_TUBERIAS = [
+const PIPE_LAYERS = [
   "tuberias-casing-layer",
   "tuberias-core-layer",
   "tuberias-cerradas-layer",
@@ -58,7 +58,7 @@ const CAPAS_TUBERIAS = [
   "etiquetas-enlaces",
 ];
 /** Capas que dependen de la visibilidad de los nodos. */
-const CAPAS_NODOS = [
+const NODE_LAYERS = [
   "nodos-halo-layer",
   "nodos-junction-layer",
   "nodos-symbol-layer",
@@ -72,14 +72,14 @@ import { AqualityMark } from "@/components/brand/AqualityLogo";
 type NetworkFilter = maplibregl.ExpressionSpecification;
 
 /** Organización del usuario (F13), para las teselas sin red elegida; la fija el componente. */
-let organizacionDelMapa: number | null = null;
+let mapOrganization: number | null = null;
 
 /** Versión conjunta de las teselas de todas las redes cargadas (cambia si se reimporta alguna). */
-function versionDeTodas(): string {
+function versionOfAll(): string {
   const { networkConfigs } = useMapStore.getState();
   return Object.keys(networkConfigs)
     .sort()
-    .map((id) => networkConfigs[Number(id)]?.teselasVersion ?? "0")
+    .map((id) => networkConfigs[Number(id)]?.tilesVersion ?? "0")
     .join("-");
 }
 
@@ -87,10 +87,10 @@ function versionDeTodas(): string {
  * Fuente de las teselas, leída del store en el momento (para el alta de las fuentes): la red
  * elegida con su versión o, sin red (F13), todas las de la organización del usuario.
  */
-function redTeselasActual(): RedTeselas | OrganizacionTeselas {
+function currentTiledNetwork(): TiledNetwork | TileOrganization {
   const { selectedNetworkId, networkConfigs } = useMapStore.getState();
-  if (selectedNetworkId == null) return { organizacionId: organizacionDelMapa, version: versionDeTodas() };
-  return { id: selectedNetworkId, version: networkConfigs[selectedNetworkId]?.teselasVersion ?? null };
+  if (selectedNetworkId == null) return { organizationId: mapOrganization, version: versionOfAll() };
+  return { id: selectedNetworkId, version: networkConfigs[selectedNetworkId]?.tilesVersion ?? null };
 }
 
 export default function HydraulicMap() {
@@ -105,14 +105,14 @@ export default function HydraulicMap() {
   const [layersLoaded, setLayersLoaded] = React.useState(false);
 
   // Consultar anomalías hidráulicas activas
-  const { data: anomalias } = useAnomalias(selectedNetworkId);
+  const { data: anomalies } = useAnomalies(selectedNetworkId);
 
   // Hook especializado para la capa dinámica de anomalías interactiva (SRP)
-  const { umbrales } = useUmbralesPresion(selectedNetworkId);
-  const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
-  useAnomaliesLayer(mapInstance, anomalias, umbrales, estadoPresion);
+  const { thresholds } = usePressureThresholds(selectedNetworkId);
+  const { data: pressureStatus } = usePressureStatus(selectedNetworkId);
+  useAnomaliesLayer(mapInstance, anomalies, thresholds, pressureStatus);
   // F24a: flujo animado de la última simulación (con movimiento reducido, flechas fijas)
-  useFlujoAnimado(mapInstance, activeLayers.includes("tuberias"));
+  useAnimatedFlow(mapInstance, activeLayers.includes("tuberias"));
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -139,26 +139,26 @@ export default function HydraulicMap() {
     // cada pantalla: se insertan en la ranura "red" (ver lib/maplibre/layers.ts).
     // Se agregan una sola vez por estilo: en `style.load` (inicial y tras cambiar
     // el mapa base), nunca en cada `styledata`.
-    map.setStyle(ESTILO_OSCURO_URL, { transformStyle: transformarEstilo });
-    registrarNumerosBajoDemanda(map);
+    map.setStyle(DARK_STYLE_URL, { transformStyle: transformStyle });
+    registerNumbersOnDemand(map);
     // Referencia para los E2E de capas (e2e/map-layers.spec.ts): permite leer el
     // orden de las capas y sus fuentes. No da acceso a nada que el navegador no
     // tenga ya.
-    (window as unknown as { __aqMapa?: maplibregl.Map }).__aqMapa = map;
-    let cargaEstilo = 0;
-    const agregarRed = async () => {
-      const esta = ++cargaEstilo;
-      prepararEstilo(map); // ranuras y formas ■/▲, síncrono
-      registrarIconosHidraulicos(map); // iconografía hidráulica (F24a), síncrona
+    (window as unknown as { __aqMap?: maplibregl.Map }).__aqMap = map;
+    let loadStyle = 0;
+    const addNetwork = async () => {
+      const is = ++loadStyle;
+      prepareStyle(map); // ranuras y formas ■/▲, síncrono
+      registerHydraulicIcons(map); // iconografía hidráulica (F24a), síncrona
       // URL de Martin del despliegue (/config.json, leída una vez por página).
-      const { martinUrl } = await cargarConfigEjecucion();
+      const { martinUrl } = await loadExecutionConfig();
       // Otro `style.load` llegó mientras se esperaba: ese se encarga.
-      if (esta !== cargaEstilo || !capasListas(map) || map.getSource("nodos")) return;
+      if (is !== loadStyle || !layersReady(map) || map.getSource("nodos")) return;
 
       // Paso 0A de F27: teselas de la red elegida con su versión (ver urlTeselas)
-      const redTeselas = redTeselasActual();
-      map.addSource("nodos", { ...nodosSourceSpec(martinUrl, redTeselas), promoteId: "id" });
-      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl, redTeselas), promoteId: "id" });
+      const tiledNetwork = currentTiledNetwork();
+      map.addSource("nodos", { ...nodesSourceSpec(martinUrl, tiledNetwork), promoteId: "id" });
+      map.addSource("tuberias", { ...pipesSourceSpec(martinUrl, tiledNetwork), promoteId: "id" });
 
       // Filtro de la red elegida desde el nacimiento de la capa
       const initialNetworkId = useMapStore.getState().selectedNetworkId;
@@ -171,31 +171,31 @@ export default function HydraulicMap() {
         if (initialNetworkFilter) {
           filterToApply = filterToApply ? ["all", filterToApply, initialNetworkFilter] : initialNetworkFilter;
         }
-        agregarCapa(map, filterToApply ? ({ ...layerSpec, filter: filterToApply } as maplibregl.LayerSpecification) : layerSpec, "red");
+        addLayer(map, filterToApply ? ({ ...layerSpec, filter: filterToApply } as maplibregl.LayerSpecification) : layerSpec, "red");
       };
 
       // Orden dentro del grupo "red": tuberías, flujo, válvulas y bombas, halo, uniones, activos, etiquetas
-      addLayerWithFilter(tuberiasCasingLayerSpec);
-      addLayerWithFilter(tuberiasCoreLayerSpec);
-      addLayerWithFilter(tuberiasCerradasLayerSpec, filtroDe(tuberiasCerradasLayerSpec));
-      for (const capa of capasFlujo) addLayerWithFilter(capa, filtroDe(capa));
-      addLayerWithFilter(flujoFlechasLayerSpec, filtroDe(flujoFlechasLayerSpec));
-      for (const capa of capasValvulas) addLayerWithFilter(capa, filtroDe(capa));
-      addLayerWithFilter(bombasFichaLayerSpec, filtroDe(bombasFichaLayerSpec));
-      addLayerWithFilter(bombasIconoLayerSpec, filtroDe(bombasIconoLayerSpec));
-      addLayerWithFilter(nodosHaloLayerSpec);
-      addLayerWithFilter(nodosJunctionLayerSpec, [
+      addLayerWithFilter(pipesCasingLayerSpec);
+      addLayerWithFilter(pipesCoreLayerSpec);
+      addLayerWithFilter(pipesClosedLayerSpec, filterOf(pipesClosedLayerSpec));
+      for (const layer of flowLayers) addLayerWithFilter(layer, filterOf(layer));
+      addLayerWithFilter(flowArrowsLayerSpec, filterOf(flowArrowsLayerSpec));
+      for (const layer of valveLayers) addLayerWithFilter(layer, filterOf(layer));
+      addLayerWithFilter(pumpsPlateLayerSpec, filterOf(pumpsPlateLayerSpec));
+      addLayerWithFilter(pumpsIconLayerSpec, filterOf(pumpsIconLayerSpec));
+      addLayerWithFilter(nodesHaloLayerSpec);
+      addLayerWithFilter(nodesJunctionLayerSpec, [
         "==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
-      addLayerWithFilter(nodosSymbolLayerSpec, [
+      addLayerWithFilter(nodesSymbolLayerSpec, [
         "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
-      addLayerWithFilter(nodosIconLayerSpec, [
+      addLayerWithFilter(nodesIconLayerSpec, [
         "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
-      addLayerWithFilter(etiquetasActivosLayerSpec, filtroDe(etiquetasActivosLayerSpec));
-      addLayerWithFilter(etiquetasEnlacesLayerSpec, filtroDe(etiquetasEnlacesLayerSpec));
-      addLayerWithFilter(etiquetasUnionesLayerSpec, filtroDe(etiquetasUnionesLayerSpec));
+      addLayerWithFilter(assetsLabelsLayerSpec, filterOf(assetsLabelsLayerSpec));
+      addLayerWithFilter(linksLabelsLayerSpec, filterOf(linksLabelsLayerSpec));
+      addLayerWithFilter(junctionsLabelsLayerSpec, filterOf(junctionsLabelsLayerSpec));
 
       // Restaurar estado de visibilidad actual
       const currentActiveLayers = useMapStore.getState().activeLayers;
@@ -204,15 +204,15 @@ export default function HydraulicMap() {
           if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
         });
       };
-      toggleLayers(CAPAS_NODOS, currentActiveLayers.includes("nodos"));
-      toggleLayers(CAPAS_TUBERIAS, currentActiveLayers.includes("tuberias"));
+      toggleLayers(NODE_LAYERS, currentActiveLayers.includes("nodos"));
+      toggleLayers(PIPE_LAYERS, currentActiveLayers.includes("tuberias"));
 
-      map.fire(EVENTO_RED_LISTA);
+      map.fire(NETWORK_READY_EVENT);
       setLayersLoaded(true);
     };
 
     map.on("style.load", () => {
-      agregarRed().catch((err) => console.error("[AQUALITY] No se pudieron agregar las capas de la red:", err));
+      addNetwork().catch((err) => console.error("[AQUALITY] No se pudieron agregar las capas de la red:", err));
     });
 
     map.on("load", () => {
@@ -308,10 +308,10 @@ export default function HydraulicMap() {
 
   // Manejar el toggle manual de capas desde el store
   useEffect(() => {
-    if (!mapInstance || !capasListas(mapInstance)) return;
+    if (!mapInstance || !layersReady(mapInstance)) return;
 
-    const showNodos = activeLayers.includes("nodos");
-    const showTuberias = activeLayers.includes("tuberias");
+    const showNodes = activeLayers.includes("nodos");
+    const showPipes = activeLayers.includes("tuberias");
 
     const toggleLayers = (layersList: string[], isVisible: boolean) => {
       layersList.forEach(id => {
@@ -326,39 +326,39 @@ export default function HydraulicMap() {
       });
     };
 
-    toggleLayers(CAPAS_NODOS, showNodos);
-    toggleLayers(CAPAS_TUBERIAS, showTuberias);
+    toggleLayers(NODE_LAYERS, showNodes);
+    toggleLayers(PIPE_LAYERS, showPipes);
   }, [activeLayers, mapInstance]);
 
   // Paso 0A de F27: al cambiar de red o al reimportarla (versión nueva), las
   // fuentes piden otras URL; MapLibre descarta las teselas de la anterior.
-  const versionTeselas = activeNetworkConfig?.teselasVersion ?? null;
+  const tileVersion = activeNetworkConfig?.tilesVersion ?? null;
   // F13: sin red elegida, las teselas son las de la organización del usuario
-  const { data: usuario } = useUsuarioActual();
-  const organizacionId = usuario?.organizacion_id ?? null;
+  const { data: user } = useCurrentUser();
+  const organizationId = user?.organization_id ?? null;
   useEffect(() => {
-    organizacionDelMapa = organizacionId;
-  }, [organizacionId]);
+    mapOrganization = organizationId;
+  }, [organizationId]);
   useEffect(() => {
-    if (!mapInstance || !capasListas(mapInstance)) return;
-    let cancelado = false;
-    void cargarConfigEjecucion().then(({ martinUrl }) => {
-      if (cancelado) return;
-      const red = selectedNetworkId != null ? { id: selectedNetworkId, version: versionTeselas } : redTeselasActual();
-      for (const capa of ["nodos", "tuberias"] as const) {
-        const fuente = mapInstance.getSource(capa) as maplibregl.VectorTileSource | undefined;
-        const url = urlTeselas(martinUrl, capa, red);
-        if (fuente && fuente.tiles?.[0] !== url) fuente.setTiles([url]);
+    if (!mapInstance || !layersReady(mapInstance)) return;
+    let cancelled = false;
+    void loadExecutionConfig().then(({ martinUrl }) => {
+      if (cancelled) return;
+      const network = selectedNetworkId != null ? { id: selectedNetworkId, version: tileVersion } : currentTiledNetwork();
+      for (const layer of ["nodos", "tuberias"] as const) {
+        const source = mapInstance.getSource(layer) as maplibregl.VectorTileSource | undefined;
+        const url = tilesUrl(martinUrl, layer, network);
+        if (source && source.tiles?.[0] !== url) source.setTiles([url]);
       }
     });
     return () => {
-      cancelado = true;
+      cancelled = true;
     };
-  }, [mapInstance, selectedNetworkId, versionTeselas, organizacionId]);
+  }, [mapInstance, selectedNetworkId, tileVersion, organizationId]);
 
   // Manejar el filtrado por red (red_id)
   useEffect(() => {
-    if (!mapInstance || !capasListas(mapInstance)) return;
+    if (!mapInstance || !layersReady(mapInstance)) return;
 
     try {
       const applyNetworkFilter = (layerId: string, baseFilter?: NetworkFilter) => {
@@ -398,10 +398,10 @@ export default function HydraulicMap() {
       applyNetworkFilter("tuberias-casing-layer");
       applyNetworkFilter("tuberias-core-layer");
       // F24a: capas de la cartografía con su filtro propio
-      for (const capa of [tuberiasCerradasLayerSpec, ...capasFlujo, flujoFlechasLayerSpec, ...capasValvulas,
-        bombasFichaLayerSpec, bombasIconoLayerSpec, etiquetasActivosLayerSpec, etiquetasEnlacesLayerSpec,
-        etiquetasUnionesLayerSpec]) {
-        applyNetworkFilter(capa.id, filtroDe(capa));
+      for (const layer of [pipesClosedLayerSpec, ...flowLayers, flowArrowsLayerSpec, ...valveLayers,
+        pumpsPlateLayerSpec, pumpsIconLayerSpec, assetsLabelsLayerSpec, linksLabelsLayerSpec,
+        junctionsLabelsLayerSpec]) {
+        applyNetworkFilter(layer.id, filterOf(layer));
       }
       applyNetworkFilter("nodos-halo-layer");
       applyNetworkFilter("nodos-junction-layer", [
@@ -439,14 +439,14 @@ export default function HydraulicMap() {
   // las capas recién agregadas). `diff: false` fuerza una recarga completa, que
   // dispara `style.load` y vuelve a agregar ranuras, red y resultados; con el
   // diff, MapLibre quitaba las capas propias sin avisar.
-  const mapaBaseAplicado = useRef<string>("dark");
+  const appliedBaseMap = useRef<string>("dark");
   useEffect(() => {
-    if (!mapInstance || mapaBaseAplicado.current === baseMap) return;
-    mapaBaseAplicado.current = baseMap;
+    if (!mapInstance || appliedBaseMap.current === baseMap) return;
+    appliedBaseMap.current = baseMap;
     setLayersLoaded(false);
-    mapInstance.setStyle(baseMap === "satellite" ? ESTILO_SATELITE : ESTILO_OSCURO_URL, {
+    mapInstance.setStyle(baseMap === "satellite" ? SATELLITE_STYLE : DARK_STYLE_URL, {
       diff: false,
-      transformStyle: transformarEstilo,
+      transformStyle: transformStyle,
     });
   }, [baseMap, mapInstance]);
 
@@ -454,7 +454,7 @@ export default function HydraulicMap() {
     <div className="w-full h-full relative">
       <div ref={mapContainerRef} className="w-full h-full" />
       <MapControls />
-      <LeyendaMapa map={layersLoaded ? mapInstance : null} umbrales={umbrales} />
+      <MapLegend map={layersLoaded ? mapInstance : null} thresholds={thresholds} />
 
       {/* ── PANTALLA DE CARGA DEL GEMELO DIGITAL ── */}
       <AnimatePresence>

@@ -61,7 +61,7 @@ describe("ModuleLauncher", () => {
     render(<Launcher />);
     const pill = screen.getByRole("button", { name: "Telemetría: cambiar de módulo" });
     expect(pill.getAttribute("aria-expanded")).toBe("false");
-    expect(pill.getAttribute("data-atajo")).toBe("listo");
+    expect(pill.getAttribute("data-shortcut")).toBe("ready");
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(pill);
     const menu = screen.getByRole("menu", { name: "Módulos" });

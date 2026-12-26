@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { LineaAval, textoHistorial } from "./RuleEndorsement";
+import { EndorsementLine, historyText } from "./RuleEndorsement";
 
 afterEach(cleanup);
 
-const base = { reglas_version: "R-0123456789ab", declaracion: "Declaro…", historial: [] };
+const base = { rules_version: "R-0123456789ab", statement: "Declaro…", history: [] };
 
-describe("LineaAval (F27)", () => {
+describe("EndorsementLine (F27)", () => {
   it("sin aval avisa con ▲ que las reglas no tienen aval profesional", () => {
-    render(<LineaAval estado={{ ...base, aval: { avalado: false, reglas_version: base.reglas_version } }} />);
+    render(<EndorsementLine status={{ ...base, endorsement: { is_endorsed: false, rules_version: base.rules_version } }} />);
     const t = screen.getByTestId("estado-aval-reglas").textContent ?? "";
     expect(t).toContain("▲ Reglas sin aval profesional");
     expect(t).toContain("R-0123456789ab");
@@ -17,10 +17,10 @@ describe("LineaAval (F27)", () => {
 
   it("con aval nombra al ingeniero, su matrícula y la fecha (datos ficticios)", () => {
     render(
-      <LineaAval
-        estado={{
+      <EndorsementLine
+        status={{
           ...base,
-          aval: { avalado: true, reglas_version: base.reglas_version, aval_id: 1, nombre: "Ingeniera Ficticia", matricula: "PRUEBA-1-FICT", fecha: "2026-12-05" },
+          endorsement: { is_endorsed: true, rules_version: base.rules_version, endorsement_id: 1, name: "Ingeniera Ficticia", license_number: "PRUEBA-1-FICT", date: "2026-12-05" },
         }}
       />,
     );
@@ -30,16 +30,16 @@ describe("LineaAval (F27)", () => {
   });
 });
 
-describe("textoHistorial (F27b)", () => {
-  const h = { id: 1, reglas_version: "R-0123456789ab", nombre: "Ingeniera Ficticia", matricula: "PRUEBA-1-FICT", avalado_en: null, vigente: true };
+describe("historyText (F27b)", () => {
+  const h = { id: 1, rules_version: "R-0123456789ab", name: "Ingeniera Ficticia", license_number: "PRUEBA-1-FICT", endorsed_at: null, is_current: true };
   it("un aval revocado dice el motivo", () => {
-    expect(textoHistorial({ ...h, revocado_en: "2026-12-06T10:00:00Z", motivo_revocacion: "Revisión del art. 71", avala: false })).toBe(" · revocado: Revisión del art. 71");
+    expect(historyText({ ...h, revoked_at: "2026-12-06T10:00:00Z", revocation_reason: "Revisión del art. 71", endorses: false })).toBe(" · revocado: Revisión del art. 71");
   });
   it("un aval de un perfil desactivado ya no avala", () => {
-    expect(textoHistorial({ ...h, avala: false, motivo_no_avala: "perfil desactivado" })).toBe(" · ya no avala (perfil desactivado)");
+    expect(historyText({ ...h, endorses: false, not_endorsing_reason: "perfil desactivado" })).toBe(" · ya no avala (perfil desactivado)");
   });
   it("vigente o de una versión anterior", () => {
-    expect(textoHistorial({ ...h, avala: true })).toBe(" · vigente");
-    expect(textoHistorial({ ...h, avala: true, vigente: false })).toBe(" · versión anterior");
+    expect(historyText({ ...h, endorses: true })).toBe(" · vigente");
+    expect(historyText({ ...h, endorses: true, is_current: false })).toBe(" · versión anterior");
   });
 });

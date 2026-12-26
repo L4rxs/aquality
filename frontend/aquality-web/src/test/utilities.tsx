@@ -4,12 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 /** QueryClient como el de la app (retry 1) pero sin caché entre tests. */
-export function crearEnvoltorio() {
-  const cliente = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
-  function Envoltorio({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={cliente}>{children}</QueryClientProvider>;
+export function createWrapper() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   }
-  return { cliente, Envoltorio };
+  return { queryClient, Wrapper };
 }
 
 /** Error con la forma de axios para una respuesta HTTP. */
@@ -21,7 +21,7 @@ export function errorHttp(status: number, detail?: string) {
 }
 
 /** Error con la forma de axios para un tiempo agotado. */
-export function errorTiempoAgotado() {
+export function timedOutError() {
   return Object.assign(new Error("timeout of 30000ms exceeded"), {
     isAxiosError: true,
     code: "ECONNABORTED",

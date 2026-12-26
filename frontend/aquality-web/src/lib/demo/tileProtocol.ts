@@ -13,11 +13,11 @@ export function registerDemoTileProtocol() {
   if (registered) return;
   registered = true;
 
-  const { nodos, tuberias } = getAllDemoFeatures();
+  const { nodes, pipes } = getAllDemoFeatures();
   const opts = { maxZoom: 16, indexMaxZoom: 10, extent: 4096, buffer: 128, tolerance: 1 };
   const indices: Record<string, GeoJSONVT> = {
-    mvt_nodes: new GeoJSONVT(nodos, opts),
-    mvt_pipes: new GeoJSONVT(tuberias, opts),
+    mvt_nodes: new GeoJSONVT(nodes, opts),
+    mvt_pipes: new GeoJSONVT(pipes, opts),
   };
 
   maplibregl.addProtocol("demo", async (params) => {

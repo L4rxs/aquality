@@ -3,24 +3,24 @@ import { useMemo } from "react";
 import type maplibregl from "maplibre-gl";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
-import { FUENTES_MAPA } from "@/lib/maplibre/styles";
+import { useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
+import { MAP_SOURCES } from "@/lib/maplibre/styles";
 
 /** Contorno neutro de los sectores: un sector no es un estado anormal (DESIGN.md). */
-const COLOR_SECTOR = "#868E97";
+const SECTOR_COLOR = "#868E97";
 
-export const CAPAS_SECTORES: CapaEnGrupo[] = [
+export const SECTOR_LAYERS: GroupedLayer[] = [
   {
-    grupo: "red",
+    group: "red",
     spec: {
       id: "sectores-contorno",
       type: "line",
       source: "sectores",
-      paint: { "line-color": COLOR_SECTOR, "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.9 },
+      paint: { "line-color": SECTOR_COLOR, "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.9 },
     },
   },
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
       id: "sectores-nombre",
       type: "symbol",
@@ -32,8 +32,8 @@ export const CAPAS_SECTORES: CapaEnGrupo[] = [
         "symbol-spacing": 420,
         "text-max-angle": 30,
         "text-offset": [0, -0.9],
-        "text-field": ["get", "nombre"],
-        "text-font": FUENTES_MAPA.negrita as unknown as string[],
+        "text-field": ["get", "name"],
+        "text-font": MAP_SOURCES.bold as unknown as string[],
         "text-size": 13,
         "text-letter-spacing": 0.02,
         "text-optional": true,
@@ -43,19 +43,19 @@ export const CAPAS_SECTORES: CapaEnGrupo[] = [
   },
 ];
 
-/** Polígonos de los sectores de la red (`GET /redes/{id}/sectores`): pocos y pequeños. */
-export function useSectoresRed(redId: number | null) {
+/** Polígonos de los sectores de la red (`GET /networks/{id}/sectors`): pocos y pequeños. */
+export function useNetworkSectors(networkId: number | null) {
   return useQuery<GeoJSON.FeatureCollection>({
-    queryKey: ["sectores-red", redId],
-    enabled: redId != null,
+    queryKey: ["network-sectors", networkId],
+    enabled: networkId != null,
     staleTime: 5 * 60_000,
-    queryFn: async () => (await apiClient.get<GeoJSON.FeatureCollection>(`/redes/${redId}/sectores`)).data,
+    queryFn: async () => (await apiClient.get<GeoJSON.FeatureCollection>(`/networks/${networkId}/sectors`)).data,
   });
 }
 
 /** Dibuja los sectores de la red elegida (F24a) con contorno discontinuo neutro y su nombre. */
-export function useCapaSectores(map: maplibregl.Map | null, redId: number | null, visible = true): void {
-  const { data } = useSectoresRed(redId);
-  const datos = useMemo(() => (visible && data && data.features.length > 0 ? data : null), [visible, data]);
-  useCapaGeoJSON(map, { fuente: "sectores", datos, capas: CAPAS_SECTORES });
+export function useSectorsLayer(map: maplibregl.Map | null, networkId: number | null, visible = true): void {
+  const { data } = useNetworkSectors(networkId);
+  const collection = useMemo(() => (visible && data && data.features.length > 0 ? data : null), [visible, data]);
+  useGeoJSONLayer(map, { source: "sectores", data: collection, layers: SECTOR_LAYERS });
 }

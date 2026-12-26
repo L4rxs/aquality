@@ -9,7 +9,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { useUIStore } from "@/store/uiStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
-import { fmtNum, hoyColombia } from "@/lib/format";
+import { fmtNum, colombiaToday } from "@/lib/format";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +24,7 @@ const MEASURE_LINE = "medicion-linea";
 const MEASURE_POINTS = "medicion-puntos";
 
 /** Distancia sobre el terreno entre dos puntos [lon, lat], en metros (haversine). */
-function distanciaMetros(a: [number, number], b: [number, number]): number {
+function distanceMeters(a: [number, number], b: [number, number]): number {
   const R = 6371008.8;
   const rad = (d: number) => (d * Math.PI) / 180;
   const dLat = rad(b[1] - a[1]);
@@ -48,11 +48,11 @@ export default function MapControls() {
   const setActiveTool = useUIStore((s) => s.setActiveTool);
 
   const [is3D, setIs3D] = useState(false);
-  const [distancia, setDistancia] = useState<number | null>(null);
-  const [nPuntos, setNPuntos] = useState(0);
-  const puntos = useRef<[number, number][]>([]);
+  const [distance, setDistance] = useState<number | null>(null);
+  const [nPoints, setNPoints] = useState(0);
+  const points = useRef<[number, number][]>([]);
 
-  const midiendo = activeTool === "measure";
+  const measuring = activeTool === "measure";
 
   // Reflejar la inclinación real del mapa en el botón 3D
   useEffect(() => {
@@ -66,10 +66,10 @@ export default function MapControls() {
 
   // Herramienta de medición: dos clics definen un tramo y se muestra su longitud
   useEffect(() => {
-    if (!mapInstance || !midiendo) return;
+    if (!mapInstance || !measuring) return;
 
-    const dibujar = () => {
-      const pts = puntos.current;
+    const draw = () => {
+      const pts = points.current;
       const data = {
         type: "FeatureCollection" as const,
         features: [
@@ -109,10 +109,10 @@ export default function MapControls() {
     const onClick = (e: MapMouseEvent) => {
       const p: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       // Con un tramo ya medido, el siguiente clic empieza uno nuevo
-      puntos.current = puntos.current.length >= 2 ? [p] : [...puntos.current, p];
-      setNPuntos(puntos.current.length);
-      setDistancia(puntos.current.length === 2 ? distanciaMetros(puntos.current[0], puntos.current[1]) : null);
-      dibujar();
+      points.current = points.current.length >= 2 ? [p] : [...points.current, p];
+      setNPoints(points.current.length);
+      setDistance(points.current.length === 2 ? distanceMeters(points.current[0], points.current[1]) : null);
+      draw();
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -128,7 +128,7 @@ export default function MapControls() {
       mapInstance.off("click", onClick);
       window.removeEventListener("keydown", onKey);
       canvas.style.cursor = "";
-      puntos.current = [];
+      points.current = [];
       try {
         if (mapInstance.getLayer(MEASURE_LINE)) mapInstance.removeLayer(MEASURE_LINE);
         if (mapInstance.getLayer(MEASURE_POINTS)) mapInstance.removeLayer(MEASURE_POINTS);
@@ -137,9 +137,9 @@ export default function MapControls() {
         // El estilo puede estar cambiando; las capas de medición ya no existen
       }
     };
-  }, [mapInstance, midiendo, setActiveTool]);
+  }, [mapInstance, measuring, setActiveTool]);
 
-  const encuadrar = () => {
+  const frame = () => {
     if (!mapInstance) return;
     mapInstance.flyTo({
       center: activeNetworkConfig?.center ?? [-75.7924, 8.8842],
@@ -151,20 +151,20 @@ export default function MapControls() {
   };
 
   // Al entrar o salir de la medición se descarta el tramo anterior
-  const alternarMedicion = () => {
-    setDistancia(null);
-    setNPuntos(0);
-    setActiveTool(midiendo ? "select" : "measure");
+  const toggleMeasurement = () => {
+    setDistance(null);
+    setNPoints(0);
+    setActiveTool(measuring ? "select" : "measure");
   };
 
-  const alNorte = () => mapInstance?.easeTo({ bearing: 0, pitch: 0, duration: 600 });
+  const toNorth = () => mapInstance?.easeTo({ bearing: 0, pitch: 0, duration: 600 });
 
-  const alternar3D = () => {
+  const toggle3D = () => {
     if (!mapInstance) return;
     mapInstance.easeTo({ pitch: mapInstance.getPitch() > 10 ? 0 : 60, duration: 600 });
   };
 
-  const exportar = () => {
+  const exportData = () => {
     if (!mapInstance) {
       toast.error("El mapa aún no terminó de cargar. Inténtalo en unos segundos.");
       return;
@@ -172,7 +172,7 @@ export default function MapControls() {
     try {
       const link = document.createElement("a");
       link.href = mapInstance.getCanvas().toDataURL("image/png");
-      link.download = `aquality-mapa-${hoyColombia()}.png`;
+      link.download = `aquality-mapa-${colombiaToday()}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -199,15 +199,15 @@ export default function MapControls() {
         <button type="button" onClick={() => mapInstance?.zoomOut({ duration: 300 })} aria-label="Alejar" title="Alejar" className={btn}>
           <Minus className="h-[18px] w-[18px]" aria-hidden />
         </button>
-        <button type="button" onClick={encuadrar} aria-label="Encuadrar la red" title="Encuadrar la red" className={btn}>
+        <button type="button" onClick={frame} aria-label="Encuadrar la red" title="Encuadrar la red" className={btn}>
           <Maximize className="h-[18px] w-[18px]" aria-hidden />
         </button>
-        <button type="button" onClick={alNorte} aria-label="Orientar al norte" title="Orientar al norte" className={btn}>
+        <button type="button" onClick={toNorth} aria-label="Orientar al norte" title="Orientar al norte" className={btn}>
           <Compass className="h-[18px] w-[18px]" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={alternar3D}
+          onClick={toggle3D}
           aria-pressed={is3D}
           aria-label="Vista 3D"
           title={is3D ? "Volver a la vista en planta" : "Vista 3D"}
@@ -217,11 +217,11 @@ export default function MapControls() {
         </button>
         <button
           type="button"
-          onClick={alternarMedicion}
-          aria-pressed={midiendo}
+          onClick={toggleMeasurement}
+          aria-pressed={measuring}
           aria-label="Medir distancia"
-          title={midiendo ? "Salir de la medición" : "Medir distancia"}
-          className={`${btn} ${midiendo ? btnActive : ""}`}
+          title={measuring ? "Salir de la medición" : "Medir distancia"}
+          className={`${btn} ${measuring ? btnActive : ""}`}
         >
           <Ruler className="h-[18px] w-[18px]" aria-hidden />
         </button>
@@ -261,26 +261,26 @@ export default function MapControls() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <button type="button" onClick={exportar} aria-label="Exportar imagen del mapa" title="Exportar imagen del mapa" className={btn}>
+        <button type="button" onClick={exportData} aria-label="Exportar imagen del mapa" title="Exportar imagen del mapa" className={btn}>
           <Download className="h-[18px] w-[18px]" aria-hidden />
         </button>
       </div>
 
-      {midiendo && (
+      {measuring && (
         <div
           role="status"
           className="absolute top-[72px] left-1/2 z-40 -translate-x-1/2 rounded-md border border-line bg-surface-card px-4 py-2.5 text-[15px] text-fg select-none"
         >
-          {distancia !== null ? (
+          {distance !== null ? (
             <>
               <span className="metric-value font-bold">
-                {distancia >= 1000 ? `${fmtNum(distancia / 1000, 2)} km` : `${fmtNum(distancia, 0)} m`}
+                {distance >= 1000 ? `${fmtNum(distance / 1000, 2)} km` : `${fmtNum(distance, 0)} m`}
               </span>
               <span className="text-fg-muted"> · haz clic para medir otro tramo · Esc para salir</span>
             </>
           ) : (
             <span className="text-fg-muted">
-              {nPuntos === 1 ? "Haz clic en el segundo punto" : "Haz clic en el primer punto"} · Esc para salir
+              {nPoints === 1 ? "Haz clic en el segundo punto" : "Haz clic en el primer punto"} · Esc para salir
             </span>
           )}
         </div>

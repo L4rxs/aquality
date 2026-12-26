@@ -3,13 +3,13 @@
 
 import React from "react";
 import TopBar from "./TopBar";
-import AtribucionMapa from "./MapAttribution";
+import MapAttribution from "./MapAttribution";
 import MapReadout from "./MapReadout";
 import HydraulicMap from "@/features/map/HydraulicMap";
 import PropertiesPanel from "@/features/map/PropertiesPanel";
-import { RedesMapSync } from "@/hooks/useNetworks";
-import ConfianzaLayer from "@/features/confidence/ConfidenceMapLayer";
-import ConfianzaLegend from "@/features/confidence/ConfidenceLegend";
+import { NetworksMapSync } from "@/hooks/useNetworks";
+import ConfidenceMapLayer from "@/features/confidence/ConfidenceMapLayer";
+import ConfidenceLegend from "@/features/confidence/ConfidenceLegend";
 
 type AqualityShellProps = {
   children: React.ReactNode;
@@ -29,11 +29,11 @@ export default function AqualityShell({ children }: AqualityShellProps) {
         </div>
 
         {/* Sincroniza redes del backend al store del mapa (centros reales) */}
-        <RedesMapSync />
+        <NetworksMapSync />
 
         {/* Semana 2: capa y leyenda de confianza del modelo (N0–N3) */}
-        <ConfianzaLayer />
-        <ConfianzaLegend />
+        <ConfidenceMapLayer />
+        <ConfidenceLegend />
 
         {/* ── INSPECTOR (siempre montado; aparece acoplado a la derecha al seleccionar) ── */}
         <PropertiesPanel />
@@ -49,7 +49,7 @@ export default function AqualityShell({ children }: AqualityShellProps) {
         <MapReadout />
 
         {/* F27b: atribución del mapa base, siempre visible (licencias de OSM, CARTO y Esri) */}
-        <AtribucionMapa />
+        <MapAttribution />
       </main>
 
       {/* Barra superior: marca, red, módulos, alarmas y hora */}

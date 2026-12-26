@@ -6,32 +6,32 @@ import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useMapStore } from "@/store/mapStore";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useResumenConfianza, type ConteoNiveles } from "@/hooks/useFieldMeasurements";
+import { useConfidenceSummary, type LevelCount } from "@/hooks/useFieldMeasurements";
 import { describeApiError } from "@/lib/api/errors";
-import { CONFIANZA_ESTILO } from "@/lib/maplibre/styles";
-import { useUmbralesValidacion } from "@/hooks/usePressureThresholds";
+import { CONFIDENCE_STYLE } from "@/lib/maplibre/styles";
+import { useValidationThresholds } from "@/hooks/usePressureThresholds";
 import { fmtInt, fmtNum, timeAgo } from "@/lib/format";
 
-const CLAVES: Array<keyof ConteoNiveles> = ["topologia", "simulado", "calibrado_facturacion", "validado_campo"];
-const DESCRIPCION: Record<number, string> = {
+const KEYS: Array<keyof LevelCount> = ["topologia", "simulado", "calibrado_facturacion", "validado_campo"];
+const DESCRIPTION: Record<number, string> = {
   0: "Importado, sin simulación reciente",
   1: "Calculado con demandas base del modelo",
   2: "Demandas ajustadas con facturación (calibración aprobada)",
   3: "Contrastado con manómetro o data-logger",
 };
 
-function Muestra({ nivel }: { nivel: 0 | 1 | 2 | 3 }) {
-  const e = CONFIANZA_ESTILO[nivel];
+function Sample({ level }: { level: 0 | 1 | 2 | 3 }) {
+  const e = CONFIDENCE_STYLE[level];
   return (
     <span
       aria-hidden
       className="inline-block shrink-0 rounded-full"
       style={{
-        width: e.radio * 2 + 2,
-        height: e.radio * 2 + 2,
+        width: e.radius * 2 + 2,
+        height: e.radius * 2 + 2,
         background: e.fill,
-        border: `${nivel === 0 ? 1.5 : nivel === 3 ? 2.5 : 0}px solid ${e.stroke}`,
-        boxShadow: nivel === 3 ? `0 0 0 2px var(--color-surface-card, #1B1E21), 0 0 0 3.5px ${e.stroke}` : undefined,
+        border: `${level === 0 ? 1.5 : level === 3 ? 2.5 : 0}px solid ${e.stroke}`,
+        boxShadow: level === 3 ? `0 0 0 2px var(--color-surface-card, #1B1E21), 0 0 0 3.5px ${e.stroke}` : undefined,
       }}
     />
   );
@@ -41,20 +41,20 @@ function Muestra({ nivel }: { nivel: 0 | 1 | 2 | 3 }) {
  * Leyenda y filtro de la capa de confianza: cuántos nodos están respaldados
  * por cada tipo de evidencia. Lo que el Ministerio necesita ver de un vistazo.
  */
-export default function ConfianzaLegend() {
-  const activa = useMapStore((s) => s.activeLayers.includes("confianza"));
+export default function ConfidenceLegend() {
+  const isActive = useMapStore((s) => s.activeLayers.includes("confianza"));
   const toggleLayer = useMapStore((s) => s.toggleLayer);
-  const niveles = useMapStore((s) => s.confianzaNiveles);
-  const toggleNivel = useMapStore((s) => s.toggleConfianzaNivel);
-  const redId = useActiveNetworkId();
-  const { data, isLoading, error } = useResumenConfianza(redId);
-  const { validacion } = useUmbralesValidacion(redId);
+  const levels = useMapStore((s) => s.confidenceLevels);
+  const toggleLevel = useMapStore((s) => s.toggleConfidenceLevel);
+  const networkId = useActiveNetworkId();
+  const { data, isLoading, error } = useConfidenceSummary(networkId);
+  const { validation } = useValidationThresholds(networkId);
   const pathname = usePathname();
 
   // Solo en /mapa: el mapa y la capa viven en el cascarón y la capa sigue
   // activa al cambiar de ruta, pero el panel taparía los paneles de las otras
-  // herramientas (en /auditoria cubría los resultados, F0.5).
-  if (!activa || !(pathname === "/map" || pathname?.startsWith("/map/"))) return null;
+  // herramientas (en /audits cubría los resultados, F0.5).
+  if (!isActive || !(pathname === "/map" || pathname?.startsWith("/map/"))) return null;
 
   return (
     <section
@@ -85,54 +85,54 @@ export default function ConfianzaLegend() {
 
       {data && (
         <>
-          {data.total_nodos === 0 ? (
+          {data.total_nodes === 0 ? (
             <p className="text-[13px] text-fg-muted">
               Sin datos reales disponibles aún: los niveles se calculan tras la primera simulación de la red.
             </p>
           ) : (
             <>
               <p className="mb-3 text-[15px]">
-                <span className="metric-value text-[26px] font-bold">{fmtNum(data.porcentaje_validado_campo, 1)} %</span>{" "}
+                <span className="metric-value text-[26px] font-bold">{fmtNum(data.field_validated_percentage, 1)} %</span>{" "}
                 <span className="text-fg-muted">de los nodos validados en campo</span>
               </p>
               <ul className="flex flex-col gap-1">
-                {CLAVES.map((clave, i) => {
-                  const nivel = i as 0 | 1 | 2 | 3;
-                  const visible = niveles.includes(nivel);
+                {KEYS.map((key, i) => {
+                  const level = i as 0 | 1 | 2 | 3;
+                  const visible = levels.includes(level);
                   return (
-                    <li key={clave}>
+                    <li key={key}>
                       <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-raised">
                         <input
                           type="checkbox"
                           checked={visible}
-                          onChange={() => toggleNivel(nivel)}
+                          onChange={() => toggleLevel(level)}
                           className="h-4 w-4 accent-[var(--color-steel)]"
                         />
-                        <Muestra nivel={nivel} />
+                        <Sample level={level} />
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-[15px] font-semibold">{CONFIANZA_ESTILO[nivel].etiqueta}</span>
-                          <span className="truncate text-[13px] text-fg-subtle">{DESCRIPCION[nivel]}</span>
+                          <span className="text-[15px] font-semibold">{CONFIDENCE_STYLE[level].tag}</span>
+                          <span className="truncate text-[13px] text-fg-subtle">{DESCRIPTION[level]}</span>
                         </span>
-                        <span className="metric-value text-[15px] tabular-nums">{fmtInt(data.conteo[clave])}</span>
+                        <span className="metric-value text-[15px] tabular-nums">{fmtInt(data.count[key])}</span>
                       </label>
                     </li>
                   );
                 })}
               </ul>
               <p className="mt-3 border-t border-line pt-2 text-[13px] text-fg-subtle">
-                {validacion.advertencia != null || validacion.alarma != null
+                {validation.warning != null || validation.alarm != null
                   ? `En N3, ámbar ▲ si |medido − simulado| supera ${
-                      validacion.advertencia != null ? `${fmtNum(validacion.advertencia, 1)} mca` : "(sin regla)"
-                    } y rojo ■ si supera ${validacion.alarma != null ? `${fmtNum(validacion.alarma, 1)} mca` : "(sin regla)"} (auditoria_reglas).`
+                      validation.warning != null ? `${fmtNum(validation.warning, 1)} mca` : "(sin regla)"
+                    } y rojo ■ si supera ${validation.alarm != null ? `${fmtNum(validation.alarm, 1)} mca` : "(sin regla)"} (auditoria_reglas).`
                   : "Sin umbrales de validación de campo en auditoria_reglas: los nodos en N3 no se marcan."}
-                {data.supuestos_banda && (
+                {data.band_assumptions && (
                   <>
-                    {" "}Banda de incertidumbre: Monte Carlo de {data.supuestos_banda.muestras} corridas
-                    (C ±{fmtNum(data.supuestos_banda.variacion_rugosidad_c * 100, 0)} %), hora{" "}
-                    {data.supuestos_banda.hora_referencia}:00. Es sensibilidad del modelo, no una medición.
+                    {" "}Banda de incertidumbre: Monte Carlo de {data.band_assumptions.samples} corridas
+                    (C ±{fmtNum(data.band_assumptions.roughness_variation_c * 100, 0)} %), hora{" "}
+                    {data.band_assumptions.reference_hour}:00. Es sensibilidad del modelo, no una medición.
                   </>
                 )}
-                {data.calculado_en && <> Calculado {timeAgo(data.calculado_en)}.</>}
+                {data.computed_at && <> Calculado {timeAgo(data.computed_at)}.</>}
               </p>
             </>
           )}

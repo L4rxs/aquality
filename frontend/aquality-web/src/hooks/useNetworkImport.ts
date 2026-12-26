@@ -1,150 +1,150 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // ──────────────────────────────────────────────────────────────────────
 // "Añadir red" en dos pasos (F25)
-//   1. POST /redes/importaciones            → encola el informe previo (no crea la red)
-//      GET  /redes/importaciones/{id}       → progreso por etapa hasta tener el informe
+//   1. POST /networks/imports            → encola el informe previo (no crea la red)
+//      GET  /networks/imports/{id}       → progreso por etapa hasta tener el informe
 //      (paso 0A de F27: el análisis de una red de 5.000 nodos pasaba de los 30 s
 //      del cliente HTTP; ahora es asíncrono, como el resto desde F10a)
-//   2. POST /redes/importaciones/{id}/confirmar
+//   2. POST /networks/imports/{id}/confirm
 //        nombre, población (Art. 61), sistema de coordenadas si es ambiguo,
 //        puntos de control si son locales, y SOLO si el usuario la eligió,
 //        la red a reemplazar con su nombre escrito como confirmación.
-//   3. GET /tareas/{task_id} hasta que la carga termina y la red se activa.
+//   3. GET /tasks/{task_id} hasta que la carga termina y la red se activa.
 // ──────────────────────────────────────────────────────────────────────
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import {
-  EsperaVencida,
-  PLAZOS_MS,
-  REINTENTOS_TRANSITORIOS,
-  describirErrorEspera,
-  esErrorTransitorio,
+  WaitTimeoutError,
+  TIMEOUTS_MS,
+  TRANSIENT_RETRIES,
+  describeWaitError,
+  isTransientError,
 } from "@/lib/tasks/wait";
 
-export type CandidatoCrs = {
-  codigo: string;
-  nombre: string;
-  equivalentes: string[];
-  centro: { lon: number; lat: number };
+export type CrsCandidate = {
+  code: string;
+  name: string;
+  equivalents: string[];
+  center: { lon: number; lat: number };
   area: string;
 };
 
-export type NodoReferencia = { id: string; tipo: string; x: number; y: number };
+export type ReferenceNode = { id: string; type: string; x: number; y: number };
 
-export type EstadoCoordenadas = "detectado" | "ambiguo" | "locales" | "sin_coordenadas";
+export type CoordinateStatus = "detectado" | "ambiguo" | "locales" | "sin_coordenadas";
 
-export type ProblemaDiagnostico = {
-  codigo: string;
-  severidad: "bloqueante" | "advertencia";
-  mensaje: string;
+export type DiagnosisProblem = {
+  code: string;
+  severity: "bloqueante" | "advertencia";
+  message: string;
   total: number;
-  ejemplos: string[];
+  examples: string[];
 };
 
-export type InformePrevio = {
-  archivo: {
-    nombre: string;
+export type PreliminaryReport = {
+  file: {
+    name: string;
     bytes: number;
     sha256: string;
-    codificacion: string;
-    codificacion_detalle: string;
-    lineas: number;
-    normalizado_utf8: boolean;
+    encoding: string;
+    encoding_detail: string;
+    lines: number;
+    normalized_utf8: boolean;
   };
-  nombre_sugerido: string;
-  codigo_sugerido?: string;
-  modelo: {
-    unidades_caudal: string;
-    formula_perdidas: string;
-    formula_nombre: string;
-    modelo_demanda: string;
-    tiempos: { duracion: string; paso_hidraulico: string } & Record<string, unknown>;
-    calidad: { parametro: string } & Record<string, unknown>;
+  suggested_name: string;
+  suggested_code?: string;
+  model: {
+    flow_units: string;
+    headloss_formula: string;
+    formula_name: string;
+    demand_model: string;
+    times: { duration: string; hydraulic_step: string } & Record<string, unknown>;
+    quality: { parameter: string } & Record<string, unknown>;
   } & Record<string, unknown>;
-  elementos: Record<string, number | Record<string, number>>;
-  coordenadas: {
-    estado: EstadoCoordenadas;
-    mensaje: string;
-    nodos_con_coordenadas: number;
-    nodos_sin_coordenadas: number;
-    candidatos: CandidatoCrs[];
-    crs_detectado: string | null;
-    nodos_referencia: NodoReferencia[];
+  elements: Record<string, number | Record<string, number>>;
+  coordinates: {
+    status: CoordinateStatus;
+    message: string;
+    nodes_with_coordinates: number;
+    nodes_without_coordinates: number;
+    candidates: CrsCandidate[];
+    detected_crs: string | null;
+    reference_nodes: ReferenceNode[];
   };
-  diagnostico: { problemas: ProblemaDiagnostico[]; bloqueantes: number; advertencias: number; componentes: number };
-  simulacion_prueba: { ok: boolean; mensaje: string; segundos?: number };
+  diagnosis: { problems: DiagnosisProblem[]; blockers: number; warnings: number; components: number };
+  test_simulation: { ok: boolean; message: string; seconds?: number };
   /** Sectores declarados en [TAGS] (paso 0A de F27). */
-  sectores?: {
-    detectados: number;
-    codigos: string[];
-    nodos_sin_sector: number;
-    criterio: string;
-    mensaje: string;
+  sectors?: {
+    detected: number;
+    codes: string[];
+    nodes_without_sector: number;
+    criterion: string;
+    message: string;
     /** F27b (D-F11-1): etiquetas que no se toman como sector y por qué. */
-    etiquetas_descartadas?: Record<string, string>;
+    discarded_tags?: Record<string, string>;
   };
   /** El título dice "demostración": se propone marcar la casilla; el usuario confirma. */
-  sugerir_demostracion?: boolean;
-  segundos_analisis?: number;
-  respetado: string[];
-  no_soportado: Array<{ elemento: string; detalle: string; efecto: string }>;
-  apto: boolean;
+  suggest_demo?: boolean;
+  analysis_seconds?: number;
+  honored: string[];
+  unsupported: Array<{ element: string; detail: string; effect: string }>;
+  is_suitable: boolean;
 };
 
-export type ProgresoAnalisis = { etapa: string; porcentaje: number; mensaje: string };
+export type AnalysisProgress = { stage: string; percentage: number; message: string };
 
-export type Importacion = {
+export type NetworkImport = {
   id: string;
-  estado: "analizando" | "error" | "pendiente" | "confirmada" | "descartada";
-  informe: InformePrevio | null;
-  progreso?: ProgresoAnalisis | null;
+  status: "analizando" | "error" | "pendiente" | "confirmada" | "descartada";
+  report: PreliminaryReport | null;
+  progress?: AnalysisProgress | null;
   error?: string | null;
-  error_detalle?: Record<string, unknown> | null;
+  error_detail?: Record<string, unknown> | null;
 };
 
 /** Importación con su informe ya listo. */
-export type ImportacionLista = Importacion & { informe: InformePrevio };
+export type ReadyImport = NetworkImport & { report: PreliminaryReport };
 
-export type RedExistente = {
+export type ExistingNetwork = {
   id: number;
-  codigo: string;
-  nombre: string;
-  activo: boolean;
-  es_demostracion: boolean;
-  nodos: number;
-  actualizado_en: string | null;
+  code: string;
+  name: string;
+  is_active: boolean;
+  is_demo: boolean;
+  nodes: number;
+  updated_at: string | null;
 };
 
-export type SistemaCoordenadas = { codigo: string; nombre: string; area: string; geografico: boolean };
+export type CoordinateSystem = { code: string; name: string; area: string; is_geographic: boolean };
 
-export type PuntoControl = { nodo: string; lon: number; lat: number };
+export type ControlPoint = { node: string; lon: number; lat: number };
 
 /** Lo que el usuario decide sobre el informe previo. */
 export type Decision = {
-  nombre: string;
-  departamento: string;
-  poblacion: string;
-  poblacionDesconocida: boolean;
+  name: string;
+  department: string;
+  population: string;
+  unknownPopulation: boolean;
   crs: string;
-  puntosControl: PuntoControl[];
-  sinMapa: boolean;
-  esDemostracion: boolean;
-  reemplazarId: number | null;
-  confirmacionTexto: string;
+  controlPoints: ControlPoint[];
+  noMap: boolean;
+  isDemo: boolean;
+  replaceId: number | null;
+  confirmationText: string;
 };
 
-export function decisionInicial(informe: InformePrevio): Decision {
+export function initialDecision(report: PreliminaryReport): Decision {
   return {
-    nombre: informe.nombre_sugerido,
-    departamento: "",
-    poblacion: "",
-    poblacionDesconocida: false,
-    crs: informe.coordenadas.crs_detectado ?? "",
-    puntosControl: [],
-    sinMapa: informe.coordenadas.estado === "sin_coordenadas",
-    esDemostracion: informe.sugerir_demostracion === true,
-    reemplazarId: null,
-    confirmacionTexto: "",
+    name: report.suggested_name,
+    department: "",
+    population: "",
+    unknownPopulation: false,
+    crs: report.coordinates.detected_crs ?? "",
+    controlPoints: [],
+    noMap: report.coordinates.status === "sin_coordenadas",
+    isDemo: report.suggest_demo === true,
+    replaceId: null,
+    confirmationText: "",
   };
 }
 
@@ -152,155 +152,155 @@ export function decisionInicial(informe: InformePrevio): Decision {
  * Qué falta para poder confirmar (lista vacía = se puede).
  * El backend vuelve a validar todo; esto solo evita un viaje inútil.
  */
-export function faltantes(informe: InformePrevio, d: Decision, redes: RedExistente[]): string[] {
-  const falta: string[] = [];
-  if (!informe.apto) falta.push("El modelo tiene errores bloqueantes: corríjalos en EPANET y vuelva a subirlo");
-  if (d.nombre.trim().length < 2) falta.push("Escriba el nombre de la red");
-  const poblacion = Number(d.poblacion);
-  if (!d.poblacionDesconocida && !(Number.isInteger(poblacion) && poblacion > 0)) {
-    falta.push("Indique la población servida (Art. 61) o marque que no se conoce");
+export function missing(report: PreliminaryReport, d: Decision, networks: ExistingNetwork[]): string[] {
+  const missing: string[] = [];
+  if (!report.is_suitable) missing.push("El modelo tiene errores bloqueantes: corríjalos en EPANET y vuelva a subirlo");
+  if (d.name.trim().length < 2) missing.push("Escriba el nombre de la red");
+  const population = Number(d.population);
+  if (!d.unknownPopulation && !(Number.isInteger(population) && population > 0)) {
+    missing.push("Indique la población servida (Art. 61) o marque que no se conoce");
   }
-  const estado = informe.coordenadas.estado;
-  if (!d.sinMapa) {
-    if (estado === "ambiguo" && !d.crs) falta.push("Elija el sistema de coordenadas del modelo");
-    if (estado === "locales" && d.puntosControl.length < 2) {
-      falta.push("Georreferencie con dos o más puntos de control, o importe sin mapa");
+  const status = report.coordinates.status;
+  if (!d.noMap) {
+    if (status === "ambiguo" && !d.crs) missing.push("Elija el sistema de coordenadas del modelo");
+    if (status === "locales" && d.controlPoints.length < 2) {
+      missing.push("Georreferencie con dos o más puntos de control, o importe sin mapa");
     }
   }
-  if (d.reemplazarId != null) {
-    const red = redes.find((r) => r.id === d.reemplazarId);
-    if (!red) falta.push("La red elegida para reemplazar ya no existe");
-    else if (d.confirmacionTexto !== red.nombre) {
-      falta.push(`Para reemplazar, escriba exactamente el nombre de la red: ${red.nombre}`);
+  if (d.replaceId != null) {
+    const network = networks.find((r) => r.id === d.replaceId);
+    if (!network) missing.push("La red elegida para reemplazar ya no existe");
+    else if (d.confirmationText !== network.name) {
+      missing.push(`Para reemplazar, escriba exactamente el nombre de la red: ${network.name}`);
     }
   }
-  return falta;
+  return missing;
 }
 
-/** Cuerpo de POST /redes/importaciones/{id}/confirmar. */
-export function cuerpoConfirmacion(informe: InformePrevio, d: Decision) {
-  const estado = informe.coordenadas.estado;
+/** Cuerpo de POST /networks/imports/{id}/confirm. */
+export function confirmationBody(report: PreliminaryReport, d: Decision) {
+  const status = report.coordinates.status;
   return {
-    nombre: d.nombre.trim(),
-    departamento: d.departamento.trim() || null,
-    poblacion: d.poblacionDesconocida ? null : Number(d.poblacion),
-    poblacion_desconocida: d.poblacionDesconocida,
-    crs: !d.sinMapa && (estado === "ambiguo" || estado === "detectado") && d.crs ? d.crs : null,
-    puntos_control: !d.sinMapa && estado === "locales" ? d.puntosControl : null,
-    sin_mapa: d.sinMapa,
-    es_demostracion: d.esDemostracion,
-    red_existente_id: d.reemplazarId,
-    confirmacion_texto: d.reemplazarId != null ? d.confirmacionTexto : null,
+    name: d.name.trim(),
+    department: d.department.trim() || null,
+    population: d.unknownPopulation ? null : Number(d.population),
+    population_unknown: d.unknownPopulation,
+    crs: !d.noMap && (status === "ambiguo" || status === "detectado") && d.crs ? d.crs : null,
+    control_points: !d.noMap && status === "locales" ? d.controlPoints : null,
+    without_map: d.noMap,
+    is_demo: d.isDemo,
+    existing_network_id: d.replaceId,
+    confirmation_text: d.replaceId != null ? d.confirmationText : null,
   };
 }
 
-export type ResultadoConfirmacion = {
-  importacion_id: string;
-  red_id: number;
-  codigo_red: string;
-  reemplazo: boolean;
+export type ConfirmationResult = {
+  import_id: string;
+  network_id: number;
+  network_code: string;
+  replacement: boolean;
   task_id: string;
 };
 
 /** El análisis previo terminó con un archivo que no se puede leer (mensaje del servidor, en español). */
-export class AnalisisFallido extends Error {
-  constructor(message: string, public readonly detalle: Record<string, unknown> | null = null) {
+export class FailedAnalysis extends Error {
+  constructor(message: string, public readonly detail: Record<string, unknown> | null = null) {
     super(message);
-    this.name = "AnalisisFallido";
+    this.name = "FailedAnalysis";
   }
 }
 
 /**
- * Espera el informe previo (GET /redes/importaciones/{id}) con plazo acotado y
+ * Espera el informe previo (GET /networks/imports/{id}) con plazo acotado y
  * tolerancia solo a errores transitorios, como las demás tareas largas.
  */
-export async function esperarInforme(
+export async function waitReport(
   id: string,
-  alProgresar: (p: ProgresoAnalisis) => void = () => {},
-  intervaloMs = 1500
-): Promise<ImportacionLista> {
-  const intentos = Math.ceil(PLAZOS_MS.informe / intervaloMs);
-  let fallosSeguidos = 0;
-  for (let i = 0; i < intentos; i++) {
-    let imp: Importacion;
+  onProgress: (p: AnalysisProgress) => void = () => {},
+  intervalMs = 1500
+): Promise<ReadyImport> {
+  const attempts = Math.ceil(TIMEOUTS_MS.preliminaryReport / intervalMs);
+  let consecutiveFailures = 0;
+  for (let i = 0; i < attempts; i++) {
+    let imp: NetworkImport;
     try {
-      imp = (await apiClient.get<Importacion>(`/redes/importaciones/${encodeURIComponent(id)}`)).data;
-      fallosSeguidos = 0;
+      imp = (await apiClient.get<NetworkImport>(`/networks/imports/${encodeURIComponent(id)}`)).data;
+      consecutiveFailures = 0;
     } catch (err) {
-      if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) {
-        await new Promise((r) => setTimeout(r, intervaloMs));
+      if (isTransientError(err) && ++consecutiveFailures <= TRANSIENT_RETRIES) {
+        await new Promise((r) => setTimeout(r, intervalMs));
         continue;
       }
-      throw new Error(describirErrorEspera(err));
+      throw new Error(describeWaitError(err));
     }
-    if (imp.progreso) alProgresar(imp.progreso);
-    if (imp.estado === "pendiente" && imp.informe) return imp as ImportacionLista;
-    if (imp.estado === "error") {
-      throw new AnalisisFallido(imp.error || "El archivo no se pudo analizar.", imp.error_detalle ?? null);
+    if (imp.progress) onProgress(imp.progress);
+    if (imp.status === "pendiente" && imp.report) return imp as ReadyImport;
+    if (imp.status === "error") {
+      throw new FailedAnalysis(imp.error || "El archivo no se pudo analizar.", imp.error_detail ?? null);
     }
-    if (imp.estado !== "analizando") throw new AnalisisFallido(`La importación ya está ${imp.estado}.`);
-    await new Promise((r) => setTimeout(r, intervaloMs));
+    if (imp.status !== "analizando") throw new FailedAnalysis(`La importación ya está ${imp.status}.`);
+    await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new EsperaVencida(PLAZOS_MS.informe);
+  throw new WaitTimeoutError(TIMEOUTS_MS.preliminaryReport);
 }
 
 /** Sube el .inp y espera su informe previo (asíncrono). */
-export function useSubirModelo() {
-  return useMutation<ImportacionLista, unknown, { archivo: File; alProgresar?: (p: ProgresoAnalisis) => void }>({
-    mutationFn: async ({ archivo, alProgresar }) => {
+export function useUploadModel() {
+  return useMutation<ReadyImport, unknown, { file: File; onProgress?: (p: AnalysisProgress) => void }>({
+    mutationFn: async ({ file, onProgress }) => {
       const form = new FormData();
-      form.append("file", archivo);
-      const { data } = await apiClient.post<Importacion>("/redes/importaciones", form, {
+      form.append("file", file);
+      const { data } = await apiClient.post<NetworkImport>("/networks/imports", form, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      return esperarInforme(data.id, alProgresar);
+      return waitReport(data.id, onProgress);
     },
   });
 }
 
-export function useConfirmarImportacion() {
-  return useMutation<ResultadoConfirmacion, unknown, { id: string; cuerpo: ReturnType<typeof cuerpoConfirmacion> }>({
-    mutationFn: async ({ id, cuerpo }) => {
-      const { data } = await apiClient.post<ResultadoConfirmacion>(
-        `/redes/importaciones/${encodeURIComponent(id)}/confirmar`,
-        cuerpo
+export function useConfirmImport() {
+  return useMutation<ConfirmationResult, unknown, { id: string; body: ReturnType<typeof confirmationBody> }>({
+    mutationFn: async ({ id, body }) => {
+      const { data } = await apiClient.post<ConfirmationResult>(
+        `/networks/imports/${encodeURIComponent(id)}/confirm`,
+        body
       );
       return data;
     },
   });
 }
 
-export function useDescartarImportacion() {
+export function useDiscardImport() {
   return useMutation<unknown, unknown, string>({
-    mutationFn: async (id) => (await apiClient.post(`/redes/importaciones/${encodeURIComponent(id)}/descartar`)).data,
+    mutationFn: async (id) => (await apiClient.post(`/networks/imports/${encodeURIComponent(id)}/discard`)).data,
   });
 }
 
-export function useRedesExistentes(habilitado: boolean) {
-  return useQuery<RedExistente[]>({
-    queryKey: ["redes-existentes"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get<RedExistente[]>("/redes/existentes")).data,
+export function useExistingNetworks(isEnabled: boolean) {
+  return useQuery<ExistingNetwork[]>({
+    queryKey: ["existing-networks"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get<ExistingNetwork[]>("/networks/existing")).data,
     staleTime: 30000,
   });
 }
 
-export function useSistemasCoordenadas(habilitado: boolean) {
-  return useQuery<SistemaCoordenadas[]>({
-    queryKey: ["sistemas-coordenadas"],
-    enabled: habilitado,
-    queryFn: async () => (await apiClient.get<SistemaCoordenadas[]>("/redes/sistemas-coordenadas")).data,
+export function useCoordinateSystems(isEnabled: boolean) {
+  return useQuery<CoordinateSystem[]>({
+    queryKey: ["coordinate-systems"],
+    enabled: isEnabled,
+    queryFn: async () => (await apiClient.get<CoordinateSystem[]>("/networks/coordinate-systems")).data,
     staleTime: Infinity,
   });
 }
 
 /** Resultado de la tarea que carga la red. */
-export type NetworkLoadResult = { import_stats?: { nodos?: number; tuberias?: number } };
+export type NetworkLoadResult = { import_stats?: { nodes?: number; pipes?: number } };
 
-/** Lo que se usa de GET /tareas/{task_id} al esperar la carga. */
+/** Lo que se usa de GET /tasks/{task_id} al esperar la carga. */
 type LoadTask = {
   state?: string;
-  estado_db?: string | null;
+  db_status?: string | null;
   progress?: number | null;
   result?: NetworkLoadResult | null;
   error?: string | null;
@@ -310,29 +310,29 @@ type LoadTask = {
  * Espera la carga (importación a la base + simulación inicial). Plazo acotado
  * y tolerancia solo a errores transitorios (Paso 0 de F10a).
  */
-export async function esperarCarga(
+export async function waitLoad(
   taskId: string,
-  alProgresar: (porcentaje: number) => void = () => {},
-  intervaloMs = 3000
+  onProgress: (percentage: number) => void = () => {},
+  intervalMs = 3000
 ): Promise<NetworkLoadResult | null> {
-  const intentos = Math.ceil(PLAZOS_MS.red / intervaloMs);
-  let fallosSeguidos = 0;
-  for (let i = 0; i < intentos; i++) {
-    await new Promise((r) => setTimeout(r, intervaloMs));
+  const attempts = Math.ceil(TIMEOUTS_MS.network / intervalMs);
+  let consecutiveFailures = 0;
+  for (let i = 0; i < attempts; i++) {
+    await new Promise((r) => setTimeout(r, intervalMs));
     let data: LoadTask;
     try {
-      data = (await apiClient.get<LoadTask>(`/tareas/${taskId}`)).data;
-      fallosSeguidos = 0;
+      data = (await apiClient.get<LoadTask>(`/tasks/${taskId}`)).data;
+      consecutiveFailures = 0;
     } catch (err) {
-      if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) continue;
-      throw new Error(describirErrorEspera(err));
+      if (isTransientError(err) && ++consecutiveFailures <= TRANSIENT_RETRIES) continue;
+      throw new Error(describeWaitError(err));
     }
-    const estado = data.estado_db || data.state || "PENDING";
-    if (typeof data.progress === "number" && data.progress > 0) alProgresar(data.progress);
-    if (estado === "COMPLETED" || estado === "SUCCESS") return data.result ?? null;
-    if (estado === "FAILED" || estado === "FAILURE") {
+    const status = data.db_status || data.state || "PENDING";
+    if (typeof data.progress === "number" && data.progress > 0) onProgress(data.progress);
+    if (status === "COMPLETED" || status === "SUCCESS") return data.result ?? null;
+    if (status === "FAILED" || status === "FAILURE") {
       throw new Error(data.error || "La carga de la red falló en el servidor.");
     }
   }
-  throw new EsperaVencida(PLAZOS_MS.red);
+  throw new WaitTimeoutError(TIMEOUTS_MS.network);
 }

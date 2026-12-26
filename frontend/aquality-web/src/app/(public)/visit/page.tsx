@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import type { Metadata } from "next";
-import VisitaPublica from "@/features/visits/PublicVisit";
+import PublicVisit from "@/features/visits/PublicVisit";
 
 export const metadata: Metadata = {
   title: "Plan de visita · AQUALITY",
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <VisitaPublica />;
+  return <PublicVisit />;
 }

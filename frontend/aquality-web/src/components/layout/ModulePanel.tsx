@@ -37,15 +37,15 @@ function applyMapPadding(map: maplibregl.Map | null) {
  * Publica en `--ancho-panel-modulo` cuánto tapa el panel por la izquierda, para
  * que lo que se centra sobre el mapa (la pantalla de carga) quede en la parte visible.
  */
-function usePublicarAnchoPanel(ancho: string | null) {
+function usePublishPanelWidth(width: string | null) {
   useEffect(() => {
-    if (!ancho) return;
-    const raiz = document.documentElement;
-    raiz.style.setProperty("--ancho-panel-modulo", ancho);
+    if (!width) return;
+    const root = document.documentElement;
+    root.style.setProperty("--ancho-panel-modulo", width);
     return () => {
-      if (raiz.style.getPropertyValue("--ancho-panel-modulo") === ancho) raiz.style.removeProperty("--ancho-panel-modulo");
+      if (root.style.getPropertyValue("--ancho-panel-modulo") === width) root.style.removeProperty("--ancho-panel-modulo");
     };
-  }, [ancho]);
+  }, [width]);
 }
 
 export default function ModulePanel({
@@ -64,7 +64,7 @@ export default function ModulePanel({
   // Nunca más ancho que la ventana menos el espacio del mapa y del inspector
   const cssWidth =
     typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
-  usePublicarAnchoPanel(open ? `calc(${offsetLeft}px + ${cssWidth})` : null);
+  usePublishPanelWidth(open ? `calc(${offsetLeft}px + ${cssWidth})` : null);
 
   useEffect(() => {
     const el = ref.current;
@@ -142,7 +142,7 @@ export default function ModulePanel({
 /** Marcador de carga con la forma del panel que va a aparecer. */
 export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: number | string; offsetLeft?: number }) {
   const cssWidth = typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
-  usePublicarAnchoPanel(`calc(${offsetLeft}px + ${cssWidth})`);
+  usePublishPanelWidth(`calc(${offsetLeft}px + ${cssWidth})`);
   return (
     <div
       aria-busy="true"
@@ -178,7 +178,7 @@ export function ModulePanelMessage({
   onAction?: () => void;
   width?: number;
 }) {
-  usePublicarAnchoPanel(`min(${width}px, calc(100vw - 360px))`);
+  usePublishPanelWidth(`min(${width}px, calc(100vw - 360px))`);
   return (
     <div
       role="alert"

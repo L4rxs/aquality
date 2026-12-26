@@ -13,55 +13,55 @@ import { fmtNum } from "@/lib/format";
  * - SVG con clases de tokens: sigue el tema y no depende del canvas.
  */
 
-export type Banda = { min: number | null; max: number | null };
+export type Band = { min: number | null; max: number | null };
 
-type Severidad = "alarm" | "warning";
+type Severity = "alarm" | "warning";
 
-export type SerieProps = {
-  valores: (number | null)[];
+export type SeriesProps = {
+  values: (number | null)[];
   /** Segunda serie neutra (comparación), opcional. */
-  comparacion?: (number | null)[];
-  banda?: Banda;
+  comparison?: (number | null)[];
+  band?: Band;
   /** Línea de referencia (p. ej. el límite SSPD), con su rótulo. */
-  referencia?: { valor: number; rotulo: string };
+  reference?: { value: number; label: string };
   /** Severidad por debajo del mínimo y por encima del máximo de la banda. */
-  fueraDeBanda?: { bajo: Severidad; alto: Severidad };
+  outOfBand?: { low: Severity; high: Severity };
   /** Escala vertical fija; si no, se ajusta a los datos y a la banda. */
-  dominio?: [number, number];
-  alto?: number;
+  domain?: [number, number];
+  height?: number;
   /** Con ejes: rótulos de las marcas del eje x (mismo largo que `valores`) y unidad del eje y. */
-  ejes?: { etiquetasX: string[]; unidad: string; decimales?: number };
+  axes?: { labelsX: string[]; unit: string; decimals?: number };
   /** Texto accesible que resume la gráfica. */
-  etiqueta: string;
+  tag: string;
   className?: string;
 };
 
 /** Ancho real del contenedor, para dibujar en píxeles (textos y marcas sin deformar). */
-function useAncho(inicial = 240) {
+function useWidth(isInitial = 240) {
   const ref = useRef<HTMLDivElement>(null);
-  const [ancho, setAncho] = useState(inicial);
+  const [width, setWidth] = useState(isInitial);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const obs = new ResizeObserver(([e]) => setAncho(Math.max(60, Math.round(e.contentRect.width))));
+    const obs = new ResizeObserver(([e]) => setWidth(Math.max(60, Math.round(e.contentRect.width))));
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
-  return { ref, ancho };
+  return { ref, width };
 }
 
-function dominioDe(valores: (number | null)[], extras: (number | null | undefined)[], dominio?: [number, number]) {
-  if (dominio) return dominio;
-  const todos = [...valores, ...extras].filter((v): v is number => v != null && Number.isFinite(v));
-  if (todos.length === 0) return [0, 1] as [number, number];
-  let lo = Math.min(...todos);
-  let hi = Math.max(...todos);
+function domainOf(values: (number | null)[], extras: (number | null | undefined)[], domain?: [number, number]) {
+  if (domain) return domain;
+  const everyone = [...values, ...extras].filter((v): v is number => v != null && Number.isFinite(v));
+  if (everyone.length === 0) return [0, 1] as [number, number];
+  let lo = Math.min(...everyone);
+  let hi = Math.max(...everyone);
   if (hi - lo < 1e-9) {
     lo -= 1;
     hi += 1;
   }
-  const margen = (hi - lo) * 0.12;
-  return [lo - margen, hi + margen] as [number, number];
+  const margin = (hi - lo) * 0.12;
+  return [lo - margin, hi + margin] as [number, number];
 }
 
 /**
@@ -69,131 +69,131 @@ function dominioDe(valores: (number | null)[], extras: (number | null | undefine
  * datos (a menos de un rango de datos). Si no, una banda ancha (15–50 mca)
  * aplastaría una serie que varía 2 mca y no se vería su forma.
  */
-function bordesCercanos(datos: (number | null)[], banda?: Banda): number[] {
-  const v = datos.filter((x): x is number => x != null && Number.isFinite(x));
-  if (!banda || v.length === 0) return [];
+function nearbyEdges(data: (number | null)[], band?: Band): number[] {
+  const v = data.filter((x): x is number => x != null && Number.isFinite(x));
+  if (!band || v.length === 0) return [];
   const lo = Math.min(...v);
   const hi = Math.max(...v);
-  const rango = Math.max(hi - lo, Math.abs(hi) * 0.05, 1e-6);
-  return [banda.min, banda.max].filter((b): b is number => b != null && b >= lo - rango && b <= hi + rango);
+  const range = Math.max(hi - lo, Math.abs(hi) * 0.05, 1e-6);
+  return [band.min, band.max].filter((b): b is number => b != null && b >= lo - range && b <= hi + range);
 }
 
 /** Tramos continuos de la serie (los null cortan la línea). */
-function tramos(valores: (number | null)[], x: (i: number) => number, y: (v: number) => number): string[] {
+function stretches(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): string[] {
   const out: string[] = [];
-  let actual = "";
-  valores.forEach((v, i) => {
+  let current = "";
+  values.forEach((v, i) => {
     if (v == null) {
-      if (actual) out.push(actual);
-      actual = "";
+      if (current) out.push(current);
+      current = "";
       return;
     }
-    actual += `${actual ? "L" : "M"}${x(i).toFixed(2)},${y(v).toFixed(2)}`;
+    current += `${current ? "L" : "M"}${x(i).toFixed(2)},${y(v).toFixed(2)}`;
   });
-  if (actual) out.push(actual);
+  if (current) out.push(current);
   return out;
 }
 
-export default function Serie({
-  valores,
-  comparacion,
-  banda,
-  referencia,
-  fueraDeBanda = { bajo: "alarm", alto: "warning" },
-  dominio,
-  alto = 44,
-  ejes,
-  etiqueta,
+export default function Series({
+  values,
+  comparison,
+  band,
+  reference,
+  outOfBand = { low: "alarm", high: "warning" },
+  domain,
+  height = 44,
+  axes,
+  tag,
   className = "",
-}: SerieProps) {
+}: SeriesProps) {
   const id = useId();
-  const { ref, ancho: ANCHO } = useAncho();
-  const izq = ejes ? 34 : 2;
-  const der = ejes ? 6 : 2;
-  const arriba = ejes ? 8 : 4;
-  const abajo = ejes ? 20 : 4;
-  const datos = [...valores, ...(comparacion ?? [])];
-  const [lo, hi] = dominioDe(datos, [...bordesCercanos(datos, banda), referencia?.valor], dominio);
-  const n = Math.max(valores.length, 2);
-  const x = (i: number) => izq + (i / (n - 1)) * (ANCHO - izq - der);
-  const y = (v: number) => arriba + (1 - (v - lo) / (hi - lo)) * (alto - arriba - abajo);
-  const yc = (v: number) => Math.min(alto - abajo, Math.max(arriba, y(v)));
+  const { ref, width: WIDTH } = useWidth();
+  const left = axes ? 34 : 2;
+  const der = axes ? 6 : 2;
+  const up = axes ? 8 : 4;
+  const down = axes ? 20 : 4;
+  const data = [...values, ...(comparison ?? [])];
+  const [lo, hi] = domainOf(data, [...nearbyEdges(data, band), reference?.value], domain);
+  const n = Math.max(values.length, 2);
+  const x = (i: number) => left + (i / (n - 1)) * (WIDTH - left - der);
+  const y = (v: number) => up + (1 - (v - lo) / (hi - lo)) * (height - up - down);
+  const yc = (v: number) => Math.min(height - down, Math.max(up, y(v)));
 
   // Tramos fuera de banda: índices consecutivos por debajo del mínimo o por encima del máximo.
-  const lado = (v: number | null): "bajo" | "alto" | null =>
-    v == null ? null : banda?.min != null && v < banda.min ? "bajo" : banda?.max != null && v > banda.max ? "alto" : null;
-  const tramosFuera: { lado: "bajo" | "alto"; desde: number; hasta: number }[] = [];
-  valores.forEach((v, i) => {
-    const l = lado(v);
-    const ultimo = tramosFuera[tramosFuera.length - 1];
-    if (l && ultimo && ultimo.lado === l && ultimo.hasta === i - 1) ultimo.hasta = i;
-    else if (l) tramosFuera.push({ lado: l, desde: i, hasta: i });
+  const side = (v: number | null): "low" | "high" | null =>
+    v == null ? null : band?.min != null && v < band.min ? "low" : band?.max != null && v > band.max ? "high" : null;
+  const outsideStretches: { side: "low" | "high"; from: number; to: number }[] = [];
+  values.forEach((v, i) => {
+    const l = side(v);
+    const last = outsideStretches[outsideStretches.length - 1];
+    if (l && last && last.side === l && last.to === i - 1) last.to = i;
+    else if (l) outsideStretches.push({ side: l, from: i, to: i });
   });
 
-  const marcas = ejes ? [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1] : [];
-  const cadaX = ejes ? Math.max(1, Math.ceil(ejes.etiquetasX.length / 6)) : 1;
+  const marks = axes ? [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1] : [];
+  const everyX = axes ? Math.max(1, Math.ceil(axes.labelsX.length / 6)) : 1;
 
   return (
     <div ref={ref} className={`w-full ${className}`}>
     <svg
-      width={ANCHO}
-      height={alto}
-      viewBox={`0 0 ${ANCHO} ${alto}`}
+      width={WIDTH}
+      height={height}
+      viewBox={`0 0 ${WIDTH} ${height}`}
       role="img"
-      aria-label={etiqueta}
+      aria-label={tag}
       className="block overflow-visible"
     >
-      <title>{etiqueta}</title>
-      {banda && (banda.min != null || banda.max != null) && (
+      <title>{tag}</title>
+      {band && (band.min != null || band.max != null) && (
         <rect
-          x={izq}
-          width={ANCHO - izq - der}
-          y={yc(banda.max ?? hi)}
-          height={Math.max(0, yc(banda.min ?? lo) - yc(banda.max ?? hi))}
+          x={left}
+          width={WIDTH - left - der}
+          y={yc(band.max ?? hi)}
+          height={Math.max(0, yc(band.min ?? lo) - yc(band.max ?? hi))}
           className="fill-line-strong/35"
         >
           <title>Banda normal</title>
         </rect>
       )}
-      {ejes &&
-        marcas.map((m) => (
+      {axes &&
+        marks.map((m) => (
           <g key={m}>
-            <line x1={izq} x2={ANCHO - der} y1={y(m)} y2={y(m)} className="stroke-line" strokeWidth={1} />
-            <text x={izq - 4} y={y(m)} dy="0.32em" textAnchor="end" className="fill-fg-subtle text-[12px]" style={{ fontSize: 12 }}>
-              {fmtNum(m, ejes.decimales ?? 0)}
+            <line x1={left} x2={WIDTH - der} y1={y(m)} y2={y(m)} className="stroke-line" strokeWidth={1} />
+            <text x={left - 4} y={y(m)} dy="0.32em" textAnchor="end" className="fill-fg-subtle text-[12px]" style={{ fontSize: 12 }}>
+              {fmtNum(m, axes.decimals ?? 0)}
             </text>
           </g>
         ))}
-      {ejes &&
-        ejes.etiquetasX.map((t, i) =>
-          i % cadaX === 0 ? (
-            <text key={`${t}-${i}`} x={x(i)} y={alto - 4} textAnchor="middle" className="fill-fg-subtle" style={{ fontSize: 12 }}>
+      {axes &&
+        axes.labelsX.map((t, i) =>
+          i % everyX === 0 ? (
+            <text key={`${t}-${i}`} x={x(i)} y={height - 4} textAnchor="middle" className="fill-fg-subtle" style={{ fontSize: 12 }}>
               {t}
             </text>
           ) : null
         )}
-      {referencia && (
+      {reference && (
         <g>
           <line
-            x1={izq}
-            x2={ANCHO - der}
-            y1={yc(referencia.valor)}
-            y2={yc(referencia.valor)}
+            x1={left}
+            x2={WIDTH - der}
+            y1={yc(reference.value)}
+            y2={yc(reference.value)}
             className="stroke-line-strong"
             strokeWidth={1.25}
             strokeDasharray="4 3"
            
           />
-          <text x={ANCHO - der} y={yc(referencia.valor) - 4} textAnchor="end" className="fill-fg-muted" style={{ fontSize: 12 }}>
-            {referencia.rotulo}
+          <text x={WIDTH - der} y={yc(reference.value) - 4} textAnchor="end" className="fill-fg-muted" style={{ fontSize: 12 }}>
+            {reference.label}
           </text>
         </g>
       )}
-      {comparacion &&
-        tramos(comparacion, x, y).map((d, k) => (
+      {comparison &&
+        stretches(comparison, x, y).map((d, k) => (
           <path key={`c${k}`} d={d} fill="none" className="stroke-data-alt" strokeWidth={1.5} strokeDasharray="3 2" />
         ))}
-      {tramos(valores, x, y).map((d, k) => (
+      {stretches(values, x, y).map((d, k) => (
         <path
           key={`${id}${k}`}
           d={d}
@@ -205,19 +205,19 @@ export default function Serie({
          
         />
       ))}
-      {tramosFuera.map((t) => {
-        const sev = fueraDeBanda[t.lado];
-        const v0 = valores[t.desde] as number;
-        const cx = x(t.desde);
+      {outsideStretches.map((t) => {
+        const sev = outOfBand[t.side];
+        const v0 = values[t.from] as number;
+        const cx = x(t.from);
         const cy = y(v0);
-        const trazo = sev === "alarm" ? "stroke-status-alarm" : "stroke-status-warning";
-        const d = valores
-          .slice(t.desde, t.hasta + 1)
-          .map((v, k) => `${k ? "L" : "M"}${x(t.desde + k).toFixed(2)},${y(v as number).toFixed(2)}`)
+        const stroke = sev === "alarm" ? "stroke-status-alarm" : "stroke-status-warning";
+        const d = values
+          .slice(t.from, t.to + 1)
+          .map((v, k) => `${k ? "L" : "M"}${x(t.from + k).toFixed(2)},${y(v as number).toFixed(2)}`)
           .join("");
         return (
-          <g key={`f${t.desde}`}>
-            {t.hasta > t.desde && <path d={d} fill="none" className={trazo} strokeWidth={2} strokeLinejoin="round" />}
+          <g key={`f${t.from}`}>
+            {t.to > t.from && <path d={d} fill="none" className={stroke} strokeWidth={2} strokeLinejoin="round" />}
             {sev === "alarm" ? (
               <rect x={cx - 3} y={cy - 3} width={6} height={6} className="fill-status-alarm" />
             ) : (

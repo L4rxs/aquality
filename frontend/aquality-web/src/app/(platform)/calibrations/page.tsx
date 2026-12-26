@@ -4,11 +4,11 @@
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
-import CalibracionMapOverlay from "@/features/calibrations/CalibrationMapOverlay";
-import { useDetalleCalibracion } from "@/hooks/useCalibrations";
-import { useRedObligatoria } from "@/hooks/useRequiredNetwork";
+import CalibrationMapOverlay from "@/features/calibrations/CalibrationMapOverlay";
+import { useCalibrationDetail } from "@/hooks/useCalibrations";
+import { useRequiredNetwork } from "@/hooks/useRequiredNetwork";
 
-const CalibracionPanel = dynamic(() => import("@/features/calibrations/CalibrationPanel"), {
+const CalibrationPanel = dynamic(() => import("@/features/calibrations/CalibrationPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={460} />,
 });
@@ -16,22 +16,22 @@ const CalibracionPanel = dynamic(() => import("@/features/calibrations/Calibrati
 // Pantalla de calibración (F6): subir la facturación, seguir la tarea,
 // comparar el candidato con el modelo activo, aprobarlo con confirmación
 // explícita y ver las versiones del modelo. Reemplaza el paso por /docs.
-export default function CalibracionPage() {
-  const { red, redId } = useRedObligatoria();
-  const [seleccion, setSeleccion] = useState<{ red: number | null; id: number | null }>({ red: null, id: null });
+export default function CalibrationPage() {
+  const { network, networkId } = useRequiredNetwork();
+  const [selection, setSelection] = useState<{ network: number | null; id: number | null }>({ network: null, id: null });
   // Al cambiar de red se descarta la calibración elegida en la anterior
-  const id = seleccion.red === redId ? seleccion.id : null;
-  const { data: detalle } = useDetalleCalibracion(id);
+  const id = selection.network === networkId ? selection.id : null;
+  const { data: detail } = useCalibrationDetail(id);
 
   return (
     <>
-      <CalibracionPanel
-        redId={redId}
-        redNombre={red?.nombre ?? null}
-        seleccion={id}
-        onSeleccion={(nuevo) => setSeleccion({ red: redId, id: nuevo })}
+      <CalibrationPanel
+        networkId={networkId}
+        networkName={network?.name ?? null}
+        selection={id}
+        onSelect={(newItem) => setSelection({ network: networkId, id: newItem })}
       />
-      <CalibracionMapOverlay detalle={detalle && detalle.red.id === redId ? detalle : null} />
+      <CalibrationMapOverlay detail={detail && detail.network.id === networkId ? detail : null} />
     </>
   );
 }

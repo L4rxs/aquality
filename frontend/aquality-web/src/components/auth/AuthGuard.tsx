@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import MarcaCarga from "@/components/brand/BrandLoader";
+import BrandLoader from "@/components/brand/BrandLoader";
 import React, { useEffect, useState } from "react";
 import { ServerCrash } from "lucide-react";
-import { apiClient, irAlLogin, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
+import { apiClient, goToLogin, renewSession, RENEW_EVERY_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
-import CambioPasswordInicial from "./InitialPasswordChange";
+import InitialPasswordChange from "./InitialPasswordChange";
 
-type Estado = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
+type Status = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
 
 // F24c (D-M2-3): una sola navegación al login aunque avisen el interceptor y el guardián
-const irALogin = irAlLogin;
+const redirectToLogin = goToLogin;
 
 /**
  * Bloquea las rutas de la plataforma hasta confirmar con el backend
@@ -27,65 +27,65 @@ const irALogin = irAlLogin;
  * agua "datos simulados" visible en la barra superior).
  */
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
-  const [estado, setEstado] = useState<Estado>(DEMO_MODE ? "autenticado" : "verificando");
+  const [status, setStatus] = useState<Status>(DEMO_MODE ? "autenticado" : "verificando");
   const [error, setError] = useState<string | null>(null);
-  const [intento, setIntento] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (DEMO_MODE) return;
-    let vivo = true;
+    let live = true;
     apiClient
-      .get<{ debe_cambiar_password?: boolean }>("/auth/me")
+      .get<{ must_change_password?: boolean }>("/auth/me")
       // F27b: con la contraseña inicial de un admin, primero se cambia
-      .then((r) => vivo && setEstado(r.data?.debe_cambiar_password ? "cambiar_password" : "autenticado"))
+      .then((r) => live && setStatus(r.data?.must_change_password ? "cambiar_password" : "autenticado"))
       .catch((err) => {
-        if (!vivo) return;
+        if (!live) return;
         if (isUnauthorized(err)) {
-          irALogin();
+          redirectToLogin();
           return;
         }
         setError(describeApiError(err));
-        setEstado("sin_conexion");
+        setStatus("sin_conexion");
       });
 
-    const onUnauthorized = () => irALogin();
+    const onUnauthorized = () => redirectToLogin();
     window.addEventListener("aq-unauthorized", onUnauthorized);
     return () => {
-      vivo = false;
+      live = false;
       window.removeEventListener("aq-unauthorized", onUnauthorized);
     };
-  }, [intento]);
+  }, [attempt]);
 
   useEffect(() => {
-    if (DEMO_MODE || estado !== "autenticado") return;
-    let ultima = Date.now();
-    const renovar = () => {
-      ultima = Date.now();
-      renovarSesion().then((ok) => {
-        if (!ok) irALogin();
+    if (DEMO_MODE || status !== "autenticado") return;
+    let lastOne = Date.now();
+    const renew = () => {
+      lastOne = Date.now();
+      renewSession().then((ok) => {
+        if (!ok) redirectToLogin();
       });
     };
-    const intervalo = window.setInterval(renovar, RENOVAR_CADA_MS);
+    const interval = window.setInterval(renew, RENEW_EVERY_MS);
     // Los temporizadores se congelan con la pestaña en segundo plano: al
     // volver, si ya pasó el plazo, se renueva de inmediato.
-    const alVolver = () => {
-      if (document.visibilityState === "visible" && Date.now() - ultima >= RENOVAR_CADA_MS) renovar();
+    const onReturn = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastOne >= RENEW_EVERY_MS) renew();
     };
-    document.addEventListener("visibilitychange", alVolver);
+    document.addEventListener("visibilitychange", onReturn);
     return () => {
-      window.clearInterval(intervalo);
-      document.removeEventListener("visibilitychange", alVolver);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [estado]);
+  }, [status]);
 
-  if (estado === "autenticado") return <>{children}</>;
-  if (estado === "cambiar_password")
-    return <CambioPasswordInicial alCambiar={() => { setEstado("verificando"); setIntento((n) => n + 1); }} />;
+  if (status === "autenticado") return <>{children}</>;
+  if (status === "cambiar_password")
+    return <InitialPasswordChange onChange={() => { setStatus("verificando"); setAttempt((n) => n + 1); }} />;
 
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-surface-base text-fg">
-      {estado === "verificando" ? (
-        <MarcaCarga texto="Verificando sesión…" />
+      {status === "verificando" ? (
+        <BrandLoader text="Verificando sesión…" />
       ) : (
         <div className="flex max-w-md flex-col items-center gap-3 text-center" role="alert">
           <ServerCrash className="h-8 w-8 text-status-alarm" />
@@ -94,8 +94,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => {
-              setEstado("verificando");
-              setIntento((n) => n + 1);
+              setStatus("verificando");
+              setAttempt((n) => n + 1);
             }}
             className="rounded-md border border-line-strong px-3 py-1.5 text-xs hover:bg-fg/5"
           >

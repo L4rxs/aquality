@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from "react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
-import { cargarConfigEjecucion } from "@/lib/config/runtime";
+import { loadExecutionConfig } from "@/lib/config/runtime";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
 // Plan de visita en el celular de la cuadrilla (F12): solo lectura y sin
@@ -12,57 +12,57 @@ import { fmtDateTime, fmtNum } from "@/lib/format";
 // petición, sin cookies de sesión (credentials: "omit"). No usa el cliente de
 // la API ni la sesión, y la página no enlaza a ninguna otra pantalla.
 
-type PuntoPublico = {
-  numero: number;
-  nodo_id: string;
+type PublicPoint = {
+  number: number;
+  node_id: string;
   lat: number | null;
   lon: number | null;
-  acceso: string | null;
-  instrumento: string;
-  presion_esperada_mca: number | null;
-  banda_min_mca: number | null;
-  banda_max_mca: number | null;
-  sin_simulacion: string | null;
-  motivos: string[];
+  access: string | null;
+  instrument: string;
+  expected_pressure_mwc: number | null;
+  band_min_mwc: number | null;
+  band_max_mwc: number | null;
+  without_simulation: string | null;
+  reasons: string[];
 };
 
-type PlanPublico = {
-  nombre: string;
-  red: string;
-  fecha_visita: string;
-  hora_local: number;
-  notas: string | null;
-  estado: string;
-  simulacion: { vigente: boolean; motivo: string | null; hora: number };
-  enlace_vence_en: string;
-  puntos: PuntoPublico[];
+type PublicPlan = {
+  name: string;
+  network: string;
+  visit_date: string;
+  local_hour: number;
+  notes: string | null;
+  status: string;
+  simulation: { is_current: boolean; reason: string | null; hour: number };
+  link_expires_at: string;
+  points: PublicPoint[];
 };
 
-type Estado =
-  | { tipo: "cargando" }
-  | { tipo: "error"; mensaje: string }
-  | { tipo: "listo"; plan: PlanPublico };
+type Status =
+  | { type: "cargando" }
+  | { type: "error"; message: string }
+  | { type: "listo"; plan: PublicPlan };
 
-function tokenDeLaUrl(): string | null {
+function tokenFromUrl(): string | null {
   const hash = typeof window === "undefined" ? "" : window.location.hash.replace(/^#/, "");
   return new URLSearchParams(hash).get("t");
 }
 
-export default function VisitaPublica() {
-  const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
+export default function PublicVisit() {
+  const [status, setStatus] = useState<Status>({ type: "cargando" });
 
   useEffect(() => {
-    const token = tokenDeLaUrl();
-    let vivo = true;
-    const fijar = (e: Estado) => vivo && setEstado(e);
+    const token = tokenFromUrl();
+    let live = true;
+    const set = (e: Status) => live && setStatus(e);
     if (!token) {
-      fijar({ tipo: "error", mensaje: "El enlace está incompleto. Pida el enlace del plan a la oficina." });
+      set({ type: "error", message: "El enlace está incompleto. Pida el enlace del plan a la oficina." });
       return;
     }
     (async () => {
       try {
-        const { apiUrl } = await cargarConfigEjecucion();
-        const r = await fetch(`${apiUrl}/api/v1/visitas/enlace`, {
+        const { apiUrl } = await loadExecutionConfig();
+        const r = await fetch(`${apiUrl}/api/v1/visits/link`, {
           method: "POST",
           credentials: "omit",
           cache: "no-store",
@@ -71,20 +71,20 @@ export default function VisitaPublica() {
           body: JSON.stringify({ token }),
         });
         if (!r.ok) {
-          const cuerpo = await r.json().catch(() => null);
-          fijar({
-            tipo: "error",
-            mensaje: typeof cuerpo?.detail === "string" ? cuerpo.detail : `No se pudo abrir el plan (${r.status}).`,
+          const body = await r.json().catch(() => null);
+          set({
+            type: "error",
+            message: typeof body?.detail === "string" ? body.detail : `No se pudo abrir el plan (${r.status}).`,
           });
           return;
         }
-        fijar({ tipo: "listo", plan: (await r.json()) as PlanPublico });
+        set({ type: "listo", plan: (await r.json()) as PublicPlan });
       } catch {
-        fijar({ tipo: "error", mensaje: "Sin conexión con el servidor. Intente de nuevo con señal." });
+        set({ type: "error", message: "Sin conexión con el servidor. Intente de nuevo con señal." });
       }
     })();
     return () => {
-      vivo = false;
+      live = false;
     };
   }, []);
 
@@ -95,7 +95,7 @@ export default function VisitaPublica() {
         <h1 className="text-[19px] font-bold tracking-[-0.01em]">Plan de visita de campo</h1>
       </header>
 
-      {estado.tipo === "cargando" && (
+      {status.type === "cargando" && (
         <div aria-live="polite">
           <p className="text-[13px] text-fg-muted">Abriendo el plan…</p>
           <div className="mt-1.5 h-0.5 w-full overflow-hidden rounded bg-line">
@@ -104,49 +104,49 @@ export default function VisitaPublica() {
         </div>
       )}
 
-      {estado.tipo === "error" && (
+      {status.type === "error" && (
         <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 font-bold text-surface-base" data-testid="visita-error">
-          ■ {estado.mensaje}
+          ■ {status.message}
         </p>
       )}
 
-      {estado.tipo === "listo" && <Plan plan={estado.plan} />}
+      {status.type === "listo" && <Plan plan={status.plan} />}
     </div>
   );
 }
 
-function Plan({ plan }: { plan: PlanPublico }) {
-  const hora = String(plan.simulacion.hora).padStart(2, "0");
+function Plan({ plan }: { plan: PublicPlan }) {
+  const hour = String(plan.simulation.hour).padStart(2, "0");
   return (
     <>
       <section className="rounded-lg bg-surface-card p-4" data-testid="visita-publica">
-        <h2 className="text-[17px] font-bold">{plan.nombre}</h2>
+        <h2 className="text-[17px] font-bold">{plan.name}</h2>
         <p className="text-fg-muted">
-          Red {plan.red} · visita prevista {fmtDateTime(plan.fecha_visita)} · {plan.puntos.length} puntos
+          Red {plan.network} · visita prevista {fmtDateTime(plan.visit_date)} · {plan.points.length} puntos
         </p>
-        {plan.notas && <p className="mt-2">{plan.notas}</p>}
+        {plan.notes && <p className="mt-2">{plan.notes}</p>}
         <p className="mt-2 text-[13px] text-fg-muted">
           Solo lectura. Las lecturas se registran en /campo contra este plan o se entregan a la oficina para
-          transcribirlas. Enlace vigente hasta {fmtDateTime(plan.enlace_vence_en)}.
+          transcribirlas. Enlace vigente hasta {fmtDateTime(plan.link_expires_at)}.
         </p>
-        {plan.simulacion.vigente ? (
+        {plan.simulation.is_current ? (
           <p className="mt-2 text-[13px] text-fg-muted">
-            Presión esperada: simulación del modelo a las {hora}:00 con su banda; no es una medición. Anote lo que marque
+            Presión esperada: simulación del modelo a las {hour}:00 con su banda; no es una medición. Anote lo que marque
             el instrumento.
           </p>
         ) : (
-          <p className="mt-2 font-bold text-status-warning">▲ {plan.simulacion.motivo ?? "Sin simulación para esa hora"}</p>
+          <p className="mt-2 font-bold text-status-warning">▲ {plan.simulation.reason ?? "Sin simulación para esa hora"}</p>
         )}
       </section>
 
       <ol className="flex flex-col gap-3">
-        {plan.puntos.map((p) => (
-          <li key={p.numero} className="rounded-lg bg-surface-card p-4" data-testid="visita-punto">
+        {plan.points.map((p) => (
+          <li key={p.number} className="rounded-lg bg-surface-card p-4" data-testid="visita-punto">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-[17px] font-bold">
-                {p.numero}. <span className="font-mono">{p.nodo_id}</span>
+                {p.number}. <span className="font-mono">{p.node_id}</span>
               </h3>
-              <span className="text-[13px] text-fg-muted">{p.instrumento}</span>
+              <span className="text-[13px] text-fg-muted">{p.instrument}</span>
             </div>
             {p.lat != null && p.lon != null ? (
               <a
@@ -158,22 +158,22 @@ function Plan({ plan }: { plan: PlanPublico }) {
             ) : (
               <p className="mt-1 text-fg-muted">Sin ubicación</p>
             )}
-            <p className="mt-1">{p.acceso ?? <span className="text-fg-muted">Sin indicación de acceso</span>}</p>
+            <p className="mt-1">{p.access ?? <span className="text-fg-muted">Sin indicación de acceso</span>}</p>
             <p className="mt-2 metric-value">
-              {p.presion_esperada_mca != null ? (
+              {p.expected_pressure_mwc != null ? (
                 <>
-                  Presión esperada <strong className="text-[19px]">{fmtNum(p.presion_esperada_mca, 1)} mca</strong>{" "}
+                  Presión esperada <strong className="text-[19px]">{fmtNum(p.expected_pressure_mwc, 1)} mca</strong>{" "}
                   <span className="text-fg-muted">
-                    (banda {fmtNum(p.banda_min_mca, 1)}–{fmtNum(p.banda_max_mca, 1)} mca)
+                    (banda {fmtNum(p.band_min_mwc, 1)}–{fmtNum(p.band_max_mwc, 1)} mca)
                   </span>
                 </>
               ) : (
                 <span className="text-fg-muted">Sin simulación para esa hora</span>
               )}
             </p>
-            {p.motivos.length > 0 && (
+            {p.reasons.length > 0 && (
               <ul className="mt-2 list-disc pl-5 text-[13px] text-fg-muted">
-                {p.motivos.map((m, i) => <li key={i}>{m}</li>)}
+                {p.reasons.map((m, i) => <li key={i}>{m}</li>)}
               </ul>
             )}
           </li>

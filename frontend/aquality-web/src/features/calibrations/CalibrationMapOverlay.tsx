@@ -3,17 +3,17 @@
 
 import { useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
-import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
-import type { DetalleCalibracion } from "@/hooks/useCalibrations";
+import { SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
+import { useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
+import type { CalibrationDetail } from "@/hooks/useCalibrations";
 
 const SRC = "calibracion-nodos";
 
 // Anillo neutro en "resultados" (encima de la red) y ▲ en "símbolos": el orden
 // no depende de cuándo llegue cada cosa (ver lib/maplibre/layers.ts).
-const CAPAS: CapaEnGrupo[] = [
+const LAYERS: GroupedLayer[] = [
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
       id: "calibracion-nodos-ajustados", type: "circle", source: SRC,
       paint: {
@@ -23,11 +23,11 @@ const CAPAS: CapaEnGrupo[] = [
     },
   },
   {
-    grupo: "simbolos",
+    group: "simbolos",
     spec: {
-      id: "calibracion-nodos-limitados", type: "symbol", source: SRC, filter: ["==", ["get", "limitado"], true],
-      layout: { "icon-image": "triangle-sdf", "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true },
-      paint: { "icon-color": MAP_COLORS.warning, ...HALO_SIMBOLO },
+      id: "calibracion-nodos-limitados", type: "symbol", source: SRC, filter: ["==", ["get", "limited"], true],
+      layout: { "icon-image": "triangle-sdf", "icon-size": STATUS_SIZE, "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-color": MAP_COLORS.warning, ...SYMBOL_HALO },
     },
   },
 ];
@@ -38,23 +38,23 @@ const CAPAS: CapaEnGrupo[] = [
  * limitó al rango permitido (la facturación pedía más o menos de lo que se
  * aplicó). Lo demás no se dibuja sobre la red.
  */
-export default function CalibracionMapOverlay({ detalle }: { detalle: DetalleCalibracion | null }) {
+export default function CalibrationMapOverlay({ detail }: { detail: CalibrationDetail | null }) {
   const { mapInstance } = useMapInstanceStore();
 
-  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
-    if (!detalle) return null;
+  const data = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!detail) return null;
     return {
       type: "FeatureCollection",
-      features: detalle.nodos
+      features: detail.nodes
         .filter((n) => n.lon != null && n.lat != null)
         .map((n) => ({
           type: "Feature",
           geometry: { type: "Point", coordinates: [n.lon as number, n.lat as number] },
-          properties: { id: n.nodo_id, limitado: n.fue_limitado === true },
+          properties: { id: n.node_id, limited: n.was_clamped === true },
         })),
     };
-  }, [detalle]);
+  }, [detail]);
 
-  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
+  useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
   return null;
 }

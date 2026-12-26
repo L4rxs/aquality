@@ -11,22 +11,22 @@ import {
   flexRender,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Anomalia } from "@/hooks/useAnomalies";
+import { Anomaly } from "@/hooks/useAnomalies";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { AlertOctagon, ShieldAlert, Info, Locate } from "lucide-react";
-import { fmtHoraSegundosDia } from "@/lib/format";
+import { fmtTimeOfDay } from "@/lib/format";
 
 type AnomalyTableProps = {
-  data: Anomalia[];
-  onSelectAnomaly: (anomaly: Anomalia) => void;
+  data: Anomaly[];
+  onSelectAnomaly: (anomaly: Anomaly) => void;
 };
 
 // Tabla virtualizada de anomalías de alta densidad (R10)
 // Etiqueta visible de cada valor del filtro de severidad
-const SEVERIDAD_FILTRO: Record<string, string> = {
+const SEVERITY_FILTER: Record<string, string> = {
   all: "Todas",
   critical: "Crítica",
   warning: "Media",
@@ -40,13 +40,13 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
   const parentRef = useRef<HTMLDivElement>(null);
 
   // Columnas de la tabla
-  const columns = useMemo<ColumnDef<Anomalia>[]>(
+  const columns = useMemo<ColumnDef<Anomaly>[]>(
     () => [
       {
-        accessorKey: "tipo",
+        accessorKey: "type",
         header: "Tipo",
         cell: ({ row }) => {
-          const val = row.original.tipo;
+          const val = row.original.type;
           let label = "Anomalía";
           let color = "text-fg-muted";
           
@@ -72,11 +72,11 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "nodo_id",
+        accessorKey: "node_id",
         header: "Nodo",
         cell: ({ row }) => (
           <span className="font-mono text-xs font-bold text-fg">
-            {row.original.nodo_id}
+            {row.original.node_id}
           </span>
         ),
       },
@@ -100,10 +100,10 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "severidad",
+        accessorKey: "severity",
         header: "Severidad",
         cell: ({ row }) => {
-          const sev = row.original.severidad;
+          const sev = row.original.severity;
           if (sev === "critical") {
             return (
               <Badge className="bg-status-alarm/15 text-status-alarm border border-status-alarm/25 text-xs font-bold py-0.5 px-2 hover:bg-status-alarm/15">
@@ -126,12 +126,12 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "creada_en",
+        accessorKey: "created_at",
         header: "Detectada",
         cell: ({ row }) => {
           return (
             <span className="text-xs text-fg-muted tabular-nums">
-              {fmtHoraSegundosDia(row.original.creada_en)}
+              {fmtTimeOfDay(row.original.created_at)}
             </span>
           );
         },
@@ -161,15 +161,15 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
   const filteredData = useMemo(() => {
     return data.filter((item) => {
       // Filtro de severidad
-      if (severityFilter !== "all" && item.severidad !== severityFilter) {
+      if (severityFilter !== "all" && item.severity !== severityFilter) {
         return false;
       }
       // Filtro global de texto (búsqueda por ID de nodo o descripción)
       if (globalFilter) {
         const query = globalFilter.toLowerCase();
-        const inNode = item.nodo_id.toLowerCase().includes(query);
-        const inDesc = item.descripcion.toLowerCase().includes(query);
-        const inType = item.tipo.toLowerCase().includes(query);
+        const inNode = item.node_id.toLowerCase().includes(query);
+        const inDesc = item.description.toLowerCase().includes(query);
+        const inType = item.type.toLowerCase().includes(query);
         return inNode || inDesc || inType;
       }
       return true;
@@ -216,7 +216,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         <Select value={severityFilter} onValueChange={(val) => setSeverityFilter(val ?? "all")}>
           <SelectTrigger className="w-32 bg-surface-base/40 border-fg/10 text-xs text-fg h-8 focus:ring-steel">
             <SelectValue placeholder="Severidad">
-              {(value: string) => SEVERIDAD_FILTRO[value] ?? "Todas"}
+              {(value: string) => SEVERITY_FILTER[value] ?? "Todas"}
             </SelectValue>
           </SelectTrigger>
           <SelectContent className="bg-surface-card text-fg border-fg/10 text-xs">

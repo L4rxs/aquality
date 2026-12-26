@@ -8,21 +8,21 @@ import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "l
 import { motion, useReducedMotion } from "framer-motion";
 import ModuleLauncher from "@/components/layout/ModuleLauncher";
 import { groupsForRole, moduleForPath, type Module } from "@/components/layout/modules";
-import { MOVIMIENTO } from "@/lib/motion";
+import { MOTION } from "@/lib/motion";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useAnomalias } from "@/hooks/useAnomalies";
-import { useEstadoPresion } from "@/hooks/usePressureStatus";
-import { useRedes } from "@/hooks/useNetworks";
-import InsigniaDemostracion from "@/components/DemoBadge";
-import { useUsuarioActual } from "@/hooks/useCurrentUser";
-import { NOMBRE_ROL } from "@/hooks/useUsers";
-import { cerrarSesion } from "@/lib/api/client";
+import { useAnomalies } from "@/hooks/useAnomalies";
+import { usePressureStatus } from "@/hooks/usePressureStatus";
+import { useNetworks } from "@/hooks/useNetworks";
+import DemoBadge from "@/components/DemoBadge";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { ROLE_NAME } from "@/hooks/useUsers";
+import { logOut } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
-import { instanteColombia } from "@/lib/format";
+import { colombiaInstant } from "@/lib/format";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,11 +33,11 @@ import {
 
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
-const RUTAS_CON_RED = ["/watermain", "/contingency", "/calibrations", "/visits", "/water-balance"];
+const NETWORK_ROUTES = ["/watermain", "/contingency", "/calibrations", "/visits", "/water-balance"];
 
 /** Primeras letras de hasta dos palabras del nombre. */
-function iniciales(nombre: string): string {
-  return nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+function initials(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 }
 
 /**
@@ -53,29 +53,29 @@ type TopBarProps = {
 
 export default function TopBar({ floating = true, requireNetwork: requireProp = false }: TopBarProps) {
   const pathname = usePathname();
-  const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
+  const requireNetwork = requireProp || NETWORK_ROUTES.includes(pathname);
   // Firma, Usuarios y Accesos dependen del rol; el backend los exige igual.
-  const { data: usuario } = useUsuarioActual();
-  const grupos = useMemo(() => groupsForRole(usuario?.rol_nombre), [usuario?.rol_nombre]);
+  const { data: user } = useCurrentUser();
+  const groups = useMemo(() => groupsForRole(user?.role_name), [user?.role_name]);
   // Se guarda la ruta en la que se abrió: si la ruta cambia (p. ej. por el chip de alarmas), queda cerrado.
-  const nombreCuenta = usuario?.nombre_completo || usuario?.username || "usuario";
-  const [lanzadorEn, setLanzadorEn] = useState<string | null>(null);
-  const lanzadorAbierto = lanzadorEn === pathname;
+  const accountName = user?.full_name || user?.username || "usuario";
+  const [launcherAt, setLauncherAt] = useState<string | null>(null);
+  const launcherOpen = launcherAt === pathname;
   // Módulo recién elegido: la pastilla lo muestra mientras la ruta termina de cambiar.
   // Se guarda con la ruta desde la que se eligió: al cambiar la ruta deja de aplicar.
-  const [elegido, setElegido] = useState<{ modulo: Module; desde: string } | null>(null);
-  const deRuta = moduleForPath(pathname, grupos);
-  const moduloActivo = elegido && elegido.desde === pathname ? elegido.modulo : deRuta;
-  const reducir = useReducedMotion() ?? false;
+  const [chosen, setChosen] = useState<{ module: Module; from: string } | null>(null);
+  const fromPath = moduleForPath(pathname, groups);
+  const activeModule = chosen && chosen.from === pathname ? chosen.module : fromPath;
+  const reduce = useReducedMotion() ?? false;
   // Con el lanzador abierto, el reloj y la cuenta se desvanecen; las alarmas nunca.
-  const secundario = {
-    animate: { opacity: lanzadorAbierto ? 0 : 1 },
-    transition: reducir ? { duration: 0 } : MOVIMIENTO.normal,
-    style: { pointerEvents: lanzadorAbierto ? ("none" as const) : undefined },
-    "aria-hidden": lanzadorAbierto || undefined,
+  const secondary = {
+    animate: { opacity: launcherOpen ? 0 : 1 },
+    transition: reduce ? { duration: 0 } : MOTION.normal,
+    style: { pointerEvents: launcherOpen ? ("none" as const) : undefined },
+    "aria-hidden": launcherOpen || undefined,
   };
   const router = useRouter();
-  const idAvisoDemo = useId();
+  const demoNoticeId = useId();
 
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);
   const setAlarmCount = useUIStore((s) => s.setAlarmCount);
@@ -85,33 +85,33 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const simulationHour = useScenarioStore((s) => s.simulationHour);
 
   // Solo redes reales del backend (sin lista quemada si la API falla)
-  const { data: redes, isError: redesError } = useRedes();
-  const listaRedes = redes ?? [];
-  const redTrabajo = useActiveNetworkId();
-  const networkId = requireNetwork ? redTrabajo : selectedNetworkId;
-  const redActiva = listaRedes.find((r) => r.id === networkId);
+  const { data: networks, isError: networksError } = useNetworks();
+  const networksList = networks ?? [];
+  const workNetwork = useActiveNetworkId();
+  const networkId = requireNetwork ? workNetwork : selectedNetworkId;
+  const activeNetwork = networksList.find((r) => r.id === networkId);
 
-  const { data: anomalias } = useAnomalias(networkId);
-  const { data: estadoPresion } = useEstadoPresion(networkId);
+  const { data: anomalies } = useAnomalies(networkId);
+  const { data: pressureStatus } = usePressureStatus(networkId);
 
   // Alarmas vigentes a la hora de simulación, separadas por severidad
-  const conteo = useMemo(() => {
+  const count = useMemo(() => {
     const result = { critical: 0, warning: 0, info: 0 };
-    const simTime = instanteColombia(simulationDate, simulationHour);
-    for (const a of anomalias ?? []) {
-      if (new Date(a.creada_en) <= simTime) result[a.severidad] += 1;
+    const simTime = colombiaInstant(simulationDate, simulationHour);
+    for (const a of anomalies ?? []) {
+      if (new Date(a.created_at) <= simTime) result[a.severity] += 1;
     }
     // Paso 0 de F9: las alertas de presión de la última simulación cuentan con
     // la misma forma que en el mapa (■ bajo la mínima, ▲ sobre la máxima).
-    for (const a of estadoPresion?.alertas ?? []) {
-      result[a.tipo === "presion_baja" ? "critical" : "warning"] += 1;
+    for (const a of pressureStatus?.alerts ?? []) {
+      result[a.type === "presion_baja" ? "critical" : "warning"] += 1;
     }
     return result;
-  }, [anomalias, estadoPresion, simulationDate, simulationHour]);
+  }, [anomalies, pressureStatus, simulationDate, simulationHour]);
 
   useEffect(() => {
-    setAlarmCount(conteo.critical + conteo.warning + conteo.info);
-  }, [conteo, setAlarmCount]);
+    setAlarmCount(count.critical + count.warning + count.info);
+  }, [count, setAlarmCount]);
 
   // Reloj local (hora de Colombia)
   const [time, setTime] = useState<{ hm: string; s: string } | null>(null);
@@ -150,27 +150,27 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           {/* F24a (axe, WCAG 2.5.3): el nombre accesible contiene el texto visible */}
           <span className="sr-only">Seleccionar red hidráulica: </span>
           <span className="max-w-[160px] truncate max-sm:max-w-[84px]">
-            {redActiva
-              ? redActiva.nombre
-              : redesError
+            {activeNetwork
+              ? activeNetwork.name
+              : networksError
               ? "Redes no disponibles"
               : requireNetwork
               ? "Sin red"
               : "Todas las redes"}
           </span>
-          {redActiva?.es_demostracion && (
+          {activeNetwork?.is_demo && (
             <span className="max-sm:hidden">
-              <InsigniaDemostracion />
+              <DemoBadge />
             </span>
           )}
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
           <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-fg-muted">Red / Proyecto</p>
-          <span id={idAvisoDemo} className="sr-only">
+          <span id={demoNoticeId} className="sr-only">
             Red de demostración: no es el modelo del operador
           </span>
-          {!redesError && redes && listaRedes.length === 0 && (
+          {!networksError && networks && networksList.length === 0 && (
             <p className="px-2 py-2 text-fg-muted">Aún no hay redes cargadas</p>
           )}
           {!requireNetwork && (
@@ -179,18 +179,18 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
               {networkId === null && <Check className="h-4 w-4" aria-hidden />}
             </DropdownMenuItem>
           )}
-          {listaRedes.map((r) => (
+          {networksList.map((r) => (
             <DropdownMenuItem
               key={r.id}
               onClick={() => setNetworkId(r.id)}
               // El nombre accesible es el de la red; la insignia queda como descripción
-              aria-label={r.nombre}
-              aria-describedby={r.es_demostracion ? idAvisoDemo : undefined}
+              aria-label={r.name}
+              aria-describedby={r.is_demo ? demoNoticeId : undefined}
               className="flex cursor-pointer items-center justify-between px-2 py-2"
             >
               <span className="flex items-center gap-1.5">
-                {r.nombre}
-                {r.es_demostracion && <InsigniaDemostracion />}
+                {r.name}
+                {r.is_demo && <DemoBadge />}
               </span>
               {networkId === r.id && <Check className="h-4 w-4" aria-hidden />}
             </DropdownMenuItem>
@@ -209,48 +209,48 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
 
       {/* Módulo actual y lanzador de módulos (F24b) */}
       <ModuleLauncher
-        groups={grupos}
-        active={moduloActivo}
-        open={lanzadorAbierto}
-        navigating={!!elegido && elegido.desde === pathname && elegido.modulo.path !== deRuta?.path}
+        groups={groups}
+        active={activeModule}
+        open={launcherOpen}
+        navigating={!!chosen && chosen.from === pathname && chosen.module.path !== fromPath?.path}
         networkId={networkId}
-        networkName={redActiva?.nombre ?? (networkId === null ? "Todas las redes" : "Red sin nombre disponible")}
-        onOpenChange={(abierto) => setLanzadorEn(abierto ? pathname : null)}
+        networkName={activeNetwork?.name ?? (networkId === null ? "Todas las redes" : "Red sin nombre disponible")}
+        onOpenChange={(open) => setLauncherAt(open ? pathname : null)}
         onSelect={(m) => {
-          setElegido({ modulo: m, desde: pathname });
-          setLanzadorEn(null);
+          setChosen({ module: m, from: pathname });
+          setLauncherAt(null);
         }}
       />
       <div className="flex-1" />
 
       {/* Estado: alarmas, conexión, hora */}
       <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
-        {conteo.critical > 0 && (
+        {count.critical > 0 && (
           <Link
             href="/map"
-            onClick={() => setLanzadorEn(null)}
+            onClick={() => setLauncherAt(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-alarm px-3 font-bold text-surface-base"
-            aria-label={`${conteo.critical} alarmas críticas. Ver en el mapa`}
+            aria-label={`${count.critical} alarmas críticas. Ver en el mapa`}
           >
             <span aria-hidden>■</span>
-            <span className="tabular-nums">{conteo.critical}</span>
+            <span className="tabular-nums">{count.critical}</span>
           </Link>
         )}
-        {conteo.warning > 0 && (
+        {count.warning > 0 && (
           <Link
             href="/map"
-            onClick={() => setLanzadorEn(null)}
+            onClick={() => setLauncherAt(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-warning px-3 font-semibold text-status-warning"
-            aria-label={`${conteo.warning} advertencias. Ver en el mapa`}
+            aria-label={`${count.warning} advertencias. Ver en el mapa`}
           >
             <span aria-hidden>▲</span>
-            <span className="tabular-nums">{conteo.warning}</span>
+            <span className="tabular-nums">{count.warning}</span>
           </Link>
         )}
-        {conteo.critical === 0 && conteo.warning === 0 && (
+        {count.critical === 0 && count.warning === 0 && (
           <span className="hidden text-sm text-fg-muted lg:inline">
             {/* "Sin alarmas" solo si de verdad se consultaron las de una red */}
-            {networkId === null ? "Elija una red para ver sus alarmas" : anomalias && estadoPresion ? "Sin alarmas" : ""}
+            {networkId === null ? "Elija una red para ver sus alarmas" : anomalies && pressureStatus ? "Sin alarmas" : ""}
           </span>
         )}
 
@@ -269,7 +269,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           </span>
         )}
 
-        <motion.span {...secundario} data-testid="reloj" className="hidden text-xl font-semibold tabular-nums md:inline">
+        <motion.span {...secondary} data-testid="reloj" className="hidden text-xl font-semibold tabular-nums md:inline">
           <span className="sr-only">Hora de Colombia: </span>
           {time ? (
             <>
@@ -282,19 +282,19 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         </motion.span>
 
         {/* Cuenta */}
-        <motion.div {...secundario}>
+        <motion.div {...secondary}>
         <DropdownMenu>
           <DropdownMenuTrigger
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
           >
             {/* Las iniciales son decorativas; el nombre accesible es el texto oculto (WCAG 2.5.3) */}
-            <span aria-hidden>{iniciales(nombreCuenta)}</span>
-            <span className="sr-only">Cuenta de {nombreCuenta}</span>
+            <span aria-hidden>{initials(accountName)}</span>
+            <span className="sr-only">Cuenta de {accountName}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60 border border-line bg-surface-raised text-sm text-fg">
             <div className="px-2 py-2">
-              <div className="font-semibold">{nombreCuenta}</div>
-              <div className="text-fg-muted">{usuario ? (NOMBRE_ROL as Record<string, string>)[usuario.rol_nombre] ?? usuario.rol_nombre : "Sesión activa"}</div>
+              <div className="font-semibold">{accountName}</div>
+              <div className="text-fg-muted">{user ? (ROLE_NAME as Record<string, string>)[user.role_name] ?? user.role_name : "Sesión activa"}</div>
             </div>
             <DropdownMenuSeparator className="bg-line" />
             <DropdownMenuItem onClick={() => router.push("/overview")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
@@ -304,7 +304,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             <DropdownMenuItem
               onClick={async () => {
                 // Revoca la sesión en el servidor (F2) antes de volver al login
-                await cerrarSesion();
+                await logOut();
                 router.push("/login");
               }}
               className="flex cursor-pointer items-center gap-2 px-2 py-2"

@@ -2,21 +2,21 @@
 import React from "react";
 import { fmtInt } from "@/lib/format";
 
-/** Progreso que informa el servidor para una tarea larga (GET /tareas/{id}). */
-export type ProgresoTarea = {
+/** Progreso que informa el servidor para una tarea larga (GET /tasks/{id}). */
+export type TaskProgress = {
   /** 0–100; 0 mientras la tarea no ha informado ninguna etapa. */
-  porcentaje: number;
+  percentage: number;
   /** Texto de la etapa en curso, tal como lo escribe la tarea ("Construyendo el PDF"). */
-  mensaje: string | null;
+  message: string | null;
   /** La tarea aún espera un worker libre. */
-  enCola?: boolean;
+  queueName?: boolean;
 };
 
-/** Progreso a partir de la respuesta de GET /tareas/{id}. */
-export function progresoDeTarea(
-  t: { state?: string | null; progress?: number | null; mensaje?: string | null } | null | undefined
-): ProgresoTarea {
-  return { porcentaje: t?.progress ?? 0, mensaje: t?.mensaje ?? null, enCola: !t || t.state === "PENDING" };
+/** Progreso a partir de la respuesta de GET /tasks/{id}. */
+export function taskProgress(
+  t: { state?: string | null; progress?: number | null; message?: string | null } | null | undefined
+): TaskProgress {
+  return { percentage: t?.progress ?? 0, message: t?.message ?? null, queueName: !t || t.state === "PENDING" };
 }
 
 /**
@@ -25,34 +25,34 @@ export function progresoDeTarea(
  * "En cola…" o "Iniciando…". No inventa avance: el ancho es el porcentaje que
  * publicó el servidor.
  */
-export default function BarraProgreso({ titulo, progreso }: { titulo: string; progreso: ProgresoTarea }) {
-  const determinada = progreso.porcentaje > 0;
-  const texto = progreso.mensaje ?? (progreso.enCola ? "En cola, esperando un worker libre…" : "Iniciando…");
+export default function ProgressBar({ title, progress }: { title: string; progress: TaskProgress }) {
+  const determined = progress.percentage > 0;
+  const text = progress.message ?? (progress.queueName ? "En cola, esperando un worker libre…" : "Iniciando…");
   return (
     <div className="flex flex-col gap-1.5" aria-live="polite">
       <div className="flex items-baseline justify-between gap-3 text-[13px]">
-        <span className="font-semibold text-fg">{titulo}</span>
-        {determinada && <span className="metric-value text-fg-muted">{fmtInt(progreso.porcentaje)} %</span>}
+        <span className="font-semibold text-fg">{title}</span>
+        {determined && <span className="metric-value text-fg-muted">{fmtInt(progress.percentage)} %</span>}
       </div>
       <div
         role="progressbar"
-        aria-label={titulo}
+        aria-label={title}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={determinada ? progreso.porcentaje : undefined}
-        aria-valuetext={determinada ? `${fmtInt(progreso.porcentaje)} %: ${texto}` : texto}
+        aria-valuenow={determined ? progress.percentage : undefined}
+        aria-valuetext={determined ? `${fmtInt(progress.percentage)} %: ${text}` : text}
         className="relative h-1.5 w-full overflow-hidden rounded-full bg-surface-raised"
       >
-        {determinada ? (
+        {determined ? (
           <div
             className="h-full rounded-full bg-fg transition-[width] duration-[var(--duration-slow)] ease-[var(--ease-out-expo)]"
-            style={{ width: `${progreso.porcentaje}%` }}
+            style={{ width: `${progress.percentage}%` }}
           />
         ) : (
           <div className="barra-indeterminada absolute inset-y-0 w-1/3 rounded-full bg-fg-muted" />
         )}
       </div>
-      <span className="text-[13px] text-fg-muted">{texto}</span>
+      <span className="text-[13px] text-fg-muted">{text}</span>
     </div>
   );
 }

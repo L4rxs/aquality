@@ -2,34 +2,34 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-// F5: la IA solo trabaja sobre telemetría real. GET /ia/estado dice, por red,
+// F5: la IA solo trabaja sobre telemetría real. GET /ai/status dice, por red,
 // si hay sensores suficientes para detectar anomalías y para pronosticar.
 
-export const SIN_SENSORES_DETECCION = "Sin datos de sensores: la detección requiere telemetría real";
-export const SIN_SENSORES_PRONOSTICO = "Sin datos de sensores: el pronóstico requiere telemetría real";
+export const NO_DETECTION_SENSORS = "Sin datos de sensores: la detección requiere telemetría real";
+export const NO_FORECAST_SENSORS = "Sin datos de sensores: el pronóstico requiere telemetría real";
 
-type Cobertura = {
-  sensores: number;
-  sensores_suficientes: number;
-  horas_max: number;
-  horas_requeridas: number;
-  ventana_dias: number;
-  desde: string | null;
-  hasta: string | null;
+type Coverage = {
+  sensors: number;
+  enough_sensors: number;
+  max_hours: number;
+  required_hours: number;
+  window_days: number;
+  since: string | null;
+  until: string | null;
 };
 
-export type EstadoIA = {
-  red_id: number;
-  fuente: string;
-  deteccion: { disponible: boolean; mensaje: string | null; presion: Cobertura };
-  pronostico: { disponible: boolean; mensaje: string | null; caudal: Cobertura };
+export type AiStatus = {
+  network_id: number;
+  source: string;
+  detection: { is_available: boolean; message: string | null; pressure: Coverage };
+  forecast: { is_available: boolean; message: string | null; flow: Coverage };
 };
 
-export function useEstadoIA(redId: number | null | undefined) {
-  return useQuery<EstadoIA>({
-    queryKey: ["estado-ia", redId],
-    queryFn: async () => (await apiClient.get<EstadoIA>("/ia/estado", { params: { red_id: redId } })).data,
-    enabled: redId != null,
+export function useAiStatus(networkId: number | null | undefined) {
+  return useQuery<AiStatus>({
+    queryKey: ["ai-status", networkId],
+    queryFn: async () => (await apiClient.get<AiStatus>("/ai/status", { params: { network_id: networkId } })).data,
+    enabled: networkId != null,
     refetchInterval: 300000,
     staleTime: 120000,
   });

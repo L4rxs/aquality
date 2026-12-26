@@ -5,11 +5,11 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
 // F27: perfil profesional, firma electrónica de documentos y aval de reglas (admin e ingeniero).
-const FirmaPanel = dynamic(() => import("@/features/signatures/SignaturePanel"), {
+const SignaturePanel = dynamic(() => import("@/features/signatures/SignaturePanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={520} />,
 });
 
-export default function FirmaPage() {
-  return <FirmaPanel />;
+export default function SignaturePage() {
+  return <SignaturePanel />;
 }

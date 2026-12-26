@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useEffect } from "react";
 import type maplibregl from "maplibre-gl";
-import { capasFlujo, CLASES_VELOCIDAD, FASES_RAYA, idFlujo, OPACIDAD_FLUJO, type SentidoFlujo } from "@/lib/maplibre/styles";
-import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/layers";
+import { flowLayers, VELOCITY_CLASSES, DASH_PHASES, flowId, FLOW_OPACITY, type FlowDirection } from "@/lib/maplibre/styles";
+import { layersReady, NETWORK_READY_EVENT } from "@/lib/maplibre/layers";
 
 /**
  * F24c (D-M2-12): el flujo avanza a pasos fijos de `PASO_FLUJO_MS` (10 por segundo) y todas
@@ -10,17 +10,17 @@ import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/layers";
  * fases/s, desfasadas) y el mapa se volvía a dibujar entero unas 26 veces por segundo, con
  * todos sus símbolos; ahora como mucho 10. Las fases por segundo dividen a 10.
  */
-export const PASO_FLUJO_MS = 100;
+export const FLOW_STEP_MS = 100;
 
 /** Fases por segundo de cada clase de velocidad: más rápido el agua, más rápida la raya. */
-export const FASES_POR_SEGUNDO: Record<number, number> = { 1: 2, 2: 5, 3: 10 };
+export const PHASES_PER_SECOND: Record<number, number> = { 1: 2, 2: 5, 3: 10 };
 
 /** Fase de la raya para un instante (ms), una clase y un sentido (cuantizado a `PASO_FLUJO_MS`). */
-export function faseEn(ms: number, clase: number, sentido: SentidoFlujo): number {
-  const n = FASES_RAYA.length;
-  const paso = Math.floor(ms / PASO_FLUJO_MS);
-  const i = Math.floor((paso * PASO_FLUJO_MS * FASES_POR_SEGUNDO[clase]) / 1000) % n;
-  return sentido === "pos" ? i : (n - i) % n;
+export function phaseIn(ms: number, speedClass: number, direction: FlowDirection): number {
+  const n = DASH_PHASES.length;
+  const step = Math.floor(ms / FLOW_STEP_MS);
+  const i = Math.floor((step * FLOW_STEP_MS * PHASES_PER_SECOND[speedClass]) / 1000) % n;
+  return direction === "pos" ? i : (n - i) % n;
 }
 
 /**
@@ -29,59 +29,59 @@ export function faseEn(ms: number, clase: number, sentido: SentidoFlujo): number
  * pestaña visible; si dos ventanas seguidas de 2 s quedan bajo `FPS_MINIMO`, el
  * equipo no da para animar y se pasa a flechas fijas el resto de la sesión.
  */
-export const FPS_MINIMO = 50;
-export const VENTANA_FPS_MS = 2000;
-export const VENTANAS_LENTAS = 2;
-const CLAVE_DEGRADADO = "aq-flujo-flechas";
+export const MIN_FPS = 50;
+export const FPS_WINDOW_MS = 2000;
+export const SLOW_WINDOWS = 2;
+const DEGRADED_KEY = "aq-flujo-flechas";
 
-export type EstadoFlujo = "animado" | "flechas-movimiento-reducido" | "flechas-equipo-lento" | "apagado";
+export type FlowStatus = "animado" | "flechas-movimiento-reducido" | "flechas-equipo-lento" | "apagado";
 
 /** Lleva la cuenta de las ventanas de fps; `true` cuando hay que dejar de animar. */
-export function crearVigilanteFps(
-  minimo = FPS_MINIMO,
-  ventanaMs = VENTANA_FPS_MS,
-  lentas = VENTANAS_LENTAS,
-  alMedir?: (fps: number) => void
+export function createFpsWatcher(
+  minimum = MIN_FPS,
+  windowMs = FPS_WINDOW_MS,
+  slow = SLOW_WINDOWS,
+  onMeasure?: (fps: number) => void
 ) {
-  let inicio = -1;
-  let cuadros = 0;
-  let seguidas = 0;
+  let start = -1;
+  let frames = 0;
+  let consecutive = 0;
   return {
     /** Un cuadro en el instante `t` (ms). `valido` = mapa quieto y pestaña visible. */
-    cuadro(t: number, valido: boolean): boolean {
-      if (!valido) {
-        inicio = -1;
-        cuadros = 0;
+    frame(t: number, isValid: boolean): boolean {
+      if (!isValid) {
+        start = -1;
+        frames = 0;
         return false;
       }
-      if (inicio < 0) {
-        inicio = t;
-        cuadros = 0;
+      if (start < 0) {
+        start = t;
+        frames = 0;
         return false;
       }
-      cuadros++;
-      if (t - inicio < ventanaMs) return false;
-      const fps = (cuadros * 1000) / (t - inicio);
-      alMedir?.(fps);
-      seguidas = fps < minimo ? seguidas + 1 : 0;
-      inicio = t;
-      cuadros = 0;
-      return seguidas >= lentas;
+      frames++;
+      if (t - start < windowMs) return false;
+      const fps = (frames * 1000) / (t - start);
+      onMeasure?.(fps);
+      consecutive = fps < minimum ? consecutive + 1 : 0;
+      start = t;
+      frames = 0;
+      return consecutive >= slow;
     },
   };
 }
 
-function equipoLento(): boolean {
+function slowDevice(): boolean {
   try {
-    return typeof window !== "undefined" && window.sessionStorage.getItem(CLAVE_DEGRADADO) === "1";
+    return typeof window !== "undefined" && window.sessionStorage.getItem(DEGRADED_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-function marcarEquipoLento(): void {
+function markSlowDevice(): void {
   try {
-    window.sessionStorage.setItem(CLAVE_DEGRADADO, "1");
+    window.sessionStorage.setItem(DEGRADED_KEY, "1");
   } catch {
     // Sin sessionStorage: se vuelve a medir en la próxima carga
   }
@@ -90,9 +90,9 @@ function marcarEquipoLento(): void {
 /**
  * F24c (D-M2-12): con `localStorage["aq-flujo-medir"] = "1"` el vigilante mide pero no apaga
  * la animación, para medir los fps del flujo animado en un equipo (diagnóstico; ver
- * docs/verificaciones). Los fps de la última ventana quedan en `dataset.aqFlujoFps`.
+ * docs/verificaciones). Los fps de la última ventana quedan en `dataset.aqFlowFps`.
  */
-function soloMedir(): boolean {
+function measureOnly(): boolean {
   try {
     return typeof window !== "undefined" && window.localStorage.getItem("aq-flujo-medir") === "1";
   } catch {
@@ -100,16 +100,16 @@ function soloMedir(): boolean {
   }
 }
 
-function publicarFps(fps: number): void {
-  if (typeof document !== "undefined") document.documentElement.dataset.aqFlujoFps = fps.toFixed(1);
+function publishFps(fps: number): void {
+  if (typeof document !== "undefined") document.documentElement.dataset.aqFlowFps = fps.toFixed(1);
 }
 
-/** Estado del flujo, en `document.documentElement.dataset.aqFlujo` (pruebas y diagnóstico). */
-function publicarEstado(estado: EstadoFlujo): void {
-  if (typeof document !== "undefined") document.documentElement.dataset.aqFlujo = estado;
+/** Estado del flujo, en `document.documentElement.dataset.aqFlow` (pruebas y diagnóstico). */
+function publishStatus(status: FlowStatus): void {
+  if (typeof document !== "undefined") document.documentElement.dataset.aqFlow = status;
 }
 
-export function prefiereMovimientoReducido(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
@@ -125,83 +125,83 @@ export function prefiereMovimientoReducido(): boolean {
  * muestra flechas fijas con el mismo sentido. `activo` (capa de tuberías
  * visible) apaga ambas cosas.
  */
-export function useFlujoAnimado(map: maplibregl.Map | null, activo: boolean): void {
+export function useAnimatedFlow(map: maplibregl.Map | null, isActive: boolean): void {
   useEffect(() => {
     if (!map) return;
-    const consulta = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
-    let cuadro = 0;
+    const query = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
+    let frame = 0;
     /** Fase encendida de cada familia (clave `sentido-clase`). */
-    const encendida = new Map<string, number>();
+    const on = new Map<string, number>();
 
-    const medir = soloMedir();
-    const vigilante = crearVigilanteFps(FPS_MINIMO, VENTANA_FPS_MS, VENTANAS_LENTAS, publicarFps);
-    const flechas = () => consulta?.matches === true || (!medir && equipoLento());
-    let ultimoPaso = -1;
+    const measure = measureOnly();
+    const watcher = createFpsWatcher(MIN_FPS, FPS_WINDOW_MS, SLOW_WINDOWS, publishFps);
+    const arrows = () => query?.matches === true || (!measure && slowDevice());
+    let lastStep = -1;
 
-    const visibilidad = () => {
-      publicarEstado(
-        !activo ? "apagado" : consulta?.matches ? "flechas-movimiento-reducido" : !medir && equipoLento() ? "flechas-equipo-lento" : "animado"
+    const visibility = () => {
+      publishStatus(
+        !isActive ? "apagado" : query?.matches ? "flechas-movimiento-reducido" : !measure && slowDevice() ? "flechas-equipo-lento" : "animado"
       );
-      if (!capasListas(map)) return;
-      const reducido = flechas();
-      const ver = activo && !reducido ? "visible" : "none";
-      for (const c of capasFlujo) {
-        if (map.getLayer(c.id) && map.getLayoutProperty(c.id, "visibility") !== ver) map.setLayoutProperty(c.id, "visibility", ver);
+      if (!layersReady(map)) return;
+      const reduced = arrows();
+      const view = isActive && !reduced ? "visible" : "none";
+      for (const c of flowLayers) {
+        if (map.getLayer(c.id) && map.getLayoutProperty(c.id, "visibility") !== view) map.setLayoutProperty(c.id, "visibility", view);
       }
       if (map.getLayer("flujo-flechas")) {
-        map.setLayoutProperty("flujo-flechas", "visibility", activo && reducido ? "visible" : "none");
+        map.setLayoutProperty("flujo-flechas", "visibility", isActive && reduced ? "visible" : "none");
       }
     };
 
-    const animar = (ms: number) => {
-      const lento = vigilante.cuadro(ms, document.visibilityState === "visible" && !map.isMoving() && map.areTilesLoaded());
-      if (lento && !medir) {
+    const animate = (ms: number) => {
+      const slow = watcher.frame(ms, document.visibilityState === "visible" && !map.isMoving() && map.areTilesLoaded());
+      if (slow && !measure) {
         // El equipo no sostiene la animación: flechas fijas el resto de la sesión
-        marcarEquipoLento();
-        visibilidad();
+        markSlowDevice();
+        visibility();
         return;
       }
-      cuadro = requestAnimationFrame(animar);
+      frame = requestAnimationFrame(animate);
       // Solo se toca el estilo (y el mapa se redibuja) cuando cambia el paso
-      const paso = Math.floor(ms / PASO_FLUJO_MS);
-      if (paso === ultimoPaso) return;
-      ultimoPaso = paso;
-      if (!capasListas(map)) return;
-      for (const sentido of ["pos", "neg"] as const) {
-        for (const { clase } of CLASES_VELOCIDAD) {
-          const familia = `${sentido}-${clase}`;
-          const fase = faseEn(ms, clase, sentido);
-          const antes = encendida.get(familia);
-          if (antes === fase) continue;
-          const nueva = idFlujo(sentido, clase, fase);
-          if (!map.getLayer(nueva)) continue;
+      const step = Math.floor(ms / FLOW_STEP_MS);
+      if (step === lastStep) return;
+      lastStep = step;
+      if (!layersReady(map)) return;
+      for (const direction of ["pos", "neg"] as const) {
+        for (const { class: speedClass } of VELOCITY_CLASSES) {
+          const family = `${direction}-${speedClass}`;
+          const phase = phaseIn(ms, speedClass, direction);
+          const before = on.get(family);
+          if (before === phase) continue;
+          const newOne = flowId(direction, speedClass, phase);
+          if (!map.getLayer(newOne)) continue;
           // Al empezar no se sabe qué fase quedó encendida: se apagan todas
-          const apagar = antes == null ? FASES_RAYA.map((_, f) => f).filter((f) => f !== fase) : [antes];
-          for (const f of apagar) {
-            const id = idFlujo(sentido, clase, f);
+          const turnOff = before == null ? DASH_PHASES.map((_, f) => f).filter((f) => f !== phase) : [before];
+          for (const f of turnOff) {
+            const id = flowId(direction, speedClass, f);
             if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", 0);
           }
-          map.setPaintProperty(nueva, "line-opacity", OPACIDAD_FLUJO);
-          encendida.set(familia, fase);
+          map.setPaintProperty(newOne, "line-opacity", FLOW_OPACITY);
+          on.set(family, phase);
         }
       }
     };
 
-    const reiniciar = () => {
-      cancelAnimationFrame(cuadro);
-      encendida.clear();
-      ultimoPaso = -1;
-      visibilidad();
-      if (activo && !flechas()) cuadro = requestAnimationFrame(animar);
+    const restart = () => {
+      cancelAnimationFrame(frame);
+      on.clear();
+      lastStep = -1;
+      visibility();
+      if (isActive && !arrows()) frame = requestAnimationFrame(animate);
     };
 
-    reiniciar();
-    map.on(EVENTO_RED_LISTA, reiniciar);
-    consulta?.addEventListener?.("change", reiniciar);
+    restart();
+    map.on(NETWORK_READY_EVENT, restart);
+    query?.addEventListener?.("change", restart);
     return () => {
-      cancelAnimationFrame(cuadro);
-      map.off(EVENTO_RED_LISTA, reiniciar);
-      consulta?.removeEventListener?.("change", reiniciar);
+      cancelAnimationFrame(frame);
+      map.off(NETWORK_READY_EVENT, restart);
+      query?.removeEventListener?.("change", restart);
     };
-  }, [map, activo]);
+  }, [map, isActive]);
 }

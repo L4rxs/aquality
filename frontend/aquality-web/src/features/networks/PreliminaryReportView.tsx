@@ -3,84 +3,84 @@
 
 import React from "react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
-import type { InformePrevio } from "@/hooks/useNetworkImport";
+import type { PreliminaryReport } from "@/hooks/useNetworkImport";
 
-const ETIQUETAS_ELEMENTOS: Record<string, string> = {
-  nudos: "Nudos",
-  embalses: "Embalses",
-  tanques: "Tanques",
-  tuberias: "Tuberías",
-  valvulas: "Válvulas",
-  bombas: "Bombas",
-  emisores: "Emisores",
-  controles: "Controles",
-  reglas: "Reglas",
-  patrones: "Patrones",
-  curvas: "Curvas",
+const ELEMENT_LABELS: Record<string, string> = {
+  junctions: "Nudos",
+  reservoirs: "Embalses",
+  tanks: "Tanques",
+  pipes: "Tuberías",
+  valves: "Válvulas",
+  pumps: "Bombas",
+  emitters: "Emisores",
+  controls: "Controles",
+  rules: "Reglas",
+  patterns: "Patrones",
+  curves: "Curvas",
 };
 
 const fmt = (n: number) => n.toLocaleString("es-CO");
 
-function Fila({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
+function Row({ tag, value }: { tag: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-3 text-sm">
-      <span className="text-fg-muted">{etiqueta}</span>
-      <span className="text-fg text-right">{valor}</span>
+      <span className="text-fg-muted">{tag}</span>
+      <span className="text-fg text-right">{value}</span>
     </div>
   );
 }
 
 /** Informe previo de una importación: qué trae el archivo y qué hará la plataforma con él. */
-export default function InformePrevioVista({ informe }: { informe: InformePrevio }) {
-  const { archivo, modelo, elementos, diagnostico, simulacion_prueba: prueba } = informe;
-  const tiposValvula = (elementos.valvulas_por_tipo ?? {}) as Record<string, number>;
+export default function PreliminaryReportView({ report }: { report: PreliminaryReport }) {
+  const { file, model, elements, diagnosis, test_simulation: test } = report;
+  const valveTypes = (elements.valves_by_type ?? {}) as Record<string, number>;
 
   return (
     <div className="space-y-4" data-testid="informe-previo">
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-1.5 p-3 rounded-lg border border-fg/10 bg-surface-base/20">
           <h4 className="text-sm font-semibold text-fg mb-1">Archivo</h4>
-          <Fila etiqueta="Nombre" valor={archivo.nombre} />
-          <Fila etiqueta="Tamaño" valor={`${(archivo.bytes / 1024).toFixed(0)} KB · ${fmt(archivo.lineas)} líneas`} />
-          <Fila etiqueta="Codificación" valor={<span title={archivo.codificacion_detalle}>{archivo.codificacion}</span>} />
-          <Fila etiqueta="Unidades de caudal" valor={modelo.unidades_caudal} />
-          <Fila etiqueta="Fórmula de pérdidas" valor={modelo.formula_nombre} />
-          <Fila etiqueta="Duración / paso" valor={`${modelo.tiempos.duracion} h / ${modelo.tiempos.paso_hidraulico} h`} />
-          <Fila etiqueta="Calidad" valor={modelo.calidad.parametro} />
+          <Row tag="Nombre" value={file.name} />
+          <Row tag="Tamaño" value={`${(file.bytes / 1024).toFixed(0)} KB · ${fmt(file.lines)} líneas`} />
+          <Row tag="Codificación" value={<span title={file.encoding_detail}>{file.encoding}</span>} />
+          <Row tag="Unidades de caudal" value={model.flow_units} />
+          <Row tag="Fórmula de pérdidas" value={model.formula_name} />
+          <Row tag="Duración / paso" value={`${model.times.duration} h / ${model.times.hydraulic_step} h`} />
+          <Row tag="Calidad" value={model.quality.parameter} />
         </div>
         <div className="space-y-1.5 p-3 rounded-lg border border-fg/10 bg-surface-base/20">
           <h4 className="text-sm font-semibold text-fg mb-1">Elementos</h4>
-          {Object.entries(ETIQUETAS_ELEMENTOS).map(([clave, etiqueta]) =>
-            typeof elementos[clave] === "number" && (elementos[clave] as number) > 0 ? (
-              <Fila key={clave} etiqueta={etiqueta} valor={fmt(elementos[clave] as number)} />
+          {Object.entries(ELEMENT_LABELS).map(([key, tag]) =>
+            typeof elements[key] === "number" && (elements[key] as number) > 0 ? (
+              <Row key={key} tag={tag} value={fmt(elements[key] as number)} />
             ) : null
           )}
-          {Object.keys(tiposValvula).length > 0 && (
-            <Fila
-              etiqueta="Tipos de válvula"
-              valor={Object.entries(tiposValvula)
+          {Object.keys(valveTypes).length > 0 && (
+            <Row
+              tag="Tipos de válvula"
+              value={Object.entries(valveTypes)
                 .map(([t, n]) => `${t} ${n}`)
                 .join(" · ")}
             />
           )}
-          <Fila
-            etiqueta="Sectores ([TAGS])"
-            valor={
-              <span data-testid="sectores-detectados" title={informe.sectores?.criterio}>
-                {informe.sectores ? (informe.sectores.detectados > 0 ? `${informe.sectores.detectados} · ${informe.sectores.codigos.slice(0, 8).join(", ")}` : "No declara") : "Sin datos"}
+          <Row
+            tag="Sectores ([TAGS])"
+            value={
+              <span data-testid="sectores-detectados" title={report.sectors?.criterion}>
+                {report.sectors ? (report.sectors.detected > 0 ? `${report.sectors.detected} · ${report.sectors.codes.slice(0, 8).join(", ")}` : "No declara") : "Sin datos"}
               </span>
             }
           />
         </div>
-        {informe.sectores && Object.keys(informe.sectores.etiquetas_descartadas ?? {}).length > 0 && (
+        {report.sectors && Object.keys(report.sectors.discarded_tags ?? {}).length > 0 && (
           <details className="mt-2 text-xs text-fg-muted" data-testid="etiquetas-descartadas">
             <summary className="cursor-pointer">
-              {Object.keys(informe.sectores.etiquetas_descartadas ?? {}).length} etiquetas de [TAGS] no se toman como sector
+              {Object.keys(report.sectors.discarded_tags ?? {}).length} etiquetas de [TAGS] no se toman como sector
             </summary>
-            <p className="mt-1">{informe.sectores.criterio}</p>
+            <p className="mt-1">{report.sectors.criterion}</p>
             <ul className="mt-1 space-y-0.5">
-              {Object.entries(informe.sectores.etiquetas_descartadas ?? {}).map(([t, motivo]) => (
-                <li key={t}><span className="font-mono text-fg">{t}</span>: {motivo}</li>
+              {Object.entries(report.sectors.discarded_tags ?? {}).map(([t, reason]) => (
+                <li key={t}><span className="font-mono text-fg">{t}</span>: {reason}</li>
               ))}
             </ul>
           </details>
@@ -89,29 +89,29 @@ export default function InformePrevioVista({ informe }: { informe: InformePrevio
 
       <section className="p-3 rounded-lg border border-fg/10 bg-surface-base/20 space-y-2">
         <h4 className="text-sm font-semibold text-fg">Diagnóstico topológico</h4>
-        <p className={`flex items-center gap-2 text-sm ${prueba.ok ? "text-fg" : "text-status-alarm"}`}>
-          {prueba.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-          Simulación de prueba: {prueba.mensaje}
+        <p className={`flex items-center gap-2 text-sm ${test.ok ? "text-fg" : "text-status-alarm"}`}>
+          {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+          Simulación de prueba: {test.message}
         </p>
-        {diagnostico.problemas.length === 0 ? (
+        {diagnosis.problems.length === 0 ? (
           <p className="text-sm text-fg-muted">Sin problemas de topología.</p>
         ) : (
           <ul className="space-y-1">
-            {diagnostico.problemas.map((p) => (
+            {diagnosis.problems.map((p) => (
               <li
-                key={p.codigo}
+                key={p.code}
                 className={`flex items-start gap-2 text-sm ${
-                  p.severidad === "bloqueante" ? "text-status-alarm" : "text-fg-muted"
+                  p.severity === "bloqueante" ? "text-status-alarm" : "text-fg-muted"
                 }`}
               >
-                {p.severidad === "bloqueante" ? (
+                {p.severity === "bloqueante" ? (
                   <XCircle className="h-4 w-4 mt-0.5 shrink-0" />
                 ) : (
                   <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                 )}
                 <span>
-                  {p.mensaje} ({fmt(p.total)}
-                  {p.ejemplos.length > 0 ? `: ${p.ejemplos.join(", ")}${p.total > p.ejemplos.length ? "…" : ""}` : ""})
+                  {p.message} ({fmt(p.total)}
+                  {p.examples.length > 0 ? `: ${p.examples.join(", ")}${p.total > p.examples.length ? "…" : ""}` : ""})
                 </span>
               </li>
             ))}
@@ -123,7 +123,7 @@ export default function InformePrevioVista({ informe }: { informe: InformePrevio
         <div className="p-3 rounded-lg border border-fg/10 bg-surface-base/20">
           <h4 className="text-sm font-semibold text-fg mb-1">Se respeta</h4>
           <ul className="list-disc pl-5 space-y-1 text-xs text-fg-muted">
-            {informe.respetado.map((r) => (
+            {report.honored.map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
@@ -132,13 +132,13 @@ export default function InformePrevioVista({ informe }: { informe: InformePrevio
           <h4 className="text-sm font-semibold text-fg mb-1 flex items-center gap-1.5">
             <Info className="h-4 w-4" /> No se usa o se aproxima
           </h4>
-          {informe.no_soportado.length === 0 ? (
+          {report.unsupported.length === 0 ? (
             <p className="text-xs text-fg-muted">Todo el contenido del archivo se usa.</p>
           ) : (
             <ul className="space-y-1 text-xs text-fg-muted">
-              {informe.no_soportado.map((n) => (
-                <li key={n.elemento + n.detalle}>
-                  <span className="font-semibold text-fg">{n.elemento}</span>: {n.detalle} {n.efecto}
+              {report.unsupported.map((n) => (
+                <li key={n.element + n.detail}>
+                  <span className="font-semibold text-fg">{n.element}</span>: {n.detail} {n.effect}
                 </li>
               ))}
             </ul>

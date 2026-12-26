@@ -8,21 +8,21 @@ import { NetworkVariables } from "./NetworkVariables";
 
 afterEach(cleanup);
 
-const sinDatos = (): OverviewData => {
+const noData = (): OverviewData => {
   const d = getDemoOverview(1);
   return {
     ...d,
-    ianc_pct: null,
-    ianc_delta: null,
-    demanda_actual_lps: null,
-    demanda_tendencia: null,
-    modelo_epanet: { ...d.modelo_epanet, presion_media_mca: null, rango_presion: { min: null, max: null } },
+    nrw_pct: null,
+    nrw_delta: null,
+    current_demand_lps: null,
+    demand_trend: null,
+    epanet_model: { ...d.epanet_model, mean_pressure_mwc: null, pressure_range: { min: null, max: null } },
   };
 };
 
 describe("NetworkVariables (S0, P1-04)", () => {
   it("sin balance ni simulación dice «Sin datos», no 0, y no dibuja el puntero", () => {
-    render(<NetworkVariables data={sinDatos()} />);
+    render(<NetworkVariables data={noData()} />);
     expect(screen.getAllByText("Sin datos")).toHaveLength(3);
     expect(screen.queryByText(/0,00 %/)).toBeNull();
     expect(screen.queryAllByTestId("puntero")).toHaveLength(0);
@@ -30,7 +30,7 @@ describe("NetworkVariables (S0, P1-04)", () => {
   });
 
   it("un 0 medido se muestra como 0", () => {
-    render(<NetworkVariables data={{ ...sinDatos(), ianc_pct: 0 }} />);
+    render(<NetworkVariables data={{ ...noData(), nrw_pct: 0 }} />);
     expect(screen.getByText(/^0(,00)? %$/)).toBeTruthy();
     expect(screen.getAllByTestId("puntero")).toHaveLength(1);
   });

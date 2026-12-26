@@ -3,10 +3,10 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import Serie from "@/components/charts/Series";
+import Series from "@/components/charts/Series";
 import { describeApiError } from "@/lib/api/errors";
-import { SIN_DATOS, fmtDateTime, fmtHour, fmtNum } from "@/lib/format";
-import { puede, useUsuarioActual } from "@/hooks/useCurrentUser";
+import { NO_DATA, fmtDateTime, fmtHour, fmtNum } from "@/lib/format";
+import { can, useCurrentUser } from "@/hooks/useCurrentUser";
 import { EDITOR_ROLES, useFlowZoneActions, useFlowZones, type FlowZone, type ZoneState } from "@/hooks/useFlowZones";
 import FlowZoneForm from "./FlowZoneForm";
 
@@ -16,12 +16,12 @@ const STATE: Record<ZoneState, { text: string; warning: boolean }> = {
   invalid: { text: "Definición por revisar", warning: true },
   within_tolerance: { text: "Dentro de la tolerancia", warning: false },
   no_tolerance: { text: "Diferencia sin evaluar: falta la tolerancia", warning: false },
-  no_data: { text: SIN_DATOS, warning: false },
+  no_data: { text: NO_DATA, warning: false },
 };
 const BUTTON =
   "min-h-11 cursor-pointer rounded-lg border border-line-strong px-3 text-[13px] font-bold hover:bg-fg/5 disabled:cursor-not-allowed disabled:text-fg-muted";
 
-const lps = (v: number | null) => (v == null ? SIN_DATOS : `${fmtNum(v, 1)} L/s`);
+const lps = (v: number | null) => (v == null ? NO_DATA : `${fmtNum(v, 1)} L/s`);
 
 /** "2026-12-23" → "23/12": a calendar day, with no time zone to convert. */
 const dayMonth = (date: string) => date.split("-").slice(1).reverse().join("/");
@@ -97,7 +97,7 @@ function Detail({ zone, networkId, canEdit }: { zone: FlowZone; networkId: numbe
                 ["Entrada medida", lps(total.inflow_lps)],
                 ["Salida medida", lps(total.outflow_lps)],
                 ["Consumo estimado", lps(total.consumption_lps)],
-                ["Agua que falta en 24 h", total.loss_m3 == null ? SIN_DATOS : `${fmtNum(total.loss_m3, 0)} m³`],
+                ["Agua que falta en 24 h", total.loss_m3 == null ? NO_DATA : `${fmtNum(total.loss_m3, 0)} m³`],
               ] as const
             ).map(([label, value]) => (
               <div key={label}>
@@ -115,13 +115,13 @@ function Detail({ zone, networkId, canEdit }: { zone: FlowZone; networkId: numbe
           {total.hours_with_data > 1 && (
             <figure>
               <figcaption className="text-[13px] text-fg-muted">Diferencia por hora; los cortes son horas sin datos</figcaption>
-              <Serie
+              <Series
                 className="mt-1"
-                valores={losses}
-                alto={130}
-                referencia={{ valor: 0, rotulo: "Sin pérdida" }}
-                ejes={{ etiquetasX: zone.hourly.map((h) => fmtHour(h.start)), unidad: "L/s", decimales: 1 }}
-                etiqueta={`Diferencia por hora del tramo ${zone.name}: ${total.hours_with_data} de ${total.hours} horas con datos`}
+                values={losses}
+                height={130}
+                reference={{ value: 0, label: "Sin pérdida" }}
+                axes={{ labelsX: zone.hourly.map((h) => fmtHour(h.start)), unit: "L/s", decimals: 1 }}
+                tag={`Diferencia por hora del tramo ${zone.name}: ${total.hours_with_data} de ${total.hours} horas con datos`}
               />
             </figure>
           )}
@@ -141,7 +141,7 @@ function Detail({ zone, networkId, canEdit }: { zone: FlowZone; networkId: numbe
                   <th scope="row" className="py-1.5 text-left font-normal">{dayMonth(d.date)}</th>
                   <td>{lps(d.inflow_lps)}</td>
                   <td>{lps(d.loss_lps)}</td>
-                  <td>{d.loss_pct == null ? SIN_DATOS : `${fmtNum(d.loss_pct, 1)} %`}</td>
+                  <td>{d.loss_pct == null ? NO_DATA : `${fmtNum(d.loss_pct, 1)} %`}</td>
                 </tr>
               ))}
             </tbody>
@@ -180,8 +180,8 @@ function Detail({ zone, networkId, canEdit }: { zone: FlowZone; networkId: numbe
 /** Where water is lost: stretches between bulk meters, largest difference first. */
 export default function FlowZones({ networkId }: { networkId: number | null }) {
   const { data, isLoading, error } = useFlowZones(networkId);
-  const { data: user } = useUsuarioActual();
-  const canEdit = puede(user, EDITOR_ROLES);
+  const { data: user } = useCurrentUser();
+  const canEdit = can(user, EDITOR_ROLES);
   const [defining, setDefining] = useState(false);
 
   return (

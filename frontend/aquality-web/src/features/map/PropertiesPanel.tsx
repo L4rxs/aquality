@@ -8,19 +8,19 @@ import { X } from "lucide-react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAlarmAckStore } from "@/store/alarmAckStore";
-import { useAnomalias } from "@/hooks/useAnomalies";
+import { useAnomalies } from "@/hooks/useAnomalies";
 import RangeIndicator from "@/components/scada/RangeIndicator";
-import NodoConfianza from "@/features/confidence/NodeConfidence";
-import { estadoDePresion } from "@/lib/maplibre/styles";
-import { useUmbralesPresion } from "@/hooks/usePressureThresholds";
+import ConfidenceNode from "@/features/confidence/NodeConfidence";
+import { pressureStatusOf } from "@/lib/maplibre/styles";
+import { usePressureThresholds } from "@/hooks/usePressureThresholds";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
-import { nombreTipoAlerta } from "@/hooks/useActiveAlerts";
+import { alertTypeName } from "@/hooks/useActiveAlerts";
 
 const NodeChartsCarousel = dynamic(() => import("./NodeChartsCarousel"), { ssr: false });
 
 export const INSPECTOR_WIDTH = 340;
 
-const TIPO_NODO: Record<string, string> = {
+const NODE_TYPE: Record<string, string> = {
   junction: "Nodo de consumo",
   tank: "Tanque",
   reservoir: "Captación",
@@ -28,7 +28,7 @@ const TIPO_NODO: Record<string, string> = {
   valve: "Válvula",
 };
 
-const TIPO_ANOMALIA: Record<string, string> = {
+const ANOMALY_TYPE: Record<string, string> = {
   presion_baja: "Presión baja",
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
@@ -62,8 +62,8 @@ export default function PropertiesPanel() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
   const acks = useAlarmAckStore((s) => s.acks);
   const acknowledge = useAlarmAckStore((s) => s.acknowledge);
-  const { data: anomalias } = useAnomalias(selectedNetworkId);
-  const { umbrales } = useUmbralesPresion(selectedNetworkId);
+  const { data: anomalies } = useAnomalies(selectedNetworkId);
+  const { thresholds } = usePressureThresholds(selectedNetworkId);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -88,14 +88,14 @@ export default function PropertiesPanel() {
   if (!selectedElement) return null;
 
   const { id, type, properties } = selectedElement;
-  const esNodo = type === "nodo";
-  const tipoRaw = String(properties.type ?? "junction").toLowerCase();
-  const esConsumo = esNodo && tipoRaw === "junction";
-  const subtitulo = esNodo ? TIPO_NODO[tipoRaw] ?? "Nodo de red" : "Tubería de distribución";
+  const isNode = type === "nodo";
+  const rawType = String(properties.type ?? "junction").toLowerCase();
+  const isConsumption = isNode && rawType === "junction";
+  const subtitle = isNode ? NODE_TYPE[rawType] ?? "Nodo de red" : "Tubería de distribución";
 
-  const presion = num(esNodo ? properties.presion_actual ?? properties.presion_prom : properties.presion_prom);
-  const anomalia = esNodo ? anomalias?.find((a) => a.nodo_id === id) : undefined;
-  const ackAt = anomalia ? acks[anomalia.id] : undefined;
+  const pressure = num(isNode ? properties.current_pressure ?? properties.avg_pressure : properties.avg_pressure);
+  const anomaly = isNode ? anomalies?.find((a) => a.node_id === id) : undefined;
+  const ackAt = anomaly ? acks[anomaly.id] : undefined;
 
   // Sobre la línea de tiempo en la vista de mapa; hasta el borde en los demás módulos
   const bottom = pathname === "/map" ? 96 : 0;
@@ -103,13 +103,13 @@ export default function PropertiesPanel() {
   return (
     <aside
       data-testid="properties-panel"
-      aria-label={`${subtitulo} ${id}`}
+      aria-label={`${subtitle} ${id}`}
       className="absolute top-14 right-0 z-40 flex flex-col border-l border-line bg-surface-card text-[15px] text-fg"
       style={{ width: INSPECTOR_WIDTH, bottom }}
     >
       <header className="flex items-start justify-between gap-2 border-b border-line py-3 pr-2 pl-4">
         <div className="min-w-0">
-          <div className="text-sm text-fg-muted">{subtitulo}</div>
+          <div className="text-sm text-fg-muted">{subtitle}</div>
           <h2 className="truncate font-mono text-lg font-semibold select-text">{id}</h2>
         </div>
         <button
@@ -122,26 +122,26 @@ export default function PropertiesPanel() {
         </button>
       </header>
 
-      {anomalia && (
+      {anomaly && (
         <div
           className={`flex items-center gap-3 px-4 py-2.5 ${
-            anomalia.severidad === "critical"
+            anomaly.severity === "critical"
               ? "bg-status-alarm text-surface-base"
               : "border-b border-status-warning text-status-warning"
           }`}
         >
           <div className="min-w-0 flex-1">
             <div className="font-bold">
-              <span aria-hidden>{anomalia.severidad === "critical" ? "■ " : "▲ "}</span>
-              {TIPO_ANOMALIA[anomalia.tipo] ?? nombreTipoAlerta(anomalia.tipo)}
+              <span aria-hidden>{anomaly.severity === "critical" ? "■ " : "▲ "}</span>
+              {ANOMALY_TYPE[anomaly.type] ?? alertTypeName(anomaly.type)}
               {ackAt ? ` · reconocida ${fmtHour(ackAt)}` : " · sin reconocer"}
             </div>
-            <div className="text-sm">Desde las {fmtHour(anomalia.creada_en)} · {timeAgo(anomalia.creada_en)}</div>
+            <div className="text-sm">Desde las {fmtHour(anomaly.created_at)} · {timeAgo(anomaly.created_at)}</div>
           </div>
           {!ackAt && (
             <button
               type="button"
-              onClick={() => acknowledge(anomalia.id)}
+              onClick={() => acknowledge(anomaly.id)}
               className="h-11 shrink-0 rounded-md bg-surface-base px-3.5 font-bold text-fg"
             >
               Reconocer
@@ -151,42 +151,42 @@ export default function PropertiesPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto px-4 py-3.5 select-text">
-        {anomalia && <p className="mb-4 text-fg-muted">{anomalia.descripcion}</p>}
+        {anomaly && <p className="mb-4 text-fg-muted">{anomaly.description}</p>}
 
-        {esConsumo && presion !== null ? (
+        {isConsumption && pressure !== null ? (
           <RangeIndicator
             label="Presión actual"
-            display={fmtNum(presion)}
+            display={fmtNum(pressure)}
             unit="mca"
-            value={presion}
+            value={pressure}
             min={0}
-            max={Math.max(60, umbrales.maxima ?? 0, presion)}
+            max={Math.max(60, thresholds.maximum ?? 0, pressure)}
             // Banda normal = reglas de la red (auditoria_reglas); sin regla no hay banda
-            bandFrom={umbrales.minima ?? Number.NEGATIVE_INFINITY}
-            bandTo={umbrales.maxima ?? Number.POSITIVE_INFINITY}
-            outOfBand={estadoDePresion(presion, umbrales) === "alarma" ? "alarm" : "warning"}
-            outLabel={estadoDePresion(presion, umbrales) === "alarma" ? "baja" : "alta"}
+            bandFrom={thresholds.minimum ?? Number.NEGATIVE_INFINITY}
+            bandTo={thresholds.maximum ?? Number.POSITIVE_INFINITY}
+            outOfBand={pressureStatusOf(pressure, thresholds) === "alarma" ? "alarm" : "warning"}
+            outLabel={pressureStatusOf(pressure, thresholds) === "alarma" ? "baja" : "alta"}
             caption={
-              umbrales.minima == null && umbrales.maxima == null
+              thresholds.minimum == null && thresholds.maximum == null
                 ? "sin regla de presión para esta red"
-                : `normal ${umbrales.minima != null ? `desde ${umbrales.minima} mca` : ""}${
-                    umbrales.minima != null && umbrales.maxima != null ? " " : ""
-                  }${umbrales.maxima != null ? `hasta ${umbrales.maxima} mca` : ""} · Res. 0330`
+                : `normal ${thresholds.minimum != null ? `desde ${thresholds.minimum} mca` : ""}${
+                    thresholds.minimum != null && thresholds.maximum != null ? " " : ""
+                  }${thresholds.maximum != null ? `hasta ${thresholds.maximum} mca` : ""} · Res. 0330`
             }
           />
-        ) : esConsumo ? (
+        ) : isConsumption ? (
           <p className="text-fg-muted">Este nodo no tiene lectura de presión.</p>
         ) : null}
 
-        {esNodo && <NodoConfianza nodoId={id} />}
-        <h3 className="mt-4 mb-1 font-bold">{esNodo ? "Datos del nodo" : "Datos de la tubería"}</h3>
+        {isNode && <ConfidenceNode nodeId={id} />}
+        <h3 className="mt-4 mb-1 font-bold">{isNode ? "Datos del nodo" : "Datos de la tubería"}</h3>
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
-          {esNodo ? (
+          {isNode ? (
             <>
               <DataRow label="Elevación" value={num(properties.elevation) !== null ? `${fmtNum(num(properties.elevation)!, 2)} m` : null} />
-              <DataRow label="Demanda base" value={num(properties.demanda_base) !== null ? `${fmtNum(num(properties.demanda_base)!, 2)} L/s` : null} />
-              {!esConsumo && (
-                <DataRow label="Presión" value={presion !== null ? `${fmtNum(presion)} mca` : null} />
+              <DataRow label="Demanda base" value={num(properties.base_demand) !== null ? `${fmtNum(num(properties.base_demand)!, 2)} L/s` : null} />
+              {!isConsumption && (
+                <DataRow label="Presión" value={pressure !== null ? `${fmtNum(pressure)} mca` : null} />
               )}
             </>
           ) : (
@@ -194,20 +194,20 @@ export default function PropertiesPanel() {
               <DataRow label="Diámetro" value={num(properties.diameter_mm) !== null ? `${fmtNum(num(properties.diameter_mm)!, 0)} mm` : null} />
               <DataRow
                 label="Longitud"
-                value={num(properties.longitud_m ?? properties.length) !== null ? `${fmtNum(num(properties.longitud_m ?? properties.length)!)} m` : null}
+                value={num(properties.length_m ?? properties.length) !== null ? `${fmtNum(num(properties.length_m ?? properties.length)!)} m` : null}
               />
               <DataRow label="Material" value={properties.material ? String(properties.material) : null} />
               <DataRow label="Año de instalación" value={properties.installation_year ? String(properties.installation_year) : null} />
               <DataRow
                 label="Roturas históricas"
-                value={num(properties.roturas_historicas) !== null ? fmtNum(num(properties.roturas_historicas)!, 0) : null}
+                value={num(properties.past_breaks) !== null ? fmtNum(num(properties.past_breaks)!, 0) : null}
               />
-              <DataRow label="Presión promedio" value={presion !== null ? `${fmtNum(presion)} mca` : null} />
+              <DataRow label="Presión promedio" value={pressure !== null ? `${fmtNum(pressure)} mca` : null} />
             </>
           )}
         </dl>
 
-        {esConsumo && (
+        {isConsumption && (
           <div className="mt-4 select-none">
             <h3 className="mb-1 font-bold">Series del nodo</h3>
             <NodeChartsCarousel nodeId={id} properties={properties} />
@@ -216,7 +216,7 @@ export default function PropertiesPanel() {
       </div>
 
       <footer className="flex flex-col gap-2 border-t border-line px-4 py-3">
-        {esNodo ? (
+        {isNode ? (
           <button
             type="button"
             onClick={() => router.push(`/scenarios?elementId=${id}&type=${type}`)}

@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { progresoDeTarea } from "@/components/status/ProgressBar";
+import { taskProgress } from "@/components/status/ProgressBar";
 import {
-  PLAZOS_MS,
-  describirErrorEspera,
-  intervaloMientras,
-  reintentarSiTransitorio,
-  retrasoReintento,
-  usePlazoEspera,
+  TIMEOUTS_MS,
+  describeWaitError,
+  pollInterval,
+  retryIfTransient,
+  retryDelay,
+  useElapsedTimeout,
 } from "@/lib/tasks/wait";
 
 /**
@@ -32,7 +32,7 @@ export type ContingencyNode = {
   lat: number | null;
 };
 
-export type ContingencySector = {
+export type SectorContingency = {
   /** null: nodes the model does not assign to a sector. */
   name: string | null;
   nodes: number;
@@ -52,7 +52,7 @@ export type ContingencyTank = {
 };
 
 export type ContingencyResult = {
-  estado: "completado";
+  status: "completado";
   network: { id: number; code: string; name: string };
   failure: {
     element_type: ElementType;
@@ -70,7 +70,7 @@ export type ContingencyResult = {
     undelivered_m3: number | null;
     first_out_clock: string | null;
   };
-  sectors: ContingencySector[];
+  sectors: SectorContingency[];
   tanks: ContingencyTank[];
   restoration: {
     criterion: string;
@@ -88,10 +88,10 @@ export type ContingencyResult = {
 type Task = {
   state: string;
   progress?: number | null;
-  mensaje?: string | null;
-  estado_db: string | null;
+  message?: string | null;
+  db_status: string | null;
   error: string | null;
-  result: ContingencyResult | { estado: "error"; mensaje: string } | null;
+  result: ContingencyResult | { status: "error"; message: string } | null;
 };
 
 const DONE = new Set(["COMPLETED", "FAILED"]);
@@ -120,44 +120,44 @@ export function useContingency(networkId: number | null) {
   const current = run.variables?.networkId === networkId;
   const taskId = queued?.networkId === networkId ? queued.taskId : null;
 
-  const deadline = usePlazoEspera(taskId, PLAZOS_MS.contingency);
+  const deadline = useElapsedTimeout(taskId, TIMEOUTS_MS.contingency);
   const task = useQuery<Task>({
     queryKey: ["contingency-task", taskId],
     enabled: !!taskId,
     queryFn: async () => {
-      const t = (await apiClient.get<Task>(`/tareas/${taskId}`)).data;
-      if (!DONE.has(t.estado_db ?? "")) deadline.comprobar();
+      const t = (await apiClient.get<Task>(`/tasks/${taskId}`)).data;
+      if (!DONE.has(t.db_status ?? "")) deadline.check();
       return t;
     },
-    retry: reintentarSiTransitorio,
-    retryDelay: retrasoReintento,
-    refetchInterval: (q) => intervaloMientras(!DONE.has(q.state.data?.estado_db ?? ""), q.state.status, 1000),
+    retry: retryIfTransient,
+    retryDelay: retryDelay,
+    refetchInterval: (q) => pollInterval(!DONE.has(q.state.data?.db_status ?? ""), q.state.status, 1000),
   });
 
   const r = task.data?.result;
-  const finished = DONE.has(task.data?.estado_db ?? "");
-  const result = task.data?.estado_db === "COMPLETED" && r?.estado === "completado" ? r : null;
+  const finished = DONE.has(task.data?.db_status ?? "");
+  const result = task.data?.db_status === "COMPLETED" && r?.status === "completado" ? r : null;
   let error: string | null = null;
-  if (current && run.isError) error = describirErrorEspera(run.error);
-  else if (task.isError) error = describirErrorEspera(task.error);
+  if (current && run.isError) error = describeWaitError(run.error);
+  else if (task.isError) error = describeWaitError(task.error);
   else if (finished && !result)
-    error = (r?.estado === "error" ? r.mensaje : null) ?? task.data?.error ?? "El análisis terminó con error";
+    error = (r?.status === "error" ? r.message : null) ?? task.data?.error ?? "El análisis terminó con error";
 
   return {
     elements: elements.data ?? [],
     elementsLoading: elements.isLoading,
-    elementsError: elements.isError ? describirErrorEspera(elements.error) : null,
+    elementsError: elements.isError ? describeWaitError(elements.error) : null,
     simulate: (failure: Failure) => networkId != null && run.mutate({ networkId, failure }),
     retry: () => {
       if (!taskId || finished) {
         if (current && run.variables) run.mutate(run.variables);
       } else {
-        deadline.reiniciar();
+        deadline.restart();
         void task.refetch();
       }
     },
     busy: !error && !result && ((current && run.isPending) || !!taskId),
-    progress: progresoDeTarea(task.data),
+    progress: taskProgress(task.data),
     error,
     result,
   };

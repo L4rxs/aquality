@@ -2,7 +2,7 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { API } from "./support/engineer";
-import { ADMIN, entrarComo, mapaBaseVacio } from "./support/screens";
+import { ADMIN, enterAs, emptyBaseMap } from "./support/screens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F24b · regresión visual de las pantallas clave (toHaveScreenshot), en el CI.
@@ -17,21 +17,21 @@ import { ADMIN, entrarComo, mapaBaseVacio } from "./support/screens";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1440, height: 900 } });
 
-type Red = { id: number; codigo: string };
+type Network = { id: number; code: string };
 
-async function preparar(page: Page, tema: "dark" | "light") {
-  await page.addInitScript((t) => localStorage.setItem("aq-theme", t), tema);
-  await mapaBaseVacio(page);
+async function prepare(page: Page, theme: "dark" | "light") {
+  await page.addInitScript((t) => localStorage.setItem("aq-theme", t), theme);
+  await emptyBaseMap(page);
 }
 
-async function elegirCerete(page: Page) {
-  const redes = (await (await page.request.get(`${API}/api/v1/redes/`)).json()) as Red[];
-  const red = redes.find((r) => r.codigo === "cerete");
-  test.skip(!red, "El backend no tiene la red de Cereté");
-  await page.evaluate((id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })), red!.id);
+async function chooseCerete(page: Page) {
+  const networks = (await (await page.request.get(`${API}/api/v1/networks/`)).json()) as Network[];
+  const network = networks.find((r) => r.code === "cerete");
+  test.skip(!network, "El backend no tiene la red de Cereté");
+  await page.evaluate((id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })), network!.id);
 }
 
-async function listo(page: Page) {
+async function ready(page: Page) {
   await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator(".esqueleto")).toHaveCount(0, { timeout: 20_000 });
   await page.waitForTimeout(800);
@@ -46,19 +46,19 @@ const variable = (page: Page) => [
   page.getByRole("region", { name: "Línea de tiempo" }).or(page.locator('[aria-label="Línea de tiempo"]')),
 ];
 
-const OPCIONES = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };
+const OPTIONS = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };
 
 /** Espera a que el mapa (MapLibre) termine de cargar su estilo y sus teselas. */
-async function mapaListo(page: Page) {
+async function mapReady(page: Page) {
   await page.waitForFunction(() => {
-    const m = (window as unknown as { __aqMapa?: { isMoving: () => boolean; areTilesLoaded: () => boolean } }).__aqMapa;
+    const m = (window as unknown as { __aqMap?: { isMoving: () => boolean; areTilesLoaded: () => boolean } }).__aqMap;
     return !!m && !m.isMoving() && m.areTilesLoaded();
   }, undefined, { timeout: 30_000 });
   await page.waitForTimeout(1500);
 }
 
 // Estado fijo del tablero de turno: aquí se compara el aspecto; los datos reales los prueba modules.spec.ts.
-const ATENCION = {
+const ATTENTION = {
   network_id: null,
   items: [
     { module: "map", level: "alarm", count: 2, message: "2 alertas sin atender", details: [
@@ -72,50 +72,50 @@ const ATENCION = {
   unavailable: [],
 };
 
-for (const tema of ["dark", "light"] as const) {
-  test.describe(`regresión visual · ${tema === "dark" ? "oscuro" : "claro"}`, () => {
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`regresión visual · ${theme === "dark" ? "oscuro" : "claro"}`, () => {
     test("login", async ({ page }) => {
-      await preparar(page, tema);
+      await prepare(page, theme);
       await page.goto("/login");
-      await listo(page);
-      await expect(page).toHaveScreenshot(`login-${tema}.png`, OPCIONES);
+      await ready(page);
+      await expect(page).toHaveScreenshot(`login-${theme}.png`, OPTIONS);
     });
 
     test("telemetría, lanzador abierto, mapa y cierre", async ({ page }) => {
       test.setTimeout(180_000);
-      await preparar(page, tema);
-      await page.route("**/api/v1/modules/attention*", (r) => r.fulfill({ json: ATENCION }));
-      await entrarComo(page, ADMIN, "/overview");
-      await elegirCerete(page);
+      await prepare(page, theme);
+      await page.route("**/api/v1/modules/attention*", (r) => r.fulfill({ json: ATTENTION }));
+      await enterAs(page, ADMIN, "/overview");
+      await chooseCerete(page);
 
       await page.goto("/telemetry");
-      await listo(page);
-      await expect(page).toHaveScreenshot(`telemetria-${tema}.png`, { ...OPCIONES, mask: variable(page) });
+      await ready(page);
+      await expect(page).toHaveScreenshot(`telemetria-${theme}.png`, { ...OPTIONS, mask: variable(page) });
 
       await page.keyboard.press("Control+k");
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
       await page.waitForTimeout(300);
-      await expect(page.getByTestId("attention-panel").getByRole("listitem")).toHaveCount(ATENCION.items.length);
+      await expect(page.getByTestId("attention-panel").getByRole("listitem")).toHaveCount(ATTENTION.items.length);
       // La primera tarjeta se captura desplegada: se comparan los dos estados a la vez
       await page.getByRole("button", { name: /2 alertas sin atender/ }).click();
-      await expect(page).toHaveScreenshot(`lanzador-${tema}.png`, {
-        ...OPCIONES,
+      await expect(page).toHaveScreenshot(`lanzador-${theme}.png`, {
+        ...OPTIONS,
         // Solo lo que se ve: lo variable de la pantalla de atrás taparía fichas del tablero
         mask: [page.getByTestId("reloj"), page.getByTestId("shift-heading")],
       });
       await page.keyboard.press("Escape");
 
       await page.goto("/map");
-      await listo(page);
-      await mapaListo(page);
-      await expect(page).toHaveScreenshot(`mapa-${tema}.png`, { ...OPCIONES, mask: variable(page) });
+      await ready(page);
+      await mapReady(page);
+      await expect(page).toHaveScreenshot(`mapa-${theme}.png`, { ...OPTIONS, mask: variable(page) });
 
       // Reportes también muestra el mapa a la derecha: se espera igual a sus teselas
       await page.goto("/reports");
-      await listo(page);
-      await mapaListo(page);
-      await expect(page).toHaveScreenshot(`reportes-${tema}.png`, {
-        ...OPCIONES,
+      await ready(page);
+      await mapReady(page);
+      await expect(page).toHaveScreenshot(`reportes-${theme}.png`, {
+        ...OPTIONS,
         mask: variable(page),
         // La lista depende de cuántos reportes tenga la base: alto fijo y contenido oculto
         stylePath: path.join(__dirname, "apoyo", "visual.css"),

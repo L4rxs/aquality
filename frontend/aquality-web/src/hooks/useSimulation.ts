@@ -10,19 +10,19 @@ import { apiClient } from "@/lib/api/client";
 
 /** Parámetros de una modificación; cada tipo usa los suyos. */
 export type ScenarioParameters = {
-  nuevo_estado?: "open" | "closed";
-  diametro_mm?: number;
-  demanda_ls?: number;
-  nivel_m?: number;
-  velocidad?: number;
-  nodo_inicio?: string;
-  nodo_fin?: string;
-  longitud_m?: number;
+  new_status?: "open" | "closed";
+  diameter_mm?: number;
+  demand_ls?: number;
+  level_m?: number;
+  velocity?: number;
+  start_node?: string;
+  end_node?: string;
+  length_m?: number;
 };
 
 /** Tipos de modificación que ofrece la UI. */
-export type Modificacion = {
-  tipo:
+export type Modification = {
+  type:
     | "VALVE_STATUS"
     | "PIPE_STATUS"
     | "PUMP_STATUS"
@@ -31,12 +31,12 @@ export type Modificacion = {
     | "TANK_LEVEL"
     | "PIPE_ADD"
     | "PUMP_SPEED";
-  elemento_id: string;
-  parametros: ScenarioParameters;
+  element_id: string;
+  parameters: ScenarioParameters;
 };
 
 /** Tipos que el motor (api/tasks/scenarios.py) sabe aplicar hoy. */
-export const TIPOS_SOPORTADOS: ReadonlySet<Modificacion["tipo"]> = new Set([
+export const SUPPORTED_TYPES: ReadonlySet<Modification["type"]> = new Set([
   "VALVE_STATUS",
   "PIPE_STATUS",
   "PUMP_STATUS",
@@ -44,173 +44,173 @@ export const TIPOS_SOPORTADOS: ReadonlySet<Modificacion["tipo"]> = new Set([
   "NODE_DEMAND",
 ]);
 
-export type EscenarioPayload = {
-  nombre: string;
-  red_codigo: string;
-  modificaciones: Modificacion[];
+export type ScenarioPayload = {
+  name: string;
+  network_code: string;
+  changes: Modification[];
 };
 
-export type EscenarioResultPoint = {
-  nodo_id: string;
-  hora_simulacion: number | null;
-  presion_mca: number | null;
-  presion_delta_mca: number;
+export type ScenarioResultPoint = {
+  node_id: string;
+  simulation_hour: number | null;
+  pressure_mwc: number | null;
+  pressure_delta_mwc: number;
   lat: number | null;
   lon: number | null;
 };
 
-export type ResumenEscenario = {
-  total_nodos: number;
-  nodos_mejoran: number;
+export type ScenarioSummary = {
+  total_nodes: number;
+  improved_nodes: number;
   /** Delta entre -5 y 0 mca (incluye nodos sin cambio) */
-  nodos_empeoran_leve: number;
-  nodos_empeoran_critico: number;
-  delta_min_mca: number | null;
-  delta_max_mca: number | null;
-  presion_promedio_delta: number | null;
+  mildly_worsened_nodes: number;
+  critically_worsened_nodes: number;
+  min_delta_mwc: number | null;
+  max_delta_mwc: number | null;
+  mean_pressure_delta: number | null;
 };
 
-export type Escenario = {
+export type Scenario = {
   id: number;
-  nombre: string;
-  estado: "borrador" | "simulando" | "completado" | "error";
-  simulado_en: string | null;
-  notas_resultado: string | null;
-  red_codigo: string;
-  resultados?: EscenarioResultPoint[];
-  resumen?: ResumenEscenario | null;
+  name: string;
+  status: "borrador" | "simulando" | "completado" | "error";
+  simulated_at: string | null;
+  result_notes: string | null;
+  network_code: string;
+  results?: ScenarioResultPoint[];
+  summary?: ScenarioSummary | null;
 };
 
 /** Traduce una modificación de la UI al vocabulario del backend. */
-export function aModificacionBackend(m: Modificacion) {
-  const cerrar = m.parametros?.nuevo_estado === "closed";
-  switch (m.tipo) {
+export function toBackendChange(m: Modification) {
+  const close = m.parameters?.new_status === "closed";
+  switch (m.type) {
     case "VALVE_STATUS":
     case "PIPE_STATUS":
-      return { tipo: cerrar ? "cerrar_valvula" : "abrir_valvula", elemento_id: m.elemento_id, parametros: {} };
+      return { type: close ? "cerrar_valvula" : "abrir_valvula", element_id: m.element_id, parameters: {} };
     case "PUMP_STATUS":
       // El motor abre cualquier enlace con 'abrir_valvula' (LinkStatus.Open)
-      return { tipo: cerrar ? "cerrar_bomba" : "abrir_valvula", elemento_id: m.elemento_id, parametros: {} };
+      return { type: close ? "cerrar_bomba" : "abrir_valvula", element_id: m.element_id, parameters: {} };
     case "PIPE_DIAMETER":
-      return { tipo: "cambiar_diametro", elemento_id: m.elemento_id, parametros: { diametro_mm: m.parametros.diametro_mm } };
+      return { type: "cambiar_diametro", element_id: m.element_id, parameters: { diameter_mm: m.parameters.diameter_mm } };
     case "NODE_DEMAND":
-      return { tipo: "agregar_demanda", elemento_id: m.elemento_id, parametros: { demanda_ls: m.parametros.demanda_ls } };
+      return { type: "agregar_demanda", element_id: m.element_id, parameters: { demand_ls: m.parameters.demand_ls } };
     default:
-      throw new Error(`La modificación "${m.tipo}" aún no está soportada por el motor hidráulico.`);
+      throw new Error(`La modificación "${m.type}" aún no está soportada por el motor hidráulico.`);
   }
 }
 
-/** Escenario tal como lo envía la API (POST /escenarios y GET /escenarios/{id}). */
+/** Escenario tal como lo envía la API (POST /scenarios y GET /scenarios/{id}). */
 type ScenarioDto = {
   id: number;
-  nombre: string;
-  estado: Escenario["estado"];
-  simulado_en?: string | null;
-  notas_resultado?: string | null;
-  red_codigo: string;
-  resultados?: Array<{
-    nodo_id: string;
-    hora?: number | null;
-    presion_modificada_mca?: number | null;
-    delta_presion_mca: number;
+  name: string;
+  status: Scenario["status"];
+  simulated_at?: string | null;
+  result_notes?: string | null;
+  network_code: string;
+  results?: Array<{
+    node_id: string;
+    hour?: number | null;
+    modified_pressure_mwc?: number | null;
+    pressure_delta_mwc: number;
     lat?: number | null;
     lon?: number | null;
   }>;
-  resumen_resultados?: {
-    total_nodos: number;
-    nodos_mejoran_verde: number;
-    nodos_leve_amarillo: number;
-    nodos_criticos_rojo: number;
-    delta_min_mca?: number | null;
-    delta_max_mca?: number | null;
-    delta_promedio_mca?: number | null;
+  results_summary?: {
+    total_nodes: number;
+    improved_nodes_green: number;
+    mild_nodes_yellow: number;
+    critical_nodes_red: number;
+    min_delta_mwc?: number | null;
+    max_delta_mwc?: number | null;
+    mean_delta_mwc?: number | null;
   } | null;
 };
 
-function mapEscenario(data: ScenarioDto): Escenario {
-  const r = data.resumen_resultados;
+function scenarioMap(data: ScenarioDto): Scenario {
+  const r = data.results_summary;
   return {
     id: data.id,
-    nombre: data.nombre,
-    estado: data.estado,
-    simulado_en: data.simulado_en ?? null,
-    notas_resultado: data.notas_resultado ?? null,
-    red_codigo: data.red_codigo,
-    resultados: (data.resultados ?? []).map((x) => ({
-      nodo_id: x.nodo_id,
-      hora_simulacion: x.hora ?? null,
-      presion_mca: x.presion_modificada_mca ?? null,
-      presion_delta_mca: x.delta_presion_mca,
+    name: data.name,
+    status: data.status,
+    simulated_at: data.simulated_at ?? null,
+    result_notes: data.result_notes ?? null,
+    network_code: data.network_code,
+    results: (data.results ?? []).map((x) => ({
+      node_id: x.node_id,
+      simulation_hour: x.hour ?? null,
+      pressure_mwc: x.modified_pressure_mwc ?? null,
+      pressure_delta_mwc: x.pressure_delta_mwc,
       lat: x.lat ?? null,
       lon: x.lon ?? null,
     })),
-    resumen: r
+    summary: r
       ? {
-          total_nodos: r.total_nodos,
-          nodos_mejoran: r.nodos_mejoran_verde,
-          nodos_empeoran_leve: r.nodos_leve_amarillo,
-          nodos_empeoran_critico: r.nodos_criticos_rojo,
-          delta_min_mca: r.delta_min_mca ?? null,
-          delta_max_mca: r.delta_max_mca ?? null,
-          presion_promedio_delta: r.delta_promedio_mca ?? null,
+          total_nodes: r.total_nodes,
+          improved_nodes: r.improved_nodes_green,
+          mildly_worsened_nodes: r.mild_nodes_yellow,
+          critically_worsened_nodes: r.critical_nodes_red,
+          min_delta_mwc: r.min_delta_mwc ?? null,
+          max_delta_mwc: r.max_delta_mwc ?? null,
+          mean_pressure_delta: r.mean_delta_mwc ?? null,
         }
       : null,
   };
 }
 
-export function useSimulacion() {
+export function useSimulation() {
   const queryClient = useQueryClient();
 
-  const crearMutation = useMutation<Escenario, unknown, EscenarioPayload>({
+  const createMutation = useMutation<Scenario, unknown, ScenarioPayload>({
     mutationFn: async (payload) => {
-      const modificaciones = payload.modificaciones.map(aModificacionBackend);
-      const { data } = await apiClient.post<ScenarioDto>("/escenarios", {
-        nombre: payload.nombre,
-        red_codigo: payload.red_codigo,
-        modificaciones,
+      const changes = payload.changes.map(toBackendChange);
+      const { data } = await apiClient.post<ScenarioDto>("/scenarios", {
+        name: payload.name,
+        network_code: payload.network_code,
+        changes,
       });
-      return mapEscenario(data);
+      return scenarioMap(data);
     },
   });
 
-  const simularMutation = useMutation<{ task_id: string }, unknown, number>({
-    mutationFn: async (escenarioId) => {
-      const { data } = await apiClient.post<{ task_id: string }>(`/escenarios/${escenarioId}/simular`);
+  const simulateMutation = useMutation<{ task_id: string }, unknown, number>({
+    mutationFn: async (scenarioId) => {
+      const { data } = await apiClient.post<{ task_id: string }>(`/scenarios/${scenarioId}/simulate`);
       return data;
     },
-    onSuccess: (_, escenarioId) => {
-      queryClient.invalidateQueries({ queryKey: ["escenario", escenarioId] });
+    onSuccess: (_, scenarioId) => {
+      queryClient.invalidateQueries({ queryKey: ["scenario", scenarioId] });
     },
   });
 
   return {
-    crearEscenario: crearMutation.mutateAsync,
-    isCreando: crearMutation.isPending,
-    simularEscenario: simularMutation.mutateAsync,
-    isSimulando: simularMutation.isPending,
+    createScenario: createMutation.mutateAsync,
+    isCreating: createMutation.isPending,
+    simulateScenario: simulateMutation.mutateAsync,
+    isSimulating: simulateMutation.isPending,
   };
 }
 
 /** Estado del escenario con polling cada 2 s mientras simula. */
-export function useEscenarioStatus(id: number | null) {
-  return useQuery<Escenario | null>({
-    queryKey: ["escenario", id],
+export function useScenarioStatus(id: number | null) {
+  return useQuery<Scenario | null>({
+    queryKey: ["scenario", id],
     queryFn: async () => {
       if (!id) return null;
-      const { data } = await apiClient.get<ScenarioDto>(`/escenarios/${id}`);
-      return mapEscenario(data);
+      const { data } = await apiClient.get<ScenarioDto>(`/scenarios/${id}`);
+      return scenarioMap(data);
     },
     enabled: !!id,
     refetchInterval: (query) => {
-      const data = query.state.data as Escenario | null;
-      return data && data.estado === "simulando" ? 2000 : false;
+      const data = query.state.data as Scenario | null;
+      return data && data.status === "simulando" ? 2000 : false;
     },
     staleTime: 500,
   });
 }
 
 /** Resumen comparativo: sale del mismo detalle del escenario (resumen_resultados). */
-export function useEscenarioComparacion(id: number | null) {
-  const status = useEscenarioStatus(id);
-  return { ...status, data: status.data?.resumen ?? null };
+export function useScenarioComparison(id: number | null) {
+  const status = useScenarioStatus(id);
+  return { ...status, data: status.data?.summary ?? null };
 }

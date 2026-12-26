@@ -2,19 +2,19 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-let ruta = "/map";
-vi.mock("next/navigation", () => ({ usePathname: () => ruta }));
+let path = "/map";
+vi.mock("next/navigation", () => ({ usePathname: () => path }));
 
-import AtribucionMapa from "./MapAttribution";
+import MapAttribution from "./MapAttribution";
 import { useMapStore } from "@/store/mapStore";
 
 afterEach(cleanup);
 
-describe("AtribucionMapa (F27b)", () => {
+describe("MapAttribution (F27b)", () => {
   it("en /mapa sube sobre la línea de tiempo y nombra OpenStreetMap y CARTO", () => {
-    ruta = "/map";
+    path = "/map";
     useMapStore.setState({ baseMap: "dark" });
-    render(<AtribucionMapa />);
+    render(<MapAttribution />);
     const a = screen.getByTestId("atribucion-mapa");
     expect(a.textContent).toBe("© OpenStreetMap contributors © CARTO");
     expect(a.className).toContain("bottom-24");
@@ -22,9 +22,9 @@ describe("AtribucionMapa (F27b)", () => {
   });
 
   it("con el mapa satelital nombra a Esri y en otras pantallas va al borde", () => {
-    ruta = "/water-balance";
+    path = "/water-balance";
     useMapStore.setState({ baseMap: "satellite" });
-    render(<AtribucionMapa />);
+    render(<MapAttribution />);
     const a = screen.getByTestId("atribucion-mapa");
     expect(a.textContent).toBe("Tiles © Esri");
     expect(a.className).toContain("bottom-0");

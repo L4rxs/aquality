@@ -5,22 +5,22 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
-import { useAnomalias } from "@/hooks/useAnomalies";
-import { hoyColombia, partesColombia } from "@/lib/format";
+import { useAnomalies } from "@/hooks/useAnomalies";
+import { colombiaToday, colombiaParts } from "@/lib/format";
 
-const MINUTOS_DIA = 1440;
-const PASO_REPRODUCCION_MIN = 10;
-const INTERVALO_REPRODUCCION_MS = 400;
+const DAY_MINUTES = 1440;
+const PLAYBACK_STEP_MIN = 10;
+const PLAYBACK_INTERVAL_MS = 400;
 
-const hoyLocal = () => hoyColombia(); // YYYY-MM-DD en hora de Colombia
-const minutosAhora = () => partesColombia(new Date()).minuto;
+const localToday = () => colombiaToday(); // YYYY-MM-DD en hora de Colombia
+const nowMinutes = () => colombiaParts(new Date()).minute;
 
-const hhmm = (minutos: number) => {
-  const m = Math.min(MINUTOS_DIA, Math.max(0, Math.round(minutos)));
+const hhmm = (minutes: number) => {
+  const m = Math.min(DAY_MINUTES, Math.max(0, Math.round(minutes)));
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
-const HORAS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+const HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 
 /**
  * Línea de tiempo del día, acoplada al borde inferior de la vista de mapa.
@@ -30,58 +30,58 @@ const HORAS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 export default function MapTimeline() {
   const { simulationDate, simulationHour, setSimulationDate, setSimulationHour } = useScenarioStore();
   const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
-  const { data: anomalias } = useAnomalias(selectedNetworkId);
-  const [reproduciendo, setReproduciendo] = useState(false);
+  const { data: anomalies } = useAnomalies(selectedNetworkId);
+  const [playing, setPlaying] = useState(false);
 
   // Reproducción: avanza la hora hasta el final del día y se detiene
   useEffect(() => {
-    if (!reproduciendo) return;
+    if (!playing) return;
     const id = setInterval(() => {
-      const actual = useScenarioStore.getState().simulationHour;
-      if (actual >= MINUTOS_DIA) {
-        setReproduciendo(false);
+      const current = useScenarioStore.getState().simulationHour;
+      if (current >= DAY_MINUTES) {
+        setPlaying(false);
         return;
       }
-      setSimulationHour(Math.min(MINUTOS_DIA, actual + PASO_REPRODUCCION_MIN));
-    }, INTERVALO_REPRODUCCION_MS);
+      setSimulationHour(Math.min(DAY_MINUTES, current + PLAYBACK_STEP_MIN));
+    }, PLAYBACK_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [reproduciendo, setSimulationHour]);
+  }, [playing, setSimulationHour]);
 
   // Alarmas ocurridas en la fecha mostrada, en su minuto del día
-  const marcas = useMemo(() => {
-    if (!anomalias) return [];
-    return anomalias
+  const marks = useMemo(() => {
+    if (!anomalies) return [];
+    return anomalies
       .map((a) => {
-        const { fecha, minuto } = partesColombia(a.creada_en);
+        const { date, minute } = colombiaParts(a.created_at);
         return {
           id: a.id,
-          severidad: a.severidad,
-          fecha,
-          minuto,
-          titulo: `${hhmm(minuto)} · ${a.nodo_id}`,
+          severity: a.severity,
+          date,
+          minute,
+          title: `${hhmm(minute)} · ${a.node_id}`,
         };
       })
-      .filter((m) => m.fecha === simulationDate);
-  }, [anomalias, simulationDate]);
+      .filter((m) => m.date === simulationDate);
+  }, [anomalies, simulationDate]);
 
-  const irAhora = () => {
-    setReproduciendo(false);
-    setSimulationDate(hoyLocal());
-    setSimulationHour(minutosAhora());
+  const goNow = () => {
+    setPlaying(false);
+    setSimulationDate(localToday());
+    setSimulationHour(nowMinutes());
   };
 
-  const paso = (delta: number) => {
-    setReproduciendo(false);
-    setSimulationHour(Math.min(MINUTOS_DIA, Math.max(0, simulationHour + delta)));
+  const step = (delta: number) => {
+    setPlaying(false);
+    setSimulationHour(Math.min(DAY_MINUTES, Math.max(0, simulationHour + delta)));
   };
 
-  const alternarReproduccion = () => {
+  const togglePlayback = () => {
     // Al final del día, reproducir de nuevo empieza desde las 00:00
-    if (!reproduciendo && simulationHour >= MINUTOS_DIA) setSimulationHour(0);
-    setReproduciendo((v) => !v);
+    if (!playing && simulationHour >= DAY_MINUTES) setSimulationHour(0);
+    setPlaying((v) => !v);
   };
 
-  const pct = (simulationHour / MINUTOS_DIA) * 100;
+  const pct = (simulationHour / DAY_MINUTES) * 100;
   const ctrl =
     "grid h-11 w-11 place-items-center rounded-md border border-line-strong text-fg transition-colors hover:border-fg-subtle";
 
@@ -92,19 +92,19 @@ export default function MapTimeline() {
     >
       <div className="flex shrink-0 items-center gap-3 border-r border-line px-4">
         <div className="flex gap-1">
-          <button type="button" onClick={() => paso(-60)} aria-label="Retroceder una hora" title="Retroceder una hora" className={ctrl}>
+          <button type="button" onClick={() => step(-60)} aria-label="Retroceder una hora" title="Retroceder una hora" className={ctrl}>
             <SkipBack className="h-4 w-4" aria-hidden />
           </button>
           <button
             type="button"
-            onClick={alternarReproduccion}
-            aria-label={reproduciendo ? "Pausar" : "Reproducir el día"}
-            title={reproduciendo ? "Pausar" : "Reproducir el día"}
+            onClick={togglePlayback}
+            aria-label={playing ? "Pausar" : "Reproducir el día"}
+            title={playing ? "Pausar" : "Reproducir el día"}
             className="grid h-11 w-11 place-items-center rounded-md bg-fg text-surface-base transition-colors hover:bg-fg/90"
           >
-            {reproduciendo ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+            {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
           </button>
-          <button type="button" onClick={() => paso(60)} aria-label="Avanzar una hora" title="Avanzar una hora" className={ctrl}>
+          <button type="button" onClick={() => step(60)} aria-label="Avanzar una hora" title="Avanzar una hora" className={ctrl}>
             <SkipForward className="h-4 w-4" aria-hidden />
           </button>
         </div>
@@ -131,29 +131,29 @@ export default function MapTimeline() {
           </div>
 
           {/* Alarmas del día, en su hora */}
-          {marcas.map((m) =>
-            m.severidad === "critical" ? (
+          {marks.map((m) =>
+            m.severity === "critical" ? (
               <span
                 key={m.id}
-                title={m.titulo}
+                title={m.title}
                 className="absolute top-0.5 h-3 w-3 -translate-x-1/2 bg-status-alarm"
-                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+                style={{ left: `${(m.minute / DAY_MINUTES) * 100}%` }}
               />
-            ) : m.severidad === "warning" ? (
+            ) : m.severity === "warning" ? (
               <span
                 key={m.id}
-                title={m.titulo}
+                title={m.title}
                 className="absolute top-0 -translate-x-1/2 text-[13px] leading-none text-status-warning"
-                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+                style={{ left: `${(m.minute / DAY_MINUTES) * 100}%` }}
               >
                 ▲
               </span>
             ) : (
               <span
                 key={m.id}
-                title={m.titulo}
+                title={m.title}
                 className="absolute top-1 h-2.5 w-2.5 -translate-x-1/2 border border-fg-muted"
-                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+                style={{ left: `${(m.minute / DAY_MINUTES) * 100}%` }}
               />
             )
           )}
@@ -165,11 +165,11 @@ export default function MapTimeline() {
           <input
             type="range"
             min={0}
-            max={MINUTOS_DIA}
+            max={DAY_MINUTES}
             step={5}
             value={simulationHour}
             onChange={(e) => {
-              setReproduciendo(false);
+              setPlaying(false);
               setSimulationHour(Number(e.target.value));
             }}
             aria-label="Hora de simulación"
@@ -178,7 +178,7 @@ export default function MapTimeline() {
           />
         </div>
         <div className="metric-value relative mt-1 h-5 text-[13px] text-fg-subtle" aria-hidden>
-          {HORAS.map((h) => (
+          {HOURS.map((h) => (
             <span
               key={h}
               className={`absolute ${h === 0 ? "" : h === 24 ? "-translate-x-full" : "-translate-x-1/2"}`}
@@ -193,7 +193,7 @@ export default function MapTimeline() {
       <div className="flex shrink-0 items-center border-l border-line px-4">
         <button
           type="button"
-          onClick={irAhora}
+          onClick={goNow}
           className="h-11 rounded-md border border-line-strong px-4 font-semibold whitespace-nowrap transition-colors hover:border-fg-subtle"
         >
           Ir a ahora

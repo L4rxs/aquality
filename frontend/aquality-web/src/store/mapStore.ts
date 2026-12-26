@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/legacyKeys";
+import { compatStorage } from "@/lib/legacyKeys";
+import { migrateMapStore, STORE_VERSION } from "@/lib/legacyStores";
 
 type ElementType = "nodo" | "tuberia";
 
@@ -20,7 +21,7 @@ export type NetworkConfig = {
   center: [number, number];
   zoom: number;
   /** Versión de las teselas de la red (cambia al importar; paso 0A de F27). */
-  teselasVersion?: string;
+  tilesVersion?: string;
 };
 
 type MapState = {
@@ -52,8 +53,8 @@ type MapState = {
   setBaseMap: (map: BaseMapType) => void;
   setNetworkId: (id: number | null) => void;
   // Semana 2: niveles de confianza visibles en la capa "confianza"
-  confianzaNiveles: number[];
-  toggleConfianzaNivel: (nivel: number) => void;
+  confidenceLevels: number[];
+  toggleConfidenceLevel: (level: number) => void;
   setActiveNetworkConfig: (config: NetworkConfig | null) => void;
   registerNetworkConfigs: (configs: NetworkConfig[]) => void;
 };
@@ -75,12 +76,12 @@ export const useMapStore = create<MapState>()(
       activeLayers: ["nodos", "tuberias", "sectores"],
       baseMap: "dark",
       selectedNetworkId: null,
-      confianzaNiveles: [0, 1, 2, 3],
-      toggleConfianzaNivel: (nivel) =>
+      confidenceLevels: [0, 1, 2, 3],
+      toggleConfidenceLevel: (level) =>
         set((state) => ({
-          confianzaNiveles: state.confianzaNiveles.includes(nivel)
-            ? state.confianzaNiveles.filter((n) => n !== nivel)
-            : [...state.confianzaNiveles, nivel].sort(),
+          confidenceLevels: state.confidenceLevels.includes(level)
+            ? state.confidenceLevels.filter((n) => n !== level)
+            : [...state.confidenceLevels, level].sort(),
         })),
       activeNetworkConfig: null,
       networkConfigs: { ...NETWORK_CONFIGS },
@@ -112,7 +113,9 @@ export const useMapStore = create<MapState>()(
     }),
     {
       name: "aq-map-store",
-      storage: createJSONStorage(almacenCompat(() => sessionStorage)),
+      storage: createJSONStorage(compatStorage(() => sessionStorage)),
+      version: STORE_VERSION,
+      migrate: (stored) => migrateMapStore(stored) as MapState,
     }
   )
 );

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import axios from "axios";
 
-import { cargarConfigEjecucion } from "@/lib/config/runtime";
+import { loadExecutionConfig } from "@/lib/config/runtime";
 
 // Crear instancia de Axios configurada para Aquality.
 // El origen del API no se fija al compilar: el interceptor de petición lo toma
@@ -18,7 +18,7 @@ export const apiClient = axios.create({
 // Interceptor de petición para logging estructurado (R25)
 apiClient.interceptors.request.use(
   async (config) => {
-    const { apiUrl } = await cargarConfigEjecucion();
+    const { apiUrl } = await loadExecutionConfig();
     config.baseURL = `${apiUrl}/api/v1`;
     // Solo en desarrollo; en producción no se loguea nada (ni URLs ni payloads)
     if (process.env.NODE_ENV === "development") {
@@ -43,18 +43,18 @@ apiClient.interceptors.request.use(
 declare module "axios" {
   interface AxiosRequestConfig {
     /** No intentar renovar la sesión si esta petición responde 401. */
-    _sinRenovar?: boolean;
+    _withoutRenewal?: boolean;
     /** La petición ya se repitió tras renovar la sesión. */
     _retry?: boolean;
   }
 }
 
 /** Renovar antes de que venza el acceso de 30 min. */
-export const RENOVAR_CADA_MS = 25 * 60 * 1000;
+export const RENEW_EVERY_MS = 25 * 60 * 1000;
 
-const RUTAS_SIN_RENOVACION = ["/auth/login", "/auth/refresh", "/auth/logout"];
+const NO_RENEWAL_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout"];
 
-let renovacionEnCurso: Promise<boolean> | null = null;
+let renewalInProgress: Promise<boolean> | null = null;
 
 /**
  * POST /auth/refresh con `fetch` y `keepalive` (F24b). El refresh es rotativo: el
@@ -64,34 +64,34 @@ let renovacionEnCurso: Promise<boolean> | null = null;
  * por un robo y revoca la sesión entera. Con `keepalive` la petición termina aunque
  * la página se vaya y el navegador guarda la cookie nueva.
  */
-export async function pedirRenovacion(): Promise<boolean> {
-  const { apiUrl } = await cargarConfigEjecucion();
+export async function requestRenewal(): Promise<boolean> {
+  const { apiUrl } = await loadExecutionConfig();
   const r = await fetch(`${apiUrl}/api/v1/auth/refresh`, { method: "POST", credentials: "include", keepalive: true });
   return r.ok;
 }
 
 /** Pide un acceso nuevo con el refresh. Varias llamadas simultáneas comparten una sola petición. */
-export function renovarSesion(): Promise<boolean> {
-  if (!renovacionEnCurso) {
-    renovacionEnCurso = pedirRenovacion()
+export function renewSession(): Promise<boolean> {
+  if (!renewalInProgress) {
+    renewalInProgress = requestRenewal()
       .catch(() => false)
       .finally(() => {
-        renovacionEnCurso = null;
+        renewalInProgress = null;
       });
   }
-  return renovacionEnCurso;
+  return renewalInProgress;
 }
 
 /** Revoca la sesión en el servidor y borra las cookies. Nunca lanza. */
-export async function cerrarSesion(): Promise<void> {
+export async function logOut(): Promise<void> {
   try {
-    await apiClient.post("/auth/logout", null, { _sinRenovar: true });
+    await apiClient.post("/auth/logout", null, { _withoutRenewal: true });
   } catch {
     // Sin sesión que cerrar o sin conexión: igual se vuelve al login.
   }
 }
 
-let navegandoAlLogin = false;
+let navigatingToLogin = false;
 
 /**
  * Lleva al login una sola vez (F24c, D-M2-3). Antes, un 401 de /auth/me navegaba dos o
@@ -99,23 +99,23 @@ let navegandoAlLogin = false;
  * escribía apenas aparecía el formulario perdía lo escrito con la navegación siguiente.
  * `replace`: el atrás del navegador no vuelve a la pantalla protegida sin sesión.
  */
-export function irAlLogin(): void {
-  if (typeof window === "undefined" || navegandoAlLogin) return;
+export function goToLogin(): void {
+  if (typeof window === "undefined" || navigatingToLogin) return;
   if (window.location.pathname.startsWith("/login")) return;
-  navegandoAlLogin = true;
+  navigatingToLogin = true;
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   window.location.replace(`/login?next=${next}`);
 }
 
 /** Solo para las pruebas: permite volver a navegar al login. */
-export function _reiniciarNavegacionAlLogin(): void {
-  navegandoAlLogin = false;
+export function _restartNavigationToLogin(): void {
+  navigatingToLogin = false;
 }
 
-function irALoginPorSesionVencida() {
+function goToLoginExpired() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("aq-unauthorized"));
-  irAlLogin();
+  goToLogin();
 }
 
 // Interceptor de respuesta: renovación de sesión y manejo de errores
@@ -128,22 +128,22 @@ apiClient.interceptors.response.use(
 
     if (error.response?.status === 401) {
       const url = String(originalRequest?.url ?? "");
-      const esRutaDeSesion = RUTAS_SIN_RENOVACION.some((r) => url.includes(r));
+      const isSessionPath = NO_RENEWAL_PATHS.some((r) => url.includes(r));
 
       // El propio login debe mostrar "credenciales incorrectas"; refresh y
       // logout fallidos los resuelve quien los llamó.
-      if (esRutaDeSesion || originalRequest?._sinRenovar) {
+      if (isSessionPath || originalRequest?._withoutRenewal) {
         return Promise.reject({ message: "401_UNAUTHORIZED", handled: true, response: error.response });
       }
 
       if (originalRequest && !originalRequest._retry) {
         originalRequest._retry = true;
-        if (await renovarSesion()) {
+        if (await renewSession()) {
           return apiClient(originalRequest);
         }
       }
 
-      irALoginPorSesionVencida();
+      goToLoginExpired();
 
       // Objeto plano para que los hooks caigan en catch() sin activar el
       // Error Overlay de desarrollo de Next.js

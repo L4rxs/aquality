@@ -21,7 +21,7 @@ const DROP = [
  * llenara. Discreta, sin color (el azul es solo para la interacción), y con
  * "reducir movimiento" aparece entera de inmediato.
  */
-export default function MarcaCarga({ texto }: { texto: string }) {
+export default function BrandLoader({ text }: { text: string }) {
   return (
     <div className="flex flex-col items-center gap-4" role="status">
       <svg viewBox="0 0 120 124" width={56} height={58} aria-hidden className="shrink-0">
@@ -45,7 +45,7 @@ export default function MarcaCarga({ texto }: { texto: string }) {
       <div className="h-0.5 w-28 overflow-hidden rounded-full bg-surface-raised" aria-hidden>
         <div className="barra-indeterminada h-full w-1/3 bg-fg-muted" />
       </div>
-      <span className="text-[13px] text-fg-muted">{texto}</span>
+      <span className="text-[13px] text-fg-muted">{text}</span>
     </div>
   );
 }

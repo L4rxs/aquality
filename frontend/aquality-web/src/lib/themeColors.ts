@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
  * entienden variables CSS. Se leen de los tokens de `globals.css`, así que
  * siguen al tema claro u oscuro sin valores hex en los componentes (F24b).
  */
-export type ColoresTema = {
+export type ThemeColors = {
   fg: string;
   fgMuted: string;
   fgSubtle: string;
@@ -23,7 +23,7 @@ export type ColoresTema = {
   steel: string;
 };
 
-const TOKENS: Record<keyof ColoresTema, string> = {
+const TOKENS: Record<keyof ThemeColors, string> = {
   fg: "--fg",
   fgMuted: "--fg-muted",
   fgSubtle: "--fg-subtle",
@@ -39,7 +39,7 @@ const TOKENS: Record<keyof ColoresTema, string> = {
 };
 
 // Valores del tema oscuro (por defecto) para el render del servidor.
-const OSCURO: ColoresTema = {
+const DARK: ThemeColors = {
   fg: "#E8EAEC",
   fgMuted: "#A8AFB7",
   fgSubtle: "#868E97",
@@ -54,26 +54,26 @@ const OSCURO: ColoresTema = {
   steel: "#8FB8DE",
 };
 
-export function leerColoresTema(): ColoresTema {
-  if (typeof window === "undefined") return OSCURO;
-  const estilo = getComputedStyle(document.documentElement);
-  const salida = { ...OSCURO };
-  for (const [clave, variable] of Object.entries(TOKENS) as [keyof ColoresTema, string][]) {
-    const valor = estilo.getPropertyValue(variable).trim();
-    if (valor) salida[clave] = valor;
+export function readThemeColors(): ThemeColors {
+  if (typeof window === "undefined") return DARK;
+  const style = getComputedStyle(document.documentElement);
+  const output = { ...DARK };
+  for (const [key, variable] of Object.entries(TOKENS) as [keyof ThemeColors, string][]) {
+    const value = style.getPropertyValue(variable).trim();
+    if (value) output[key] = value;
   }
-  return salida;
+  return output;
 }
 
 /** Colores del tema, actualizados cuando cambia la clase `light`/`dark` del documento. */
-export function useColoresTema(): ColoresTema {
-  const [colores, setColores] = useState<ColoresTema>(OSCURO);
+export function useThemeColors(): ThemeColors {
+  const [colors, setColors] = useState<ThemeColors>(DARK);
   useEffect(() => {
-    const actualizar = () => setColores(leerColoresTema());
-    actualizar();
-    const observador = new MutationObserver(actualizar);
-    observador.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observador.disconnect();
+    const update = () => setColors(readThemeColors());
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
   }, []);
-  return colores;
+  return colors;
 }

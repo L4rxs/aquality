@@ -18,7 +18,7 @@ const ComparisonView = dynamic(() => import("@/features/scenarios/ComparisonView
 
 // Página del Módulo What-If: Generación de Escenarios y Capas Delta (R13, R23)
 // El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
-export default function EscenariosPage() {
+export default function ScenariosPage() {
   return (
     <>
       {/* Controlador GIS de Capa Delta (inyecta círculos y auras neón dinámicamente) */}

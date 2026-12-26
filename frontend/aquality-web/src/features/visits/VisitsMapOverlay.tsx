@@ -4,26 +4,26 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
-import { encuadrarTrasMargenes, PREFIJO_NUMERO, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
+import { frameWhenMarginsSettle, NUMBER_PREFIX, useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
 
 const SRC = "visitas-puntos";
 
 /** Un punto del plan (o de la vista previa) para el mapa. */
-export type PuntoMapa = {
-  nodo_id: string;
+export type MapPoint = {
+  node_id: string;
   /** Número del punto, el mismo de la tabla y del PDF. `null`: sugerido sin elegir. */
-  numero: number | null;
+  number: number | null;
   lat: number | null;
   lon: number | null;
 };
 
 // Sugerencias sin elegir: anillo tenue. Elegidos y puntos del plan: ficha con su
 // número. Todo neutro (medir no es un estado anormal, DESIGN.md).
-const CAPAS: CapaEnGrupo[] = [
+const LAYERS: GroupedLayer[] = [
   {
-    grupo: "resultados",
+    group: "resultados",
     spec: {
-      id: "visitas-puntos-sin-elegir", type: "circle", source: SRC, filter: ["!", ["has", "numero"]],
+      id: "visitas-puntos-sin-elegir", type: "circle", source: SRC, filter: ["!", ["has", "number"]],
       paint: {
         "circle-radius": 6, "circle-color": MAP_COLORS.base, "circle-opacity": 0,
         "circle-stroke-color": MAP_COLORS.pipeHover, "circle-stroke-width": 1.5,
@@ -31,14 +31,14 @@ const CAPAS: CapaEnGrupo[] = [
     },
   },
   {
-    grupo: "simbolos",
+    group: "simbolos",
     spec: {
-      id: "visitas-puntos-numero", type: "symbol", source: SRC, filter: ["has", "numero"],
+      id: "visitas-puntos-numero", type: "symbol", source: SRC, filter: ["has", "number"],
       layout: {
-        "icon-image": ["concat", PREFIJO_NUMERO, ["to-string", ["get", "numero"]]],
+        "icon-image": ["concat", NUMBER_PREFIX, ["to-string", ["get", "number"]]],
         "icon-allow-overlap": true, "icon-ignore-placement": true,
         // El 1 encima del 2 cuando se tocan
-        "symbol-sort-key": ["-", 0, ["get", "numero"]],
+        "symbol-sort-key": ["-", 0, ["get", "number"]],
       },
     },
   },
@@ -53,44 +53,44 @@ const CAPAS: CapaEnGrupo[] = [
  * `clave` identifica qué se muestra (p. ej. `plan-12` o `previa-3`): cuando
  * cambia, se vuelve a encuadrar.
  */
-export default function VisitasMapOverlay({ puntos, clave }: { puntos: PuntoMapa[] | null; clave: string | null }) {
+export default function VisitsMapOverlay({ points, key }: { points: MapPoint[] | null; key: string | null }) {
   const { mapInstance } = useMapInstanceStore();
 
-  const conUbicacion = useMemo(
-    () => (puntos ?? []).filter((p): p is PuntoMapa & { lat: number; lon: number } => p.lon != null && p.lat != null),
-    [puntos]
+  const withLocation = useMemo(
+    () => (points ?? []).filter((p): p is MapPoint & { lat: number; lon: number } => p.lon != null && p.lat != null),
+    [points]
   );
 
-  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
-    if (!puntos) return null;
+  const data = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!points) return null;
     return {
       type: "FeatureCollection",
-      features: conUbicacion.map((p) => ({
+      features: withLocation.map((p) => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-        properties: p.numero != null ? { id: p.nodo_id, numero: p.numero } : { id: p.nodo_id },
+        properties: p.number != null ? { id: p.node_id, number: p.number } : { id: p.node_id },
       })),
     };
-  }, [puntos, conUbicacion]);
+  }, [points, withLocation]);
 
-  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
+  useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
 
   // Encuadrar a los puntos una vez por plan o vista previa
-  const encuadrado = useRef<string | null>(null);
-  const cancelar = useRef<(() => void) | null>(null);
-  useEffect(() => () => cancelar.current?.(), []);
+  const framed = useRef<string | null>(null);
+  const cancel = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancel.current?.(), []);
   useEffect(() => {
-    if (!mapInstance || !clave || conUbicacion.length === 0 || encuadrado.current === clave) return;
-    encuadrado.current = clave;
+    if (!mapInstance || !key || withLocation.length === 0 || framed.current === key) return;
+    framed.current = key;
     // El sondeo trae puntos nuevos cada pocos segundos: solo se cancela al salir o por otro plan
-    cancelar.current?.();
-    cancelar.current = encuadrarTrasMargenes(
+    cancel.current?.();
+    cancel.current = frameWhenMarginsSettle(
       mapInstance,
-      conUbicacion.map((p) => [p.lon, p.lat]),
+      withLocation.map((p) => [p.lon, p.lat]),
       // A la derecha va la columna de controles del mapa (≈ 70 px): margen mayor
       { padding: { top: 70, bottom: 70, left: 60, right: 110 }, maxZoom: 16 }
     );
-  }, [mapInstance, clave, conUbicacion]);
+  }, [mapInstance, key, withLocation]);
 
   return null;
 }

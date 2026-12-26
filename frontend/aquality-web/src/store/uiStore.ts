@@ -21,7 +21,7 @@ type UIState = {
   // Estado geográfico del mapa
   cursorCoords: Coordinates | null;
   mapZoom: number;
-  activeRedId: number;
+  activeNetworkId: number;
   
   // Estado operacional / SCADA
   isBackendConnected: boolean;
@@ -35,7 +35,7 @@ type UIState = {
   setActiveModule: (module: string) => void;
   setCursorCoords: (coords: Coordinates | null) => void;
   setMapZoom: (zoom: number) => void;
-  setActiveRedId: (id: number) => void;
+  setActiveNetworkId: (id: number) => void;
   setBackendConnected: (connected: boolean) => void;
   setAlarmCount: (count: number) => void;
   setMapFocusTarget: (target: MapFocusTarget | null) => void;
@@ -51,7 +51,7 @@ export const useUIStore = create<UIState>((set) => ({
   activeModule: "/map",
   cursorCoords: null,
   mapZoom: 13.0,
-  activeRedId: 1,
+  activeNetworkId: 1,
   isBackendConnected: true,
   activeAlarmCount: 0,
   mapFocusTarget: null,
@@ -60,7 +60,7 @@ export const useUIStore = create<UIState>((set) => ({
   setActiveModule: (module) => set({ activeModule: module }),
   setCursorCoords: (coords) => set({ cursorCoords: coords }),
   setMapZoom: (zoom) => set({ mapZoom: zoom }),
-  setActiveRedId: (id) => set({ activeRedId: id }),
+  setActiveNetworkId: (id) => set({ activeNetworkId: id }),
   setBackendConnected: (connected) => set({ isBackendConnected: connected }),
   setAlarmCount: (count) => set({ activeAlarmCount: count }),
   setMapFocusTarget: (target) => set({ mapFocusTarget: target }),
