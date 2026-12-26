@@ -555,7 +555,7 @@ function Detail({ planId, editable }: { planId: number; editable: boolean }) {
         <Section title="Lecturas y cierre">
           <div className="flex flex-wrap gap-2">
             <Link href={`/field?network=${plan.network.id}&plan=${plan.id}`} className={secondaryButton} data-testid="ir-a-campo">
-              Registrar lecturas en /campo
+              Registrar lecturas en Campo
             </Link>
             {editable && !confirming && (
               <button type="button" className={primaryButton} disabled={close.isPending}
@@ -615,7 +615,7 @@ export default function VisitsPanel({
       <div className="flex flex-col gap-3 text-[15px]">
         <p className="text-[13px] text-fg-muted">
           Red: <span className="font-semibold text-fg">{networkName ?? "Sin red"}</span>. La oficina prepara la visita;
-          la cuadrilla mide y la lectura se registra en /campo contra el plan.
+          la cuadrilla mide y la lectura se registra en el módulo Campo contra el plan.
         </p>
         {networkId == null ? (
           <Loading text="Cargando redes…" />

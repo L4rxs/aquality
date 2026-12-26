@@ -334,7 +334,9 @@ def generate_plan_pdf(
             cell,
         ),
         Paragraph(_t(f"Vence el {_date(link['expires_at'])}. La oficina puede revocarlo en cualquier momento."), cell),
-        Paragraph(_t("Las lecturas se registran en /campo contra este plan (o las transcribe la oficina)."), cell),
+        Paragraph(
+            _t("Las lecturas se registran en el módulo Campo contra este plan (o las transcribe la oficina)."), cell
+        ),
         Paragraph(_t("Responsable de la cuadrilla: ______________________   Firma: ______________"), cell),
     ]
     el.append(

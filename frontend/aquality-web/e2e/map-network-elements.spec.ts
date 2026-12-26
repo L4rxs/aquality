@@ -49,9 +49,9 @@ test("21. el mapa dibuja los nodos, las tuberías y las válvulas de la red", as
     return !!map?.getStyle().layers.some((l) => l.id === "valvulas-cierre");
   });
   // The flight to the network may end after the jump, so each attempt puts the camera at the valves again
-  const drawn = async (layer: string) => {
-    await page.evaluate(() =>
-      (window as unknown as MapWindow).__aqMap.jumpTo({ center: [-75.79, 8.885], zoom: 16, pitch: 0, bearing: 0 })
+  const drawn = async (layer: string, zoom = 16) => {
+    await page.evaluate((z) =>
+      (window as unknown as MapWindow).__aqMap.jumpTo({ center: [-75.79, 8.885], zoom: z, pitch: 0, bearing: 0 }), zoom
     );
     await page.waitForTimeout(1500);
     return drawnIds(page, layer);
@@ -60,7 +60,10 @@ test("21. el mapa dibuja los nodos, las tuberías y las válvulas de la red", as
   await expect.poll(() => drawn("nodos-junction-layer")).toEqual(expect.arrayContaining(["J1", "J2", "J3", "J4"]));
   await expect.poll(() => drawn("tuberias-core-layer")).toEqual(expect.arrayContaining(["T1", "T2", "T3"]));
 
-  // The map stops at zoom 16 and draws the isolation valves from zoom 17: V2 is checked in the tile
+  // Isolation valves only from zoom 17, which the map must be able to reach
+  expect(await drawn("valvulas-cierre")).toEqual([]);
+  await expect.poll(() => drawn("valvulas-cierre", 17), { timeout: 40_000 }).toEqual(["V2"]);
+
   const valves = await page.evaluate(() =>
     (window as unknown as MapWindow).__aqMap
       .querySourceFeatures("tuberias", { sourceLayer: "mvt_pipes" })

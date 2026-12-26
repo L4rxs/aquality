@@ -139,7 +139,7 @@ def _threshold(rule: dict | None, field: str, without_rule: str) -> dict[str, An
             "valor": None,
             "regla": rule["codigo"],
             "estado": rule.get("estado_confirmacion"),
-            "nota": f"La regla {rule['codigo']} no tiene valor definido en auditoria_reglas.",
+            "nota": f"La regla {rule['codigo']} no tiene valor definido en las reglas de auditoría.",
         }
     return {
         "valor": float(value),
@@ -180,24 +180,26 @@ class RegulatoryService:
                 "valor": None,
                 "regla": None,
                 "estado": None,
-                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de auditoria_reglas.",
+                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de las reglas de auditoría.",
             }
         return _threshold(
             choose_min_pressure(self.rules(), population),
             "valor_min",
-            "No hay regla activa de presión mínima en auditoria_reglas para esta población.",
+            "No hay regla activa de presión mínima en las reglas de auditoría para esta población.",
         )
 
     def max_pressure(self) -> dict[str, Any]:
         """Maximum static pressure (art. 62)."""
         return _threshold(
-            self.rule(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en auditoria_reglas."
+            self.rule(P_MAX_EST),
+            "valor_max",
+            "No hay regla activa de presión máxima (P_MAX_EST) en las reglas de auditoría.",
         )
 
     def critical_drop(self) -> dict[str, Any]:
         """Pressure drop (mwc, positive) marked as critical in scenarios and remote control."""
         return _threshold(
-            self.rule(CRITICAL_DROP), "valor_max", f"No hay regla activa {CRITICAL_DROP} en auditoria_reglas."
+            self.rule(CRITICAL_DROP), "valor_max", f"No hay regla activa {CRITICAL_DROP} en las reglas de auditoría."
         )
 
     def remote_control_risk_drop(self) -> dict[str, Any]:
@@ -205,7 +207,7 @@ class RegulatoryService:
         return _threshold(
             self.rule(REMOTE_CONTROL_RISK_DROP),
             "valor_max",
-            f"No hay regla activa {REMOTE_CONTROL_RISK_DROP} en auditoria_reglas.",
+            f"No hay regla activa {REMOTE_CONTROL_RISK_DROP} en las reglas de auditoría.",
         )
 
     def validation_thresholds(self) -> dict[str, dict[str, Any]]:
@@ -214,12 +216,12 @@ class RegulatoryService:
             "advertencia": _threshold(
                 self.rule(VALIDATION_WARNING),
                 "valor_max",
-                f"No hay regla activa {VALIDATION_WARNING} en auditoria_reglas.",
+                f"No hay regla activa {VALIDATION_WARNING} en las reglas de auditoría.",
             ),
             "alarma": _threshold(
                 self.rule(VALIDATION_ALARM),
                 "valor_max",
-                f"No hay regla activa {VALIDATION_ALARM} en auditoria_reglas.",
+                f"No hay regla activa {VALIDATION_ALARM} en las reglas de auditoría.",
             ),
         }
 
