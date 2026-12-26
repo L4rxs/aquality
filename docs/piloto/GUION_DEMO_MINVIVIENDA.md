@@ -84,7 +84,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 
 ### 3.2 Registrar la lectura en `/field` contra el plan (5 min)
 
-1. Desde el plan, **Registrar lecturas en /campo** (o abrir `/field` y elegir el plan). Elegir el punto pendiente: se ve su presión esperada. Sin plan, buscar el nodo directamente.
+1. Desde el plan, **Registrar lecturas en Campo** (o abrir `/field` y elegir el plan). Elegir el punto pendiente: se ve su presión esperada. Sin plan, buscar el nodo directamente.
 2. Escribir la presión leída, la fecha y la hora reales y el código del instrumento (la cuadrilla con usuario `operador`, o la oficina transcribiendo la hoja).
 3. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
    - medido frente a simulado a esa hora y Δ en mca;

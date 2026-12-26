@@ -74,13 +74,13 @@ De esta fase, corregidos antes del PR:
 Anteriores a esta fase:
 
 - **`restore.sh` avisaba de un fallo que no existía.** Si se firmaba un documento después del último arranque, terminaba en error por `sistema/migracion-volumenes.json`, una marca de trabajo del `init`. Con la versión anterior pasa igual. Corregido, con prueba: los demás objetos se siguen comparando.
-- **Las válvulas de cierre nunca se ven en el mapa. Sin corregir, requiere decisión.** El mapa llega hasta el acercamiento 16 y esas válvulas, los diámetros y los nombres de los nudos se dibujan desde el 17. Corregirlo cambia lo que ve el usuario. Las válvulas reguladoras (PRV, TCV) sí se ven.
+- **Las válvulas de cierre nunca se ven en el mapa. Sin corregir en esta fase; corregido después en `HorizonF7b`: el mapa llega al 18.** El mapa llega hasta el acercamiento 16 y esas válvulas, los diámetros y los nombres de los nudos se dibujan desde el 17. Corregirlo cambia lo que ve el usuario. Las válvulas reguladoras (PRV, TCV) sí se ven.
 
 ## Lo que se dejó como estaba
 
 - Valores guardados, variables de entorno, servicios del Compose, nombres de los `.sh`, opciones de comandos, claves de Redis, prefijos del almacén y manifiesto del respaldo.
-- Dos textos dicen `/campo` (el PDF de visita y su página). La dirección sigue sirviendo porque redirige a `/field`.
-- La interfaz muestra `auditoria_reglas`, el nombre viejo de una tabla, en la leyenda de confianza y en el cierre de tuberías.
+- *(Corregido después en `HorizonF7b`.)* Dos textos dicen `/campo` (el PDF de visita y su página). La dirección sigue sirviendo porque redirige a `/field`.
+- *(Corregido después en `HorizonF7b`.)* La interfaz muestra `auditoria_reglas`, el nombre viejo de una tabla, en la leyenda de confianza y en el cierre de tuberías.
 - El comentario de las funciones de teselas en la base aún dice `?red=`; el parámetro es `network`.
 
 ## Lo que no se probó

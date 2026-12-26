@@ -125,7 +125,7 @@ function Plan({ plan }: { plan: PublicPlan }) {
         </p>
         {plan.notes && <p className="mt-2">{plan.notes}</p>}
         <p className="mt-2 text-[13px] text-fg-muted">
-          Solo lectura. Las lecturas se registran en /campo contra este plan o se entregan a la oficina para
+          Solo lectura. Las lecturas se registran en el módulo Campo contra este plan o se entregan a la oficina para
           transcribirlas. Enlace vigente hasta {fmtDateTime(plan.link_expires_at)}.
         </p>
         {plan.simulation.is_current ? (

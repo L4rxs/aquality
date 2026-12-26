@@ -183,7 +183,7 @@ def simulate_before_operating(
                 is_high_risk = delta_min <= -risk_drop["valor"]
                 reason = (
                     f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
-                    f"{risk_drop['valor']:g} mca ({risk_drop['regla']}, auditoria_reglas)"
+                    f"{risk_drop['valor']:g} mca ({risk_drop['regla']}, reglas de auditoría)"
                 )
 
             simulation_result = {

@@ -206,7 +206,7 @@ export default function ShutdownResults({
             className="text-fg-muted"
             title={`${result.minimum_pressure_rule.rule ?? ""} ${result.minimum_pressure_rule.note}`.trim()}
           >
-            {minimum == null ? "sin regla de presión" : `< ${fmtNum(minimum, 0)} mca (auditoria_reglas)`}
+            {minimum == null ? "sin regla de presión" : `< ${fmtNum(minimum, 0)} mca (reglas de auditoría)`}
           </span>
         </div>
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
@@ -236,8 +236,8 @@ export default function ShutdownResults({
               {worsen > 0 && <span className="font-bold text-status-warning">▲ </span>}
               {fmtInt(worsen)} nodos empeoran{" "}
               {drop == null
-                ? "(sin valor de CAIDA_CRITICA_OPERACION en auditoria_reglas: se cuenta cualquier caída)"
-                : `más de ${fmtNum(drop, 1)} mca (${result.drop_rule.rule ?? "auditoria_reglas"}${
+                ? "(sin valor de CAIDA_CRITICA_OPERACION en las reglas de auditoría: se cuenta cualquier caída)"
+                : `más de ${fmtNum(drop, 1)} mca (${result.drop_rule.rule ?? "reglas de auditoría"}${
                     result.drop_rule.status === "pendiente_revision_ingeniero" ? ", pendiente de revisión" : ""
                   })`}
             </>

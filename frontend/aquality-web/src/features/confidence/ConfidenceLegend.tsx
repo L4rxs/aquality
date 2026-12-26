@@ -123,8 +123,8 @@ export default function ConfidenceLegend() {
                 {validation.warning != null || validation.alarm != null
                   ? `En N3, ámbar ▲ si |medido − simulado| supera ${
                       validation.warning != null ? `${fmtNum(validation.warning, 1)} mca` : "(sin regla)"
-                    } y rojo ■ si supera ${validation.alarm != null ? `${fmtNum(validation.alarm, 1)} mca` : "(sin regla)"} (auditoria_reglas).`
-                  : "Sin umbrales de validación de campo en auditoria_reglas: los nodos en N3 no se marcan."}
+                    } y rojo ■ si supera ${validation.alarm != null ? `${fmtNum(validation.alarm, 1)} mca` : "(sin regla)"} (reglas de auditoría).`
+                  : "Sin umbrales de validación de campo en las reglas de auditoría: los nodos en N3 no se marcan."}
                 {data.band_assumptions && (
                   <>
                     {" "}Banda de incertidumbre: Monte Carlo de {data.band_assumptions.samples} corridas

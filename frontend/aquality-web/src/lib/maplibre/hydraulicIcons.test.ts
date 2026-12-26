@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // F24a: our own hydraulic iconography and map glyphs.
+import type { LayerSpecification } from "maplibre-gl";
 import { describe, expect, it } from "vitest";
 import { HYDRAULIC_ICONS, valveIcon } from "./hydraulicIcons";
 import { ownSource, transformStyle, glyphsUrl } from "./baseStyle";
-import { isControlValve, SHUTDOWN_VALVES_ZOOM, CONTROL_VALVES_ZOOM, PUMPS_ZOOM } from "./styles";
+import * as styles from "./styles";
+import { isControlValve, MAP_MAX_ZOOM, SHUTDOWN_VALVES_ZOOM, CONTROL_VALVES_ZOOM, PUMPS_ZOOM } from "./styles";
 
 describe("iconos hidráulicos", () => {
   it("hay un icono por elemento del alcance y por tipo de válvula", () => {
@@ -32,6 +34,14 @@ describe("iconos hidráulicos", () => {
     expect(PUMPS_ZOOM).toBe(15);
     expect(SHUTDOWN_VALVES_ZOOM).toBe(17);
     expect(JSON.stringify(isControlValve)).toContain("PRV");
+  });
+
+  it("toda capa de la red llega a verse antes del acercamiento máximo del mapa", () => {
+    const layers = Object.values(styles)
+      .flat()
+      .filter((v): v is LayerSpecification => typeof v === "object" && v !== null && "source-layer" in v);
+    expect(layers.length).toBeGreaterThan(10);
+    expect(layers.filter((l) => (l.minzoom ?? 0) >= MAP_MAX_ZOOM).map((l) => l.id)).toEqual([]);
   });
 });
 
