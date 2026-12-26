@@ -110,6 +110,7 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
   let advertencia = false;
   let outOfService = false;
   let lowPressure = false;
+  let zoneLoss = false;
   const clasesFlujo = new Set<number>();
   const valvulas = new Map<NombreIcono, { abierta: boolean; cerrada: boolean }>();
   const activos = new Set<NombreIcono>();
@@ -147,6 +148,8 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
     } else if (e.capa === "contingency-nodes") {
       if (e.imagen === "square-sdf") outOfService = true;
       else lowPressure = true;
+    } else if (e.capa === "flow-zones-names") {
+      if (p.warning === true) zoneLoss = true;
     } else if (e.capa === "nodos-junction-layer") {
       const img = e.imagen ?? "";
       if (img === "square-sdf") alarma = true;
@@ -161,6 +164,7 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
   const out: EntradaLeyenda[] = [];
   if (outOfService) out.push({ clave: "contingency-out", tipo: "estado", estado: "alarma", texto: "Sin agua por la falla simulada" });
   if (lowPressure) out.push({ clave: "contingency-low", tipo: "estado", estado: "advertencia", texto: "Presión baja por la falla simulada" });
+  if (zoneLoss) out.push({ clave: "flow-zone-loss", tipo: "estado", estado: "advertencia", texto: "Tramo con pérdida o por revisar" });
   if (alarma) {
     const t = umbrales?.minima != null ? `Presión bajo ${String(umbrales.minima).replace(".", ",")} mca o anomalía crítica` : "Alarma";
     out.push({ clave: "alarma", tipo: "estado", estado: "alarma", texto: t });

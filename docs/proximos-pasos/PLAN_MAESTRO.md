@@ -162,7 +162,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `en curso` | `HorizonF3` |
-| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `pendiente` | `—` |
+| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `en curso` | `HorizonF4` |
 | `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `pendiente` | `—` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `pendiente` | `—` |
@@ -448,6 +448,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   2. Con un hueco de lecturas, el periodo dice "Sin datos".
 - **Compuertas humanas:** un ingeniero civil fija la tolerancia (error de los medidores) por debajo de la cual una diferencia no es pérdida.
 - **Riesgos:** sin macromedidores reales solo se demuestra con datos de prueba, siempre rotulados.
+- **Estado (`HorizonF4`):** hecho y probado con lecturas de prueba; ver [`2026-12-24-e0n-perdidas-por-tramo.md`](../verificaciones/2026-12-24-e0n-perdidas-por-tramo.md). La tolerancia espera a un ingeniero civil.
 
 ---
 

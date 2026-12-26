@@ -20,6 +20,7 @@ const CAPAS_LEYENDA = [
   "nodos-icon-layer",
   "nodos-junction-layer",
   "contingency-nodes",
+  "flow-zones-names",
 ];
 
 /** Límite de entidades que se leen para la leyenda (basta una muestra; acota el costo con redes grandes). */

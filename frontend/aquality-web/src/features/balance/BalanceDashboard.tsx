@@ -3,11 +3,12 @@
 
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import React from "react";
-import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
+import ModulePanel, { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 import Serie from "@/components/graficas/Serie";
 import { useBalanceHidrico, type RedBalance } from "@/hooks/useBalanceHidrico";
 import { useCodigoRed, useRedes } from "@/hooks/useRedes";
+import FlowZones from "./FlowZones";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDiaMes, fmtFechaHoraCompleta, fmtNum } from "@/lib/format";
 
@@ -65,7 +66,7 @@ function BarraBalance({ registro }: { registro: RedBalance }) {
 
 /**
  * Balance hídrico (F24b): IANC con su banda normal, composición del caudal de
- * entrada, tendencia y sectores. Hoy el IANC se estima desde la simulación
+ * entrada, tendencia y pérdidas por tramo. Hoy el IANC se estima desde la simulación
  * (no hay macromedición ni facturación conectadas) y así se rotula.
  */
 export default function BalanceDashboard() {
@@ -77,117 +78,73 @@ export default function BalanceDashboard() {
 
   if (isLoading) return <ModulePanelSkeleton width={880} />;
 
-  if (error || !balance) {
-    return (
-      <ModulePanelMessage
-        width={880}
-        title="No se pudo cargar el balance hídrico"
-        message={error ? describeApiError(error) : "No hay una red seleccionada."}
-      />
-    );
-  }
-
-  if (!balance.ultimoRegistro) {
-    return (
-      <ModulePanelMessage
-        width={880}
-        title="Sin balance hídrico todavía"
-        message="El servidor aún no ha calculado el balance de esta red. Se calcula después de cada simulación."
-      />
-    );
-  }
-
-  const ultimo = balance.ultimoRegistro;
-  const historial = [...balance.historico].reverse();
+  const ultimo = balance?.ultimoRegistro;
+  const historial = [...(balance?.historico ?? [])].reverse();
 
   return (
-    <ModulePanel title={`Balance hídrico · ${nombreRed || balance.red}`} width={880}>
+    <ModulePanel title={`Balance hídrico · ${nombreRed}`} width={880}>
       <div className="flex flex-col gap-4 text-fg">
-        <p className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
-          Estimación desde la simulación: la red no tiene macromedición ni facturación conectadas. Último cálculo:{" "}
-          {fmtFechaHoraCompleta(ultimo.timestamp)}.
-        </p>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <section aria-label="IANC global" className="rounded-lg bg-surface-base px-4 pb-1">
-            <RangeIndicator
-              label="IANC global"
-              display={`${fmtNum(ultimo.ianc_pct, 2)} %`}
-              value={ultimo.ianc_pct}
-              min={0}
-              max={Math.max(50, Math.ceil(ultimo.ianc_pct / 10) * 10)}
-              bandFrom={0}
-              bandTo={LIMITE_IANC_PCT}
-              outOfBand="alarm"
-              outLabel="sobre el límite"
-              caption={`banda normal hasta ${LIMITE_IANC_PCT} % (SSPD)`}
-            />
-          </section>
-          <BarraBalance registro={ultimo} />
-        </div>
-
-        <section aria-label="Tendencia del IANC" className="rounded-lg bg-surface-base px-4 py-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-bold">Tendencia del IANC</h3>
-            <span className="text-[13px] text-fg-muted">últimos {historial.length} cálculos</span>
-          </div>
-          {historial.length < 2 ? (
-            <p className="py-3 text-fg-muted">
-              Hay un solo cálculo. La tendencia aparece desde el segundo, tras la próxima simulación.
+        {!ultimo ? (
+          <p role="status" className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
+            {error
+              ? `No se pudo cargar el balance de toda la red. ${describeApiError(error)}`
+              : "Sin balance de toda la red todavía: se calcula después de cada simulación."}
+          </p>
+        ) : (
+          <>
+            <p className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
+              El balance de toda la red es una estimación desde la simulación, no de medidores ni facturación. Último
+              cálculo: {fmtFechaHoraCompleta(ultimo.timestamp)}.
             </p>
-          ) : (
-            <Serie
-              className="mt-2"
-              valores={historial.map((h) => h.ianc_pct)}
-              banda={{ min: null, max: LIMITE_IANC_PCT }}
-              fueraDeBanda={{ bajo: "alarm", alto: "alarm" }}
-              referencia={{ valor: LIMITE_IANC_PCT, rotulo: `Límite SSPD ${LIMITE_IANC_PCT} %` }}
-              dominio={[0, Math.max(50, ...historial.map((h) => h.ianc_pct + 5))]}
-              alto={170}
-              ejes={{ etiquetasX: historial.map((h) => fmtDiaMes(h.timestamp)), unidad: "%" }}
-              etiqueta={`IANC de los últimos ${historial.length} cálculos, entre ${fmtNum(
-                Math.min(...historial.map((h) => h.ianc_pct))
-              )} y ${fmtNum(Math.max(...historial.map((h) => h.ianc_pct)))} %`}
-            />
-          )}
-        </section>
 
-        <section aria-label="Balance por sector" className="rounded-lg bg-surface-base px-4 py-3">
-          <h3 className="font-bold">Por sector</h3>
-          {balance.sectores.length === 0 ? (
-            <p className="pt-1 text-fg-muted">
-              Sin sectorización con macromedición: el IANC es global. El balance por sector aparece cuando cada sector
-              tiene medición de entrada.
-            </p>
-          ) : (
-            <table className="metric-value mt-2 w-full border-collapse text-right">
-              <thead>
-                <tr className="text-[13px] text-fg-subtle">
-                  <th scope="col" className="py-1.5 text-left font-medium">Sector</th>
-                  <th scope="col" className="py-1.5 font-medium">Entrada L/s</th>
-                  <th scope="col" className="py-1.5 font-medium">Pérdida L/s</th>
-                  <th scope="col" className="py-1.5 font-medium">IANC</th>
-                </tr>
-              </thead>
-              <tbody>
-                {balance.sectores.map((s) => {
-                  const alarma = s.alerta_sspd || s.ianc_pct > LIMITE_IANC_PCT;
-                  return (
-                    <tr key={s.id} className="border-t border-line">
-                      <th scope="row" className={`py-2 text-left ${alarma ? "font-bold text-status-alarm" : "font-normal"}`}>
-                        {alarma && <span aria-hidden>■ </span>}
-                        {s.nombre}
-                      </th>
-                      <td>{fmtNum(s.caudal_entrada_ls)}</td>
-                      <td>{fmtNum(s.caudal_perdido_ls)}</td>
-                      <td className={alarma ? "font-bold text-status-alarm" : ""}>{fmtNum(s.ianc_pct)} %</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </section>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <section aria-label="IANC global" className="rounded-lg bg-surface-base px-4 pb-1">
+                <RangeIndicator
+                  label="IANC global"
+                  display={`${fmtNum(ultimo.ianc_pct, 2)} %`}
+                  value={ultimo.ianc_pct}
+                  min={0}
+                  max={Math.max(50, Math.ceil(ultimo.ianc_pct / 10) * 10)}
+                  bandFrom={0}
+                  bandTo={LIMITE_IANC_PCT}
+                  outOfBand="alarm"
+                  outLabel="sobre el límite"
+                  caption={`banda normal hasta ${LIMITE_IANC_PCT} % (SSPD)`}
+                />
+              </section>
+              <BarraBalance registro={ultimo} />
+            </div>
+
+            <section aria-label="Tendencia del IANC" className="rounded-lg bg-surface-base px-4 py-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="font-bold">Tendencia del IANC</h3>
+                <span className="text-[13px] text-fg-muted">últimos {historial.length} cálculos</span>
+              </div>
+              {historial.length < 2 ? (
+                <p className="py-3 text-fg-muted">
+                  Hay un solo cálculo. La tendencia aparece desde el segundo, tras la próxima simulación.
+                </p>
+              ) : (
+                <Serie
+                  className="mt-2"
+                  valores={historial.map((h) => h.ianc_pct)}
+                  banda={{ min: null, max: LIMITE_IANC_PCT }}
+                  fueraDeBanda={{ bajo: "alarm", alto: "alarm" }}
+                  referencia={{ valor: LIMITE_IANC_PCT, rotulo: `Límite SSPD ${LIMITE_IANC_PCT} %` }}
+                  dominio={[0, Math.max(50, ...historial.map((h) => h.ianc_pct + 5))]}
+                  alto={170}
+                  ejes={{ etiquetasX: historial.map((h) => fmtDiaMes(h.timestamp)), unidad: "%" }}
+                  etiqueta={`IANC de los últimos ${historial.length} cálculos, entre ${fmtNum(
+                    Math.min(...historial.map((h) => h.ianc_pct))
+                  )} y ${fmtNum(Math.max(...historial.map((h) => h.ianc_pct)))} %`}
+                />
+              )}
+            </section>
+
+          </>
+        )}
+
+        <FlowZones networkId={activeRedId} />
       </div>
     </ModulePanel>
   );

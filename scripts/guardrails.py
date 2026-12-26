@@ -54,6 +54,11 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
         re.compile(r"getattr\(\s*link\s*,\s*[\"']\w+[\"']\s*,\s*[\d.]+\s*\)"),
         'se inventa una medida que el .inp no trae: use None (la ficha dice "Sin datos")',
     ),
+    (
+        re.compile(r"^alembic/versions/(?!0016_).*\.py$"),
+        re.compile(r"SELECT aq_otorgar_rls\(\)"),
+        "devuelve a la aplicación permisos que 0016 le quitó (organizaciones): dé GRANT solo a las tablas nuevas",
+    ),
 )
 
 

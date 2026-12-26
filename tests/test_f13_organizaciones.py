@@ -295,6 +295,17 @@ def org_b(client, admin_token):
                 "o": org,
             },
         ).scalar_one()
+        ids["zone"] = db.execute(
+            text("INSERT INTO flow_zones (red_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
+            {"r": red1, "n": f"{MARCA} tramo", "u": ub},
+        ).scalar_one()
+        db.execute(
+            text("""
+            INSERT INTO flow_zone_meters (zone_id, red_id, node_id, pipe_id, direction)
+            VALUES (:z, :r, 'QB-N1', 'QB-P1', 'in')
+        """),
+            {"z": ids["zone"], "r": red1},
+        )
         db.execute(
             text("INSERT INTO usuarios_redes (usuario_id, red_id) VALUES (:u, :r)"),
             {"u": usuarios["f13_limitado_b"], "r": red1},
@@ -406,6 +417,7 @@ def _valores_de_ruta(b) -> dict[str, str]:
         "valvula_id": "QB-V1",
         "punto_id": "2147483000",
         "enlace_id": "2147483000",
+        "zone_id": str(b.zone),
     }
 
 

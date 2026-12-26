@@ -44,6 +44,12 @@ def test_importer_never_invents_a_link_measure(line, caught):
     assert bool(list(g.check_lines({"src/epanet/importer.py": line}))) is caught
 
 
+def test_a_new_migration_does_not_reopen_revoked_permissions():
+    code = 'op.execute("SELECT aq_otorgar_rls()")'
+    assert list(g.check_lines({"alembic/versions/0021_x.py": code}))
+    assert not list(g.check_lines({"alembic/versions/0016_organizaciones_rls.py": code}))
+
+
 @pytest.mark.parametrize(
     ("code", "caught"),
     [

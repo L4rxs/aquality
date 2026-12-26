@@ -41,6 +41,12 @@ describe("entradasLeyenda", () => {
     expect(entradasLeyenda([union("aqh-hidrante", "hidrante")]).map((x) => x.clave)).toEqual(["hidrante"]);
   });
 
+  it("the ▲ of a stretch has its own entry, and a normal stretch none", () => {
+    const zone = (warning: boolean): EntidadVisible => ({ capa: "flow-zones-names", propiedades: { name: "Norte", warning } });
+    expect(entradasLeyenda([zone(true)]).map((x) => x.clave)).toEqual(["flow-zone-loss"]);
+    expect(entradasLeyenda([zone(false)])).toEqual([]);
+  });
+
   it("válvulas por tipo: TCV con consigna 0 es de cierre, cerradas aparte", () => {
     const e = entradasLeyenda([valvula("PRV", 30), valvula("TCV", 0), valvula("TCV", "5.0"), valvula("TCV", 0, "cerrada")]);
     expect(e.filter((x) => x.grupo === "valvulas").map((x) => x.clave)).toEqual([

@@ -30,6 +30,7 @@ from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.campo import router as campo_router  # Semana 2
 from api.routers.contingency import router as contingency_router
 from api.routers.firmas import router as firmas_router  # F27
+from api.routers.flow_zones import router as flow_zones_router
 from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 from api.routers.modules import router as modules_router
 from api.routers.overview import router as overview_router
@@ -135,6 +136,7 @@ app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría d
 app.include_router(ia_router, prefix="/api/v1")  # F5
 app.include_router(visitas_router, prefix="/api/v1")  # F12
 app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingencia
+app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: pérdidas por tramo
 app.include_router(modules_router, prefix="/api/v1")  # Lanzador: módulos que requieren atención
 
 
