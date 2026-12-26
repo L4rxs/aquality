@@ -20,7 +20,7 @@ class ScenarioChangeCreate(BaseModel):
     element_id: str = Field(..., description="ID del elemento (nodo, tubería, válvula o bomba en EPANET)")
     parameters: dict[str, Any] = Field(
         default_factory=dict,
-        description="Parámetros específicos según tipo (ej: {diametro_mm: 300})",
+        description="Parámetros específicos según tipo (ej: {diameter_mm: 300})",
     )
     description: str | None = Field(None, max_length=500, description="Descripción legible de la modificación")
 

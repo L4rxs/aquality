@@ -118,10 +118,10 @@ def resolve_node(
             FROM nodes
             WHERE network_id = :m AND is_active AND type = 'junction' AND geom IS NOT NULL
               AND ST_DWithin(geom::geography,
-                             ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radio)
+                             ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radius)
             ORDER BY d LIMIT 1
         """),
-        {"m": network_id, "lat": lat, "lon": lon, "radio": GPS_RADIUS_M},
+        {"m": network_id, "lat": lat, "lon": lon, "radius": GPS_RADIUS_M},
     ).fetchone()
     if not row:
         raise MeasurementError(

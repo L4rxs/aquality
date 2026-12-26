@@ -6,7 +6,7 @@ Roles: `ingeniero` and `admin` create, edit, simulate, share and close;
 `operador` reads them (and records readings in /field against the plan).
 
 GET    /visits/suggestions?network_id=           suggested points with their reasons
-GET    /visits/plans?red_id=                plans of the network
+GET    /visits/plans?network_id=                 plans of the network
 POST   /visits/plans                        create (suggested or chosen points)
 GET    /visits/plans/{id}                   detail: points, expected pressure, coverage
 PATCH  /visits/plans/{id}                   name, date/time, notes

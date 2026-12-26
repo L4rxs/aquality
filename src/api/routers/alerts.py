@@ -41,7 +41,7 @@ def list_alerts(
     """
     Lista alertas paginadas con filtros opcionales.
 
-    Semana 1: el filtro red_id ahora se aplica (antes se ignoraba y se
+    Semana 1: el filtro network_id ahora se aplica (antes se ignoraba y se
     mezclaban redes) y cada alerta incluye las coordenadas REALES de su
     nodo (lat/lon desde nodos.geom, null si el nodo no tiene geometría).
     """

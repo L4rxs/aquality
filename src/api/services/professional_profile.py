@@ -211,21 +211,21 @@ def save(
         "license_number": license_number,
         "m_exp": data["license_issued_on"],
         "c_exp": exp or (previous or {}).get("certificate_issued_on"),
-        "c_vence": expires_at or (previous or {}).get("certificate_expires_on"),
+        "c_expires": expires_at or (previous or {}).get("certificate_expires_on"),
         "fv": PURPOSE_VERSION,
-        "c_ruta": (previous or {}).get("certificate_path"),
+        "c_path": (previous or {}).get("certificate_path"),
         "c_sha": (previous or {}).get("certificate_sha256"),
-        "f_ruta": (previous or {}).get("signature_path"),
+        "f_path": (previous or {}).get("signature_path"),
         "f_sha": (previous or {}).get("signature_sha256"),
-        "f_tipo": (previous or {}).get("signature_type"),
+        "f_type": (previous or {}).get("signature_type"),
     }
     if certificate is not None:
         values["c_sha"] = _sha(certificate)
-        values["c_ruta"] = _save(user_id, f"certificado_{values['c_sha'][:12]}.pdf", certificate)
+        values["c_path"] = _save(user_id, f"certificado_{values['c_sha'][:12]}.pdf", certificate)
     if signature is not None:
         kind, ext = signature_type_of(signature)
-        values["f_sha"], values["f_tipo"] = _sha(signature), kind
-        values["f_ruta"] = _save(user_id, f"firma_{values['f_sha'][:12]}.{ext}", signature)
+        values["f_sha"], values["f_type"] = _sha(signature), kind
+        values["f_path"] = _save(user_id, f"firma_{values['f_sha'][:12]}.{ext}", signature)
     other = db.execute(
         text("SELECT 1 FROM professional_profiles WHERE upper(license_number) = upper(:m) AND user_id <> :u"),
         {"m": license_number, "u": user_id},
@@ -238,8 +238,8 @@ def save(
                 user_id, full_name, profession, license_number, license_issued_on,
                 certificate_path, certificate_sha256, certificate_issued_on, certificate_expires_on,
                 signature_path, signature_sha256, signature_type, consented_at, purpose_version, status)
-            VALUES (:u, :name, :profession, :license_number, :m_exp, :c_ruta, :c_sha, :c_exp, :c_vence,
-                    :f_ruta, :f_sha, :f_tipo, NOW(), :fv, 'pendiente_validacion')
+            VALUES (:u, :name, :profession, :license_number, :m_exp, :c_path, :c_sha, :c_exp, :c_expires,
+                    :f_path, :f_sha, :f_type, NOW(), :fv, 'pendiente_validacion')
             ON CONFLICT (user_id) DO UPDATE SET
                 full_name = EXCLUDED.full_name, profession = EXCLUDED.profession,
                 license_number = EXCLUDED.license_number, license_issued_on = EXCLUDED.license_issued_on,

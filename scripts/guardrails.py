@@ -2,8 +2,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Deterministic checks for mistakes this repository has already made once.
 
-    python scripts/guardrails.py                    # check (pre-commit and CI)
-    python scripts/guardrails.py --update-baseline  # after translating legacy files
+    python scripts/guardrails.py    # check (pre-commit and CI)
 
 Each rule comes from a real bug; the message says what to do instead. Messages are in
 Spanish because the people committing read them. Standard library plus PyYAML only.
@@ -23,7 +22,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = "frontend/aquality-web/"
-BASELINE = "scripts/guardrails_legacy_spanish.txt"
 GLOSSARY = "docs/arquitectura/GLOSARIO_CODIGO_INGLES.md"
 PLAN = "docs/proximos-pasos/PLAN_MAESTRO.md"
 PLAN_YAML = "docs/proximos-pasos/plan.yaml"
@@ -47,7 +45,7 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
     (
         re.compile(rf"^{FRONTEND}e2e/.*\.ts$"),
         re.compile(r"""\.once\(\s*["']idle["']|\.loaded\(\)"""),
-        "con la animación de flujo el mapa nunca queda en reposo y la prueba se cuelga: use esperarMapa()",
+        "con la animación de flujo el mapa nunca queda en reposo y la prueba se cuelga: use waitMap()",
     ),
     (
         re.compile(r"^src/epanet/.*\.py$"),
@@ -110,7 +108,7 @@ def check_api_network_defaults(files: Files) -> Iterator[str]:
                     yield f"{path}:{line}: `{name}` supone una red por defecto: hágalo obligatorio o None"
 
 
-# ─── New code is named in English ───────────────────────────────────────────
+# ─── Code is named in English ───────────────────────────────────────────
 
 
 def _plain(text: str) -> str:
@@ -145,33 +143,24 @@ def _defined_names(path: str, content: str) -> Iterator[str]:
         )
 
 
+def is_spanish(name: str, terms: set[tuple[str, ...]]) -> bool:
+    words, longest = _words(name), max(map(len, terms))
+    return any(tuple(words[i : i + n]) in terms for i in range(len(words)) for n in range(1, longest + 1))
+
+
 def spanish_names(path: str, content: str, terms: set[tuple[str, ...]]) -> list[str]:
-    longest = max(map(len, terms))
-
-    def is_spanish(name: str) -> bool:
-        words = _words(name)
-        return any(tuple(words[i : i + n]) in terms for i in range(len(words)) for n in range(1, longest + 1))
-
-    return sorted({n for n in _defined_names(path, content) if is_spanish(n)})
+    return sorted({n for n in _defined_names(path, content) if is_spanish(n, terms)})
 
 
 def _is_code(path: str) -> bool:
     return bool(re.match(rf"(src|scripts|tests|{FRONTEND}(src|e2e))/.*\.(py|ts|tsx)$", path))
 
 
-def _legacy_with_spanish(files: Files) -> dict[str, list[str]]:
-    terms = glossary_terms(files[GLOSSARY])
-    found = {p: spanish_names(p, c, terms) for p, c in files.items() if _is_code(p)}
-    return {p: names for p, names in found.items() if names}
-
-
 def check_language(files: Files) -> Iterator[str]:
-    legacy = set(files[BASELINE].split())
-    found = _legacy_with_spanish(files)
-    for path in sorted(found.keys() - legacy):
-        yield f"{path}: nombres nuevos en español ({', '.join(found[path][:4])}): use inglés, ver {GLOSSARY}"
-    for path in sorted(legacy - found.keys()):
-        yield f"{path}: ya no tiene nombres en español (o no existe): quítelo de {BASELINE} (--update-baseline)"
+    terms = glossary_terms(files[GLOSSARY])
+    for path in sorted(filter(_is_code, files)):
+        if found := spanish_names(path, files[path], terms):
+            yield f"{path}: nombres en español ({', '.join(found[:4])}): use inglés, ver {GLOSSARY}"
 
 
 # ─── The plan's table and its YAML say the same ─────────────────────────────
@@ -226,7 +215,7 @@ def tracked_files() -> Files:
         text=True,
         check=True,
     ).stdout.splitlines()
-    wanted = {BASELINE, GLOSSARY, PLAN, PLAN_YAML}
+    wanted = {GLOSSARY, PLAN, PLAN_YAML}
     return {
         p: (ROOT / p).read_text(encoding="utf-8")
         for p in dict.fromkeys(listed)
@@ -236,13 +225,6 @@ def tracked_files() -> Files:
 
 def main() -> int:
     files = tracked_files()
-    if "--update-baseline" in sys.argv[1:]:
-        remaining = _legacy_with_spanish(files).keys()
-        previous = set(files.get(BASELINE, "").split())
-        # The list only shrinks: a new file is never added here
-        kept = sorted(remaining & previous) if previous else sorted(remaining)
-        (ROOT / BASELINE).write_text("\n".join(kept) + "\n", encoding="utf-8")
-        return 0
     problems = [p for check in CHECKS for p in check(files)]
     print("\n".join(problems))
     return 1 if problems else 0

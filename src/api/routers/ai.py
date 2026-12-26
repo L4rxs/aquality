@@ -2,7 +2,7 @@
 """
 AI status per network (F5).
 
-`GET /api/v1/ai/status?red_id=` tells whether anomaly detection and the
+`GET /api/v1/ai/status?network_id=` tells whether anomaly detection and the
 forecast have enough real telemetry. The /stumpy and /nhits modules
 query it before showing anything: without sensors they say "Sin datos de sensores: la
 detección requiere telemetría real" and there are no AI alerts.

@@ -2,7 +2,7 @@
 
 Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas y rutas) van en inglés, con estos términos. Los textos que ve el usuario siguen en español de Colombia. Decisión: [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md). Los nombres completos de tablas, columnas y rutas están en [GLOSARIO_ESQUEMA_INGLES.md](GLOSARIO_ESQUEMA_INGLES.md).
 
-`scripts/guardrails.py` lee esta tabla: un archivo nuevo que defina un nombre con un término de la primera columna no pasa el commit. Si falta un término, se agrega aquí antes de usarlo; los archivos que ya lo tenían en español pasan a `scripts/guardrails_legacy_spanish.txt`, que solo puede encoger. No se listan palabras que también existen en inglés (`red`, `panel`, `control`, `error`, `series`); `red` se escribe `network` y `red_id`, `network_id`.
+`scripts/guardrails.py` lee esta tabla: un archivo nuevo que defina un nombre con un término de la primera columna no pasa el commit. Si falta un término, se agrega aquí antes de usarlo. `tests/test_english_code_standard.py` usa la misma tabla para las rutas y claves de la API, las consultas y las teselas, y `src/test/englishIdentifiers.test.ts` para el frontend. Desde E0i4 no queda ningún archivo exento. No se listan palabras que también existen en inglés (`red`, `panel`, `control`, `error`, `series`); `red` se escribe `network` y `red_id`, `network_id`.
 
 | Español | Inglés |
 | --- | --- |
@@ -25,12 +25,15 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | actualizar | update |
 | acueducto | water utility |
 | adopcion | adoption |
+| adoptado | adopted |
 | advertencia | warning |
 | afectada | affected |
 | afectados | affected |
 | agotado | exhausted |
+| agregado | aggregate |
 | agregar | add |
 | agrupadas | grouped |
+| agrupado | grouped |
 | agrupar | group |
 | agua | water |
 | ahora | now |
@@ -44,9 +47,12 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | almacen | storage |
 | alta | registration |
 | alternar | toggle |
+| altitud | altitude |
+| alto | height |
 | amarillo | yellow |
 | anadir | add |
 | analisis | analysis |
+| analizado | analyzed |
 | analizar | analyze |
 | ancho | width |
 | animaciones | animations |
@@ -104,9 +110,12 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | bloqueantes | blocking |
 | bloqueo | lockout |
 | bomba | pump |
+| borrada | deleted |
+| borrado | deleted |
 | borrador | draft |
 | boton | button |
 | buscador | finder |
+| buscar | find |
 | caida | drop |
 | caja | box |
 | calculada | computed |
@@ -123,10 +132,13 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | cancelado | cancelled |
 | cancelar | cancel |
 | candidato | candidate |
+| cantidad | count |
 | capa | layer |
 | capacidad | capacity |
 | captura | capture |
+| caracteres | characters |
 | carga | load |
+| cargado | loaded |
 | cargando | loading |
 | cargar | load |
 | carpeta | folder |
@@ -154,6 +166,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | coinciden | match |
 | cola | queue |
 | coleccion | collection |
+| columna | column |
 | columnas | columns |
 | comando | command |
 | comparacion | comparison |
@@ -171,8 +184,12 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | confirmado | confirmed |
 | confirmando | confirming |
 | confirmar | confirm |
+| conflicto | conflict |
+| consentimiento | consent |
 | consigna | setpoint |
+| constante | constant |
 | consulta | query |
+| consumido | consumed |
 | consumo | consumption |
 | contador | counter |
 | contenido | content |
@@ -181,6 +198,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | contingencia | contingency |
 | contratista | contractor |
 | controles | controls |
+| convergencia | convergence |
 | coordenada | coordinate |
 | copia | copy |
 | correccion | correction |
@@ -197,6 +215,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | criterio | criterion |
 | critico | critical |
 | cruza | crosses |
+| cuadrilla | crew |
 | cuadro | frame |
 | cuantas | how many |
 | cubierto | covered |
@@ -217,10 +236,12 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | degradado | degraded |
 | demanda | demand |
 | demostracion | demo |
+| densidad | density |
 | dentro | inside |
 | departamento | department |
 | desactivacion | deactivation |
 | desactivado | disabled |
+| desbloqueado | unlocked |
 | desbloquear | unlock |
 | descarga | download |
 | descargar | download |
@@ -239,6 +260,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | desviacion | deviation |
 | detalle | detail |
 | deteccion | detection |
+| detectada | detected |
 | detectado | detected |
 | determinada | determined |
 | diagnosticar | diagnose |
@@ -250,6 +272,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | dibujo | drawing |
 | dictamen | opinion |
 | digitos | digits |
+| direccion | direction |
 | diseno | design |
 | disponible | available |
 | dispositivo | device |
@@ -264,9 +287,11 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | efectivo | effective |
 | efecto | effect |
 | ejecucion | execution |
+| ejecutada | executed |
 | ejecutado | executed |
 | ejecutando | running |
 | ejecutar | execute |
+| ejemplo | example |
 | ejemplos | examples |
 | ejes | axes |
 | elegida | chosen |
@@ -274,6 +299,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | elegir | choose |
 | elemento | element |
 | elevacion | elevation |
+| eliminado | removed |
 | embalse | reservoir |
 | emisores | emitters |
 | emitida | issued |
@@ -306,6 +332,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | escala | scale |
 | escapar | escape |
 | escenario | scenario |
+| escritura | write mode |
 | espera | wait |
 | esperada | expected |
 | esperar | wait |
@@ -317,9 +344,12 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | estimada | estimated |
 | etapa | stage |
 | etiqueta | tag |
+| evaluada | evaluated |
 | evaluadas | evaluated |
+| evaluado | evaluated |
 | evaluados | evaluated |
 | evento | event |
+| evidencia | evidence |
 | excepcion | exception |
 | exigir | require |
 | existente | existing |
@@ -328,6 +358,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | expedida | issued |
 | expedido | issued |
 | exportar | export |
+| factores | factors |
 | facturacion | billing |
 | facturado | billed |
 | fallar | fail |
@@ -356,6 +387,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | flujo | flow |
 | formato | format |
 | formulario | form |
+| foto | photo |
 | fraccion | fraction |
 | franja | band |
 | frase | phrase |
@@ -368,7 +400,9 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | generar | generate |
 | geografico | geographic |
 | geometria | geometry |
+| georreferencia | georeference |
 | gerencia | management |
+| giro | rotation |
 | glifos | glyphs |
 | grosor | width |
 | grupo | group |
@@ -391,7 +425,9 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | hora | hour |
 | horario | schedule |
 | huella | fingerprint |
+| ianc | nrw |
 | icono | icon |
+| identificador | identifier |
 | imagen | image |
 | impacto | impact |
 | importacion | import |
@@ -406,6 +442,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | ingeniero | engineer |
 | ingesta | ingestion |
 | ingresar | login |
+| iniciado | started |
 | inicial | initial |
 | inicio | start |
 | inmutable | immutable |
@@ -428,6 +465,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | latitud | latitude |
 | lectura | reading |
 | leer | read |
+| leida | read |
 | leido | read |
 | lenta | slow |
 | lento | slow |
@@ -442,6 +480,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | linea | line |
 | lista | list |
 | listado | list |
+| listar | list |
 | listo | ready |
 | llamadas | calls |
 | llave | key |
@@ -464,8 +503,11 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | matricula | license number |
 | maxima | maximum |
 | maximo | maximum |
+| mca | mwc |
 | medicion | measurement |
+| medida | measure |
 | medidas | measurements |
+| medido | measured |
 | medidor | meter |
 | medidos | measured |
 | medio | middle |
@@ -491,9 +533,11 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | modificacion | modification |
 | modificada | modified |
 | modificado | modified |
+| modo | mode |
 | modulo | module |
 | montar | mount |
 | mostrados | shown |
+| mostrar | show |
 | motivo | reason |
 | motor | engine |
 | movimiento | motion |
@@ -527,6 +571,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | observacion | remark |
 | observador | observer |
 | obsoleto | obsolete |
+| obtener | get |
 | ocupado | busy |
 | omitida | skipped |
 | opacidad | opacity |
@@ -546,6 +591,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | oscuro | dark |
 | otra | other |
 | otro | other |
+| padre | parent |
 | pagina | page |
 | paginar | paginate |
 | pantalla | screen |
@@ -570,6 +616,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | permiso | permission |
 | peso | weight |
 | pestana | tab |
+| peticion | request |
 | peticiones | requests |
 | pintura | paint |
 | pista | track |
@@ -589,6 +636,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | previa | previous |
 | previo | preliminary |
 | primario | primary |
+| primer | first |
 | primera | first |
 | primero | first |
 | prioridad | priority |
@@ -613,6 +661,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | puntaje | score |
 | punto | point |
 | puntual | spot |
+| quimico | chemical |
 | quitar | remove |
 | raiz | root |
 | rango | range |
@@ -624,6 +673,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | rechazado | rejected |
 | rechazan | reject |
 | rechazo | rejection |
+| recibido | received |
 | recientes | recent |
 | recomendaciones | recommendations |
 | reconocida | acknowledged |
@@ -631,6 +681,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | recorrer | walk |
 | recorte | crop |
 | recurso | resource |
+| red_codigo | network code |
+| red_id | network id |
 | redes | networks |
 | reducido | reduced |
 | reducir | reduce |
@@ -640,6 +692,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | reemplazar | replace |
 | reemplazo | replacement |
 | referencia | reference |
+| registrada | recorded |
 | registrar | register |
 | registro | record |
 | regla | rule |
@@ -657,6 +710,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | reproduciendo | playing |
 | requeridas | required |
 | requiere | requires |
+| residuos | residuals |
 | respaldo | backup |
 | respetado | respected |
 | responsabilidad | responsibility |
@@ -679,6 +733,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | riesgo | risk |
 | ritmo | rate |
 | rojo | red |
+| rol_id | role id |
 | rotos | broken |
 | rotulo | label |
 | rotura | break |
@@ -703,6 +758,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | semilla | seed |
 | sensores | sensors |
 | sentido | direction |
+| separacion | spacing |
 | servicio | service |
 | sesgo | bias |
 | sesion | session |
@@ -721,6 +777,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | sobre | over |
 | solicitado | requested |
 | soportado | supported |
+| subido | uploaded |
 | subiendo | uploading |
 | subio | uploaded |
 | subir | upload |
@@ -744,6 +801,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | tarjeta | card |
 | tecnico | technical |
 | telecontrol | remote control |
+| telefono | phone |
 | telemetria | telemetry |
 | tendencia | trend |
 | terminada | finished |
@@ -756,6 +814,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | tipo | type |
 | titulo | title |
 | todas | all |
+| todos | all |
+| tolerancia | tolerance |
 | topologia | topology |
 | trabajo | work |
 | traer | fetch |
@@ -765,6 +825,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | transitorio | transient |
 | tras | after |
 | tratamiento | treatment |
+| trazador | tracer |
 | trazos | strokes |
 | trimestre | quarter |
 | troncal | trunk |
@@ -803,6 +864,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | verde | green |
 | veredicto | verdict |
 | versiones | versions |
+| viejo | old |
 | vigencia | validity |
 | vigente | current |
 | vigilada | watched |

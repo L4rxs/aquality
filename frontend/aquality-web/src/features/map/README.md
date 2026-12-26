@@ -9,5 +9,5 @@ Este módulo es el núcleo visual (mapa-first) de Aquality. Proporciona una inte
 - `PropertiesPanel.tsx`: Panel lateral deslizante (Sheet) que muestra los atributos hidráulicos y operacionales del elemento seleccionado.
 
 ## Endpoints Consumidos
-- `GET /api/v1/red/nodos` - Obtener nodos (vía Martin MVT tile layer).
-- `GET /api/v1/red/tuberias` - Obtener tuberías (vía Martin MVT tile layer).
+- `GET /api/v1/network-elements/nodes` - Obtener nodos (vía Martin MVT tile layer).
+- `GET /api/v1/network-elements/pipes` - Obtener tuberías (vía Martin MVT tile layer).

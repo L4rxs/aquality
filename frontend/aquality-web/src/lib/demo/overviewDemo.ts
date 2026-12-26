@@ -33,11 +33,11 @@ export function getDemoOverview(networkId: number | null): OverviewData {
   const id = networkId || 1;
   const { stats } = getDemoNetwork(id);
   const f = factor(id);
-  const ianc = Number((30.96 + (id - 1) * 1.9).toFixed(2));
+  const nrwPct = Number((30.96 + (id - 1) * 1.9).toFixed(2));
 
   return {
     no_data: false,
-    nrw_pct: ianc,
+    nrw_pct: nrwPct,
     nrw_delta: -1.4,
     current_demand_lps: Number((147.39 * f).toFixed(1)),
     demand_trend: "up",
@@ -65,12 +65,12 @@ export function getDemoOverview(networkId: number | null): OverviewData {
     },
 
     balance: {
-      nrw_pct: ianc,
-      real_losses_pct: Number((ianc * 0.64).toFixed(1)),
-      apparent_losses_pct: Number((ianc * 0.36).toFixed(1)),
-      authorized_consumption_pct: Number((100 - ianc).toFixed(1)),
+      nrw_pct: nrwPct,
+      real_losses_pct: Number((nrwPct * 0.64).toFixed(1)),
+      apparent_losses_pct: Number((nrwPct * 0.36).toFixed(1)),
+      authorized_consumption_pct: Number((100 - nrwPct).toFixed(1)),
       min_night_flow_l_conn_day: 118,
-      history_7d: [33.4, 32.9, 32.6, 32.1, 31.8, 31.2, ianc],
+      history_7d: [33.4, 32.9, 32.6, 32.1, 31.8, 31.2, nrwPct],
       recommendations: [
         "Sector Norte supera el 40 % de IANC: priorizar búsqueda activa de fugas.",
         "Caudal mínimo nocturno elevado: revisar presiones entre 1:00 y 4:00 a. m.",

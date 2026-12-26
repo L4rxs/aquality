@@ -82,11 +82,9 @@ def test_spanish_names(path, code, names):
     assert g.spanish_names(path, code, g.glossary_terms(GLOSSARY)) == names
 
 
-def test_only_new_files_must_be_in_english_and_the_list_only_shrinks():
-    files = {g.GLOSSARY: GLOSSARY, g.BASELINE: "src/old.py\nsrc/translated.py\n"}
-    files |= {"src/old.py": "def presion(): ...", "src/new.py": "def presion(): ...", "src/translated.py": ""}
-    problems = list(g.check_language(files))
-    assert [p.split(":")[0] for p in problems] == ["src/new.py", "src/translated.py"]
+def test_every_file_must_be_in_english():
+    files = {g.GLOSSARY: GLOSSARY, "src/a.py": "def presion(): ...", "src/b.py": "def pressure(): ..."}
+    assert [p.split(":")[0] for p in g.check_language(files)] == ["src/a.py"]
 
 
 def _plan(depends="`A1`", status="`pendiente`"):

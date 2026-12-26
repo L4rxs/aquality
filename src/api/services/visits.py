@@ -752,7 +752,7 @@ def _readings(db: Session, plan_id: int) -> dict[str, dict]:
 
 
 # F24d (D-M2b-1, D-M2b-2): name for people of each alert type (the same as
-# frontend/aquality-web/src/hooks/useActiveAlerts.ts, NOMBRE_TIPO); never the internal code.
+# frontend/aquality-web/src/hooks/useActiveAlerts.ts, TYPE_NAME); never the internal code.
 ALERT_TYPE_NAME = {
     "presion_baja": "Presión baja",
     "presion_alta": "Presión alta",

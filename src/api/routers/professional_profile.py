@@ -46,7 +46,7 @@ class ActivationIn(BaseModel):
 def my_profile(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> dict[str, Any]:
-    """Perfil profesional del usuario actual (o ``perfil: null``) y el texto de finalidad."""
+    """Perfil profesional del usuario actual (o ``profile: null``) y el texto de finalidad."""
     return service.get(db, current_user["id"])
 
 

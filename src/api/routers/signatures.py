@@ -12,7 +12,8 @@ GET   /signatures/rules/endorsement            current version of the rule set, 
 POST  /signatures/rules/endorsement            endorse the current version: validated profile + declaration + password
 POST  /signatures/rules/endorsement/{id}/revoke  revokes an endorsement with a reason (its author or an admin; F27b)
 
-The public verification by QR is still GET /audits/verify/{huella}.
+The public verification by QR is still GET /audits/verify/{fingerprint}
+(and its old address, the one printed in the QR codes: GET /auditoria/verificar/{huella}).
 Everything is recorded in the log, with no personal data in the detail.
 """
 

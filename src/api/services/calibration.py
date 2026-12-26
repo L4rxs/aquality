@@ -174,7 +174,7 @@ def enqueue_pipeline(
         code,
         user["id"],
     )
-    return {"task_id": task_id, "code": code, "ruta": path}
+    return {"task_id": task_id, "code": code, "path": path}
 
 
 def active_sha(code: str) -> str | None:

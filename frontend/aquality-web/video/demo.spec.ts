@@ -12,15 +12,15 @@ import { waitLoginForm } from "../e2e/support/login";
 //   VIDEO_ROTULOS=0                      (without overlaid captions)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const USUARIO = process.env.VIDEO_USUARIO ?? "";
-const CLAVE = process.env.VIDEO_CLAVE ?? "";
+const USER = process.env.VIDEO_USUARIO ?? "";
+const PASSWORD = process.env.VIDEO_CLAVE ?? "";
 const RED = process.env.VIDEO_RED ?? "cerete";
-const ROTULOS = process.env.VIDEO_ROTULOS !== "0";
+const CAPTIONS = process.env.VIDEO_ROTULOS !== "0";
 const API = process.env.VIDEO_API_URL ?? process.env.VIDEO_BASE_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
 
 /** Overlaid lower caption (text of the scene), with the neutral colours of the brand. */
 async function label(page: Page, text: string | null) {
-  if (!ROTULOS) return;
+  if (!CAPTIONS) return;
   await page.evaluate((t) => {
     let el = document.getElementById("aq-video-rotulo");
     if (!t) { el?.remove(); return; }
@@ -39,16 +39,16 @@ async function label(page: Page, text: string | null) {
   }, text);
 }
 
-const pausa = (page: Page, s: number) => page.waitForTimeout(s * 1000);
+const pause = (page: Page, s: number) => page.waitForTimeout(s * 1000);
 
 /** Changes module with the launcher (Ctrl+K), as a person would do it. */
 async function goTo(page: Page, module: string, path: RegExp) {
   await page.keyboard.press("Control+k");
   const menu = page.getByRole("menu", { name: "Módulos" });
   await expect(menu).toBeVisible();
-  await pausa(page, 1.2);
+  await pause(page, 1.2);
   await menu.getByRole("menuitem", { name: module, exact: true }).hover();
-  await pausa(page, 0.6);
+  await pause(page, 0.6);
   await menu.getByRole("menuitem", { name: module, exact: true }).click();
   await page.waitForURL(path, { timeout: 60_000 });
   await page.waitForLoadState("networkidle").catch(() => {});
@@ -56,7 +56,7 @@ async function goTo(page: Page, module: string, path: RegExp) {
 }
 
 test("video de demostración de Aquality", async ({ page }) => {
-  test.skip(!USUARIO || !CLAVE, "Defina VIDEO_USUARIO y VIDEO_CLAVE (cuenta de demostración).");
+  test.skip(!USER || !PASSWORD, "Defina VIDEO_USUARIO y VIDEO_CLAVE (cuenta de demostración).");
 
   // 1. Entry
   await page.goto("/login");
@@ -64,11 +64,11 @@ test("video de demostración de Aquality", async ({ page }) => {
   // used to come with "admin" and ended up as "adminadmin").
   await waitLoginForm(page);
   await label(page, "Aquality · gemelo digital hidráulico para acueductos en Colombia");
-  await pausa(page, 3);
+  await pause(page, 3);
   await page.locator("#login-usuario").clear();
-  await page.locator("#login-usuario").pressSequentially(USUARIO, { delay: 70 });
-  await expect(page.locator("#login-usuario")).toHaveValue(USUARIO);
-  await page.fill("#login-contrasena", CLAVE);
+  await page.locator("#login-usuario").pressSequentially(USER, { delay: 70 });
+  await expect(page.locator("#login-usuario")).toHaveValue(USER);
+  await page.fill("#login-contrasena", PASSWORD);
   await page.click('button[type="submit"]');
   await page.waitForURL(/\/overview/, { timeout: 60_000 });
 
@@ -83,55 +83,55 @@ test("video de demostración de Aquality", async ({ page }) => {
   // 2. Operations centre
   await page.waitForLoadState("networkidle").catch(() => {});
   await label(page, "Centro de operaciones: lo que necesita atención, con su nivel de confianza");
-  await pausa(page, 6);
+  await pause(page, 6);
 
   // 3. Module launcher
   await label(page, "Todos los módulos a un Ctrl+K, agrupados por tarea");
   await page.keyboard.press("Control+k");
-  await pausa(page, 2.5);
+  await pause(page, 2.5);
   await page.keyboard.press("ArrowDown");
-  await pausa(page, 0.8);
+  await pause(page, 0.8);
   await page.keyboard.press("ArrowDown");
-  await pausa(page, 0.8);
+  await pause(page, 0.8);
   await page.keyboard.press("Escape");
-  await pausa(page, 1);
+  await pause(page, 1);
 
   // 4. Map
-  await goTo(page, "Mapa", /\/mapa/);
+  await goTo(page, "Mapa", /\/map/);
   await label(page, "Mapa: presión de cada nodo frente a la Res. 0330 y alarmas (■) con su forma, no solo su color");
-  await pausa(page, 7);
+  await pause(page, 7);
 
   // 5. Telemetry
   await goTo(page, "Telemetría", /\/telemetry/);
   await label(page, "Telemetría: cada sensor con su banda; sin lecturas dice «Sin datos de sensores»");
-  await pausa(page, 6);
+  await pause(page, 6);
 
   // 6. Shutdowns
   await goTo(page, "Cierres", /\/watermain/);
   await label(page, "Cierres: válvulas reales de aislamiento y zona afectada sobre la red completa");
-  await pausa(page, 6);
+  await pause(page, 6);
 
   // 7. Audit
   await goTo(page, "Auditoría", /\/audits/);
   await label(page, "Auditoría normativa: cinco escenarios contra el texto literal del RAS");
-  await pausa(page, 6);
+  await pause(page, 6);
 
   // 8. Balance and reports
   await goTo(page, "Balance", /\/water-balance/);
   await label(page, "Balance hídrico e IANC");
-  await pausa(page, 5);
+  await pause(page, 5);
   await goTo(page, "Reportes", /\/reports/);
   await label(page, "Reportes en PDF, firmados e inmutables, con huella SHA-256");
-  await pausa(page, 5);
+  await pause(page, 5);
 
   // 9. Signature (if the account has it)
   await page.keyboard.press("Control+k");
   const signature = page.getByRole("menu", { name: "Módulos" }).getByRole("menuitem", { name: "Firma", exact: true });
   if (await signature.count()) {
     await page.keyboard.press("Escape");
-    await goTo(page, "Firma", /\/firma/);
+    await goTo(page, "Firma", /\/signatures/);
     await label(page, "Firma profesional: matrícula COPNIA validada y QR de verificación pública");
-    await pausa(page, 6);
+    await pause(page, 6);
   } else {
     await page.keyboard.press("Escape");
   }
@@ -140,6 +140,6 @@ test("video de demostración de Aquality", async ({ page }) => {
   await page.goto("/overview");
   await page.waitForLoadState("networkidle").catch(() => {});
   await label(page, "Aquality · el modelo solo cambia con una persona; sin datos, se dice «Sin datos»");
-  await pausa(page, 5);
+  await pause(page, 5);
   await label(page, null);
 });

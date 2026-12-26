@@ -80,7 +80,7 @@ function detail(n: ShutdownNode): string | null {
   return null;
 }
 
-const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
+const fmtMwc = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
 
 export default function ShutdownResults({
   selectedPipeId,
@@ -322,9 +322,9 @@ export default function ShutdownResults({
                       {n.id}
                       {detail(n) && <span className="block font-normal text-fg-muted">{detail(n)}</span>}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right text-fg-muted">{mca(n.min_base_pressure_mwc)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-fg-muted">{fmtMwc(n.min_base_pressure_mwc)}</td>
                     <td className="px-1.5 py-1.5 text-right">
-                      {n.status_reason === "sin_fuente" ? "—" : mca(n.min_shutdown_pressure_mwc)}
+                      {n.status_reason === "sin_fuente" ? "—" : fmtMwc(n.min_shutdown_pressure_mwc)}
                     </td>
                     <td className="px-1.5 py-1.5 text-right">{n.worst_delta_mwc == null ? "—" : fmtNum(n.worst_delta_mwc, 1)}</td>
                     <td className="px-1.5 py-1.5 text-right whitespace-nowrap">

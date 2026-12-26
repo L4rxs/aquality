@@ -4,7 +4,7 @@ import type maplibregl from "maplibre-gl";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
-import { MAP_SOURCES } from "@/lib/maplibre/styles";
+import { MAP_FONTS } from "@/lib/maplibre/styles";
 
 /** Neutral outline of the sectors: a sector is not an abnormal state (DESIGN.md). */
 const SECTOR_COLOR = "#868E97";
@@ -33,7 +33,7 @@ export const SECTOR_LAYERS: GroupedLayer[] = [
         "text-max-angle": 30,
         "text-offset": [0, -0.9],
         "text-field": ["get", "name"],
-        "text-font": MAP_SOURCES.bold as unknown as string[],
+        "text-font": MAP_FONTS.bold as unknown as string[],
         "text-size": 13,
         "text-letter-spacing": 0.02,
         "text-optional": true,

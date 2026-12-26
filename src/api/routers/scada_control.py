@@ -177,7 +177,7 @@ def reject_command(
     return {"message": "Comando rechazado", "command_id": command_id, "status": "rechazado"}
 
 
-# WebSocket /ws/{red_id} — summary of the remote control every 5 s
+# WebSocket /ws/{network_id} — summary of the remote control every 5 s
 
 WS_INTERVAL_S = 5.0
 

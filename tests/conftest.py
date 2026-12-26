@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -27,6 +28,32 @@ from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_for
+from tests.english_api import spanish_keys
+
+
+def _check_language(response: httpx.Response) -> None:
+    if not response.request.url.path.startswith("/api/"):
+        return
+    if "json" not in response.headers.get("content-type", "") or not response.read():
+        return
+    if found := sorted(set(spanish_keys(response.json()))):
+        request = response.request
+        raise AssertionError(f"{request.method} {request.url.path} responde con claves en español: {found[:10]}")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def english_api_responses():
+    """E0i4: every JSON response any test receives has its keys in English."""
+    original = TestClient.send
+
+    def send(self, request, **options):
+        response = original(self, request, **options)
+        _check_language(response)
+        return response
+
+    TestClient.send = send
+    yield
+    TestClient.send = original
 
 
 @pytest.fixture(scope="session")

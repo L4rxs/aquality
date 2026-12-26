@@ -17,10 +17,20 @@ funciona; seguir escribiendo en español aumenta lo que habrá que traducir desp
    antes de instalar el primer operador. Mientras tanto no se renombra por partes, salvo que
    un archivo se reescriba completo.
 
-**Cómo se comprueba.** `scripts/guardrails.py` corre en cada commit y en el CI. Un archivo
-que no esté en `scripts/guardrails_legacy_spanish.txt` y defina un nombre con un término en
-español no pasa. Esa lista contiene los archivos anteriores a esta decisión y solo se reduce.
+**Cómo se comprueba.** Desde E0i4 no queda ningún archivo exento. Las tres comprobaciones
+toman los términos del glosario:
 
-**Consecuencias.** Durante un tiempo conviven los dos idiomas, pero solo en archivos
-distintos. La comprobación mira los nombres definidos, no las variables locales ni los
-comentarios, y solo conoce los términos del glosario.
+- `scripts/guardrails.py`, en cada commit y en el CI: nombres de archivos, funciones,
+  clases y tipos.
+- `tests/test_english_code_standard.py`: variables locales, rutas, parámetros, esquemas y
+  alias de SQL. Además, toda respuesta JSON que recibe la suite de pruebas se revisa clave
+  por clave (`tests/english_api.py`).
+- `src/test/englishIdentifiers.test.ts` (Vitest): todos los identificadores, archivos y
+  carpetas del frontend.
+
+Las excepciones están escritas en esos archivos, cada una con su razón.
+
+**Consecuencias.** Un término en español que no esté en el glosario no se detecta: al
+encontrar uno, se agrega. Los comentarios no se comprueban. Los valores guardados y el JSON
+ya guardado en la base siguen en español; el JSON se traduce al responder, solo en
+`src/api/core/stored_json.py` (`docs/arquitectura/CORRESPONDENCIA_API_E0i4.md`).

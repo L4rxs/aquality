@@ -403,7 +403,7 @@ export const nodesIconLayerSpec: maplibregl.LayerSpecification = {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /** Typefaces of the map (our own glyphs in /map/glyphs, see lib/maplibre/baseStyle.ts). */
-export const MAP_SOURCES = {
+export const MAP_FONTS = {
   text: ["AtkinsonNext-Regular"],
   bold: ["AtkinsonNext-Bold"],
   // DESIGN.md: monospaced only for asset identifiers
@@ -632,7 +632,7 @@ export const assetsLabelsLayerSpec: maplibregl.LayerSpecification = {
   filter: ["in", ["downcase", ["coalesce", ["get", "type"], ""]], ["literal", ["tank", "reservoir"]]],
   layout: {
     "text-field": ["get", "id"],
-    "text-font": MAP_SOURCES.id as unknown as string[],
+    "text-font": MAP_FONTS.id as unknown as string[],
     "text-size": 12,
     "text-offset": [0, 1.6],
     "text-anchor": "top",
@@ -663,7 +663,7 @@ export const linksLabelsLayerSpec: maplibregl.LayerSpecification = {
       ["==", linkType, "pump"], ["get", "id"],
       ["concat", "Ø ", ["to-string", ["round", diameterData]], " mm"],
     ],
-    "text-font": MAP_SOURCES.text as unknown as string[],
+    "text-font": MAP_FONTS.text as unknown as string[],
     "text-size": 12,
     // Valves and pumps carry an icon at the centre of the link: the label is moved further away so
     // as not to cover it
@@ -683,7 +683,7 @@ export const junctionsLabelsLayerSpec: maplibregl.LayerSpecification = {
   filter: ["==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"],
   layout: {
     "text-field": ["get", "id"],
-    "text-font": MAP_SOURCES.id as unknown as string[],
+    "text-font": MAP_FONTS.id as unknown as string[],
     "text-size": 12,
     "text-offset": [0.9, 0],
     "text-anchor": "left",

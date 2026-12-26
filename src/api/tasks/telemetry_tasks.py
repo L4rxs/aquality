@@ -75,8 +75,8 @@ def aggregate_fuse_telemetry():
             SELECT
                 network_id,
                 node_id,
-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_ini,
-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_fin,
+                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_start,
+                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_end,
                 sensor_type,
                 AVG(value),
                 MIN(value),
@@ -85,7 +85,7 @@ def aggregate_fuse_telemetry():
             FROM telemetry_raw
             WHERE timestamp > NOW() - INTERVAL '10 minutes'
               AND data_quality = 'valido'
-            GROUP BY network_id, node_id, v_ini, v_fin, sensor_type
+            GROUP BY network_id, node_id, v_start, v_end, sensor_type
             ON CONFLICT (network_id, node_id, sensor_type, window_start) DO UPDATE SET
                 mean_value = EXCLUDED.mean_value,
                 min_value = EXCLUDED.min_value,

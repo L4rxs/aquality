@@ -41,7 +41,7 @@ function Status({ status }: { status: CalibrationStatus }) {
   return <span className="text-fg">{txt}</span>;
 }
 
-const mca = (v: number | null | undefined) => (v == null ? "Sin datos" : `${fmtNum(v, 2)} mca`);
+const fmtMwc = (v: number | null | undefined) => (v == null ? "Sin datos" : `${fmtNum(v, 2)} mca`);
 const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 12) : "Sin datos");
 
 function Alarm({ children }: { children: React.ReactNode }) {
@@ -260,13 +260,13 @@ function Comparison({ id, networkId, canApprove }: { id: number; networkId: numb
       <dl className="mt-3 grid grid-cols-3 gap-3" data-testid="calibracion-mae">
         <div>
           <dt className="text-[13px] text-fg-muted">MAE activo</dt>
-          <dd className="metric-value text-[19px] font-bold">{mca(m.mae_before_mwc)}</dd>
+          <dd className="metric-value text-[19px] font-bold">{fmtMwc(m.mae_before_mwc)}</dd>
         </div>
         <div>
           <dt className="text-[13px] text-fg-muted">MAE candidato</dt>
           <dd className={`metric-value text-[19px] font-bold ${m.mae_after_mwc != null && m.mae_after_mwc >= m.mae_criterion_mwc ? "text-status-alarm" : ""}`}>
             {m.mae_after_mwc != null && m.mae_after_mwc >= m.mae_criterion_mwc ? "■ " : ""}
-            {mca(m.mae_after_mwc)}
+            {fmtMwc(m.mae_after_mwc)}
           </dd>
         </div>
         <div>

@@ -55,7 +55,7 @@ class ReadingSchema(BaseModel):
 
     La validación de rangos físicos se realiza DESPUÉS de asignar todos los campos
     mediante @model_validator(mode='after'). Si el valor está fuera de rango,
-    se marca calidad_dato='fuera_rango' pero NO se rechaza (persistir para auditoría).
+    se marca data_quality='fuera_rango' pero NO se rechaza (persistir para auditoría).
     """
 
     network_id: int
@@ -104,7 +104,7 @@ def ingest_telemetry(
     """
     Ingesta en lote de lecturas de sensores SCADA/IoT.
 
-    - Lecturas fuera de rango se guardan con ``calidad_dato='fuera_rango'``.
+    - Lecturas fuera de rango se guardan con ``data_quality='fuera_rango'``.
     - Lecturas de nodos inexistentes se rechazan y se informan.
     - Un arreglo vacío responde 400.
 

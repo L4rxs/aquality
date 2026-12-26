@@ -45,7 +45,7 @@ def get_nodes(
     ``next`` es el cursor de la próxima (``null`` en la última).
 
     - `level` 0–3 y `confidence_level` (topologia, simulado,
-      calibrado_facturacion, validado_campo). `confianza_calculada=false` si
+      calibrado_facturacion, validado_campo). `confidence_computed=false` si
       aún no se evaluó (se informa como N0, sin evidencia evaluada).
     - `estimated_min_pressure` / `estimated_max_pressure`: banda Monte Carlo
       p05–p95 en `reference_hour` (supuestos en GET /network-elements/confidence/summary).

@@ -84,7 +84,7 @@ def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user
             ) VALUES (
                 :name, :type, :target, :pob, :contractor, :supervising_engineer,
                 :file, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
-                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), CAST(:dem AS jsonb), :radio, :usr,
+                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), CAST(:dem AS jsonb), :radius, :usr,
                 :zone, :zone_type, :hydrant_spacing_m, :net_supply_rate, :k1, :k2, :losses_pct, :altitude_masl,
                 :hydrant_diameter_mm, :density_pop_ha
             ) RETURNING id
@@ -108,7 +108,7 @@ def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user
             "geo": json.dumps(analysis["geojson"]),
             "emp": json.dumps(analysis["empalmes"]),
             "dem": json.dumps(analysis.get("demanda_existente") or []),
-            "radio": meta.get("connection_radius_m"),
+            "radius": meta.get("connection_radius_m"),
             "usr": user_id,
             **{k: meta.get(k) for k in DECLARED_DATA},
         },

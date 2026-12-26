@@ -59,11 +59,11 @@ def create_scenario(
     **Tipos de modificación soportados (8):**
     - `cerrar_valvula`: Cerrar una válvula — `{}`
     - `abrir_valvula`: Abrir una válvula — `{}`
-    - `cambiar_diametro`: Cambiar diámetro tubería — `{diametro_mm: 300}`
-    - `cambiar_rugosidad`: Cambiar rugosidad — `{rugosidad: 100}`
-    - `agregar_demanda`: Agregar consumo a nodo — `{demanda_ls: 5.0}`
+    - `cambiar_diametro`: Cambiar diámetro tubería — `{diameter_mm: 300}`
+    - `cambiar_rugosidad`: Cambiar rugosidad — `{roughness: 100}`
+    - `agregar_demanda`: Agregar consumo a nodo — `{demand_ls: 5.0}`
     - `quitar_demanda`: Poner demanda en 0 — `{}`
-    - `cambiar_elevacion`: Cambiar elevación nodo — `{elevacion_m: 45.0}`
+    - `cambiar_elevacion`: Cambiar elevación nodo — `{elevation_m: 45.0}`
     - `cerrar_bomba`: Apagar una bomba — `{}`
 
     **Roles requeridos:** `admin`, `ingeniero`
@@ -144,7 +144,7 @@ def pipes_for_shutdown(
     y en v9 (1583 tuberías) faltaban tramos.
 
     F24b: sin geometría por defecto; el mapa dibuja la red con teselas. Con
-    `geometria=true&ids=a,b` trae la geometría de esas tuberías (la elegida y
+    `geometry=true&ids=a,b` trae la geometría de esas tuberías (la elegida y
     las que el cierre aísla), no la de toda la red.
     """
     items = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None

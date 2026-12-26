@@ -101,7 +101,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                     FROM field_measurements m
                     WHERE m.network_id = n.network_id AND m.node_id = n.id
                       AND m.simulated_pressure_mwc IS NOT NULL
-                      AND m.measured_at > NOW() - make_interval(days => :dias_val)
+                      AND m.measured_at > NOW() - make_interval(days => :validation_days)
                       -- F11: N3 solo con mediciones comparadas contra la versión activa
                       AND (network.mv IS NULL OR m.model_version_id = network.mv)
                     ORDER BY m.measured_at DESC
@@ -115,7 +115,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                         WHEN med_id IS NOT NULL THEN 3
                         WHEN cal_id IS NOT NULL THEN 2
                         WHEN ult_sim IS NOT NULL
-                             AND ult_sim > NOW() - make_interval(hours => :horas_sim) THEN 1
+                             AND ult_sim > NOW() - make_interval(hours => :simulation_hours) THEN 1
                         ELSE 0
                     END AS level
                 FROM evidence
@@ -140,7 +140,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                 model_version_id = EXCLUDED.model_version_id,
                 updated_at = NOW()
         """),
-        {"m": network_id, "dias_val": VALIDATION_WINDOW_DAYS, "horas_sim": SIMULATION_WINDOW_HOURS},
+        {"m": network_id, "validation_days": VALIDATION_WINDOW_DAYS, "simulation_hours": SIMULATION_WINDOW_HOURS},
     )
     # Nodes that no longer exist or are inactive must not keep a level
     db.execute(

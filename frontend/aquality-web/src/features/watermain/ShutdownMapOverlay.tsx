@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { loadExecutionConfig } from "@/lib/config/runtime";
-import { MAP_SOURCES, SYMBOL_HALO, MAP_COLORS, STATUS_SIZE, tilesUrl } from "@/lib/maplibre/styles";
+import { MAP_FONTS, SYMBOL_HALO, MAP_COLORS, STATUS_SIZE, tilesUrl } from "@/lib/maplibre/styles";
 import { frameWhenMarginsSettle, useGeoJSONLayer, useTilesLayer, verticesOf, type GroupedLayer } from "@/lib/maplibre/layers";
 import { ICON_PREFIX } from "@/lib/maplibre/hydraulicIcons";
 import { useSectorsLayer } from "@/features/map/hooks/useSectorsLayer";
@@ -52,7 +52,7 @@ const LAYERS: GroupedLayer[] = [
       layout: {
         "symbol-placement": "point",
         "text-field": ["get", "label"],
-        "text-font": MAP_SOURCES.bold as unknown as string[],
+        "text-font": MAP_FONTS.bold as unknown as string[],
         "text-size": 14,
         "text-anchor": "left",
         "text-offset": [0.9, 0],
