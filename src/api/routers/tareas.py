@@ -25,7 +25,10 @@ def get_task_status(
     Retorna información fusionada desde Celery y PostgreSQL.
     """
     row = db.execute(
-        text("SELECT estado, resultado, error, creado_en, intentos FROM tareas_async WHERE id=:id"), {"id": task_id}
+        text(
+            "SELECT status AS estado, result AS resultado, error, created_at AS creado_en, attempts AS intentos FROM async_tasks WHERE id=:id"
+        ),
+        {"id": task_id},
     ).fetchone()
 
     estado_db = row[0] if row else None

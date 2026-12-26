@@ -124,10 +124,10 @@ class TestHoras:
 
     def test_historial_de_calibracion_envia_hora_con_desfase(self, client, admin_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
             cid = db.execute(
                 text("""
-                INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, creado_en)
+                INSERT INTO calibrations (network_id, period_month, period_year, status, created_at)
                 VALUES (:r, 1, 2026, 'error', TIMESTAMP '2099-11-24 16:57:00') RETURNING id
             """),
                 {"r": red},
@@ -141,7 +141,7 @@ class TestHoras:
             assert fila["fecha"] == "2099-11-24T16:57:00+00:00"
         finally:
             with SessionLocal() as db:
-                db.execute(text("DELETE FROM calibraciones WHERE id = :i"), {"i": cid})
+                db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
                 db.commit()
 
     def test_pdfs_en_hora_de_colombia(self):
@@ -219,8 +219,8 @@ class TestEstadoPresion:
                 r[0]
                 for r in db.execute(
                     text("""
-                SELECT DISTINCT red_id FROM alertas
-                 WHERE activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
+                SELECT DISTINCT network_id AS red_id FROM alerts
+                 WHERE is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
             """)
                 )
             ]
@@ -231,8 +231,8 @@ class TestEstadoPresion:
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
                     alerta = db.execute(
                         text("""
-                        SELECT detalle FROM alertas WHERE red_id = :r AND activa AND origen = 'simulacion'
-                           AND tipo = :t ORDER BY created_at DESC, id DESC LIMIT 1
+                        SELECT detail AS detalle FROM alerts WHERE network_id = :r AND is_active AND origin = 'simulacion'
+                           AND type = :t ORDER BY created_at DESC, id DESC LIMIT 1
                     """),
                         {"r": red, "t": tipo},
                     ).scalar()
@@ -258,14 +258,14 @@ class TestEstadoPresion:
         from api.services.normativo import ServicioNormativo
 
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
             e = estado_presion_red(db, red)
             u = ServicioNormativo(db).umbrales_presion_red(red)
             assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
 
     def test_endpoint_roles_y_404(self, client, admin_token, operador_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
         assert client.get(f"/api/v1/red/estado-presion?red_id={red}").status_code == 401
         for tok in (admin_token, operador_token):
             r = client.get(f"/api/v1/red/estado-presion?red_id={red}", headers=_h(tok))

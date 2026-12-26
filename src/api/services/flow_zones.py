@@ -238,19 +238,21 @@ def last_closed_hour(now: datetime) -> datetime:
 
 
 def _require_network(db: Session, network_id: int) -> None:
-    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": network_id}).first():
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": network_id}).first():
         raise ErrorDeDominio(404, f"La red {network_id} no existe")
 
 
 def load_topology(db: Session, network_id: int) -> Topology:
     """Active nodes and links. A pump that starts off can start later, so it never isolates."""
-    nodes = db.execute(text("SELECT id, tipo FROM nodos WHERE red_id = :r AND activo"), {"r": network_id}).all()
+    nodes = db.execute(
+        text("SELECT id, type AS tipo FROM nodes WHERE network_id = :r AND is_active"), {"r": network_id}
+    ).all()
     links = db.execute(
         text("""
-        SELECT id, nodo_inicio, nodo_fin,
-               COALESCE(estado_inicial = 'cerrada' AND tipo <> 'pump', FALSE) AS closed
-          FROM tuberias
-         WHERE red_id = :r AND activo AND nodo_inicio IS NOT NULL AND nodo_fin IS NOT NULL
+        SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin,
+               COALESCE(initial_status = 'cerrada' AND type <> 'pump', FALSE) AS closed
+          FROM pipes
+         WHERE network_id = :r AND is_active AND start_node IS NOT NULL AND end_node IS NOT NULL
          ORDER BY id
     """),
         {"r": network_id},
@@ -271,12 +273,13 @@ def _readings(
         text("""
         WITH slots AS (
             SELECT m.node_id, m.minutes,
-                   date_bin(make_interval(mins => m.minutes), t.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00+00') AS slot,
-                   AVG(t.valor_prom) AS flow, BOOL_OR(t.muestras < 0) AS test
+                   date_bin(make_interval(mins => m.minutes), t.window_start,
+                   TIMESTAMPTZ '2000-01-01 00:00+00') AS slot,
+                   AVG(t.mean_value) AS flow, BOOL_OR(t.samples < 0) AS test
               FROM unnest(CAST(:nodes AS text[]), CAST(:minutes AS integer[])) AS m(node_id, minutes)
-              JOIN telemetria_promedios t
-                ON t.red_id = :r AND t.nodo_id = m.node_id AND t.tipo_sensor = 'caudal'
-               AND t.ventana_inicio >= :start AND t.ventana_inicio < :end AND t.valor_prom IS NOT NULL
+              JOIN telemetry_averages t
+                ON t.network_id = :r AND t.node_id = m.node_id AND t.sensor_type = 'caudal'
+               AND t.window_start >= :start AND t.window_start < :end AND t.mean_value IS NOT NULL
              GROUP BY 1, 2, 3
         )
         SELECT node_id, minutes, date_bin('1 hour', slot, TIMESTAMPTZ '2000-01-01 00:00+00') AS hour,
@@ -302,16 +305,16 @@ def _consumption(
     """
     pairs = [(zone, node) for zone, interior in interiors.items() for node in interior.nodes]
     latest = db.execute(
-        text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE red_id = :r"), {"r": network_id}
+        text("SELECT MAX(timestamp) FROM simulation_results WHERE network_id = :r"), {"r": network_id}
     ).scalar()
     if not pairs or latest is None:
         return {}, latest
     rows = db.execute(
         text("""
-        SELECT z.zone_id, s.timestamp, SUM(s.demanda) AS demand, COUNT(s.demanda) AS nodes
+        SELECT z.zone_id, s.timestamp, SUM(s.demand) AS demand, COUNT(s.demand) AS nodes
           FROM unnest(CAST(:zones AS integer[]), CAST(:nodes AS text[])) AS z(zone_id, node_id)
-          JOIN resultados_simulacion s
-            ON s.red_id = :r AND s.nodo_id = z.node_id
+          JOIN simulation_results s
+            ON s.network_id = :r AND s.node_id = z.node_id
            AND s.timestamp > :latest - INTERVAL '24 hours' AND s.timestamp <= :latest
          GROUP BY 1, 2
     """),
@@ -328,12 +331,12 @@ def _clock_offsets(db: Session, network_id: int, nodes: set[str], now: datetime)
     """Median minutes between the time of a reading and its arrival (positive: arrives late)."""
     rows = db.execute(
         text("""
-        SELECT nodo_id,
-               percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM recibido_en - timestamp)) / 60 AS minutes
-          FROM telemetria_raw
-         WHERE red_id = :r AND nodo_id = ANY(:nodes) AND tipo_sensor = 'caudal'
-           AND recibido_en > :since AND recibido_en IS NOT NULL
-         GROUP BY nodo_id
+        SELECT node_id AS nodo_id,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM received_at - timestamp)) / 60 AS minutes
+          FROM telemetry_raw
+         WHERE network_id = :r AND node_id = ANY(:nodes) AND sensor_type = 'caudal'
+           AND received_at > :since AND received_at IS NOT NULL
+         GROUP BY node_id
     """),
         {"r": network_id, "nodes": sorted(nodes), "since": now - timedelta(hours=HOURS)},
     ).all()
@@ -344,9 +347,9 @@ def _stored(db: Session, network_id: int) -> tuple[list[Any], dict[int, list[Met
     zones = db.execute(
         text("""
         SELECT z.id, z.name, z.tolerance_pct, z.tolerance_set_at,
-               COALESCE(NULLIF(u.nombre_completo, ''), u.username) AS tolerance_set_by
-          FROM flow_zones z LEFT JOIN usuarios u ON u.id = z.tolerance_set_by
-         WHERE z.red_id = :r ORDER BY z.id
+               COALESCE(NULLIF(u.full_name, ''), u.username) AS tolerance_set_by
+          FROM flow_zones z LEFT JOIN users u ON u.id = z.tolerance_set_by
+         WHERE z.network_id = :r ORDER BY z.id
     """),
         {"r": network_id},
     ).all()
@@ -354,7 +357,7 @@ def _stored(db: Session, network_id: int) -> tuple[list[Any], dict[int, list[Met
     for row in db.execute(
         text("""
         SELECT zone_id, node_id, pipe_id, direction, reading_interval_min
-          FROM flow_zone_meters WHERE red_id = :r ORDER BY direction, id
+          FROM flow_zone_meters WHERE network_id = :r ORDER BY direction, id
     """),
         {"r": network_id},
     ).all():
@@ -454,8 +457,9 @@ def zone_pipes(db: Session, network_id: int) -> dict[str, Any]:
         text("""
         SELECT jsonb_build_object('type', 'Feature', 'geometry', ST_AsGeoJSON(t.geom)::jsonb,
                    'properties', jsonb_build_object('zone_id', p.zone_id, 'pipe_id', p.pipe_id, 'role', p.role))
-          FROM unnest(CAST(:zones AS integer[]), CAST(:pipes AS text[]), CAST(:roles AS text[])) AS p(zone_id, pipe_id, role)
-          JOIN tuberias t ON t.red_id = :r AND t.id = p.pipe_id
+          FROM unnest(CAST(:zones AS integer[]), CAST(:pipes AS text[]), CAST(:roles AS text[])) AS p(zone_id,
+          pipe_id, role)
+          JOIN pipes t ON t.network_id = :r AND t.id = p.pipe_id
          WHERE t.geom IS NOT NULL
          ORDER BY p.zone_id, p.pipe_id
     """),
@@ -469,11 +473,11 @@ def available_meters(db: Session, network_id: int) -> dict[str, Any]:
     _require_network(db, network_id)
     rows = db.execute(
         text("""
-        SELECT n.nodo_id AS node_id, array_agg(t.id ORDER BY t.id) AS pipes
-          FROM (SELECT DISTINCT nodo_id FROM telemetria_promedios
-                 WHERE red_id = :r AND tipo_sensor = 'caudal' AND ventana_inicio > NOW() - make_interval(days => :days)) n
-          JOIN tuberias t ON t.red_id = :r AND t.activo AND n.nodo_id IN (t.nodo_inicio, t.nodo_fin)
-         GROUP BY n.nodo_id ORDER BY n.nodo_id
+        SELECT n.node_id AS node_id, array_agg(t.id ORDER BY t.id) AS pipes
+          FROM (SELECT DISTINCT node_id FROM telemetry_averages
+                 WHERE network_id = :r AND sensor_type = 'caudal' AND window_start > NOW() - make_interval(days => :days)) n
+          JOIN pipes t ON t.network_id = :r AND t.is_active AND n.node_id IN (t.start_node, t.end_node)
+         GROUP BY n.node_id ORDER BY n.node_id
     """),
         {"r": network_id, "days": DAYS},
     ).all()
@@ -495,7 +499,7 @@ def create(db: Session, network_id: int, name: str, meters: Sequence[Meter], use
         raise ErrorDeDominio(422, interior.problem)
     try:
         zone_id = db.execute(
-            text("INSERT INTO flow_zones (red_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
+            text("INSERT INTO flow_zones (network_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
             {"r": network_id, "n": name.strip(), "u": user_id},
         ).scalar_one()
     except IntegrityError as exc:
@@ -503,7 +507,7 @@ def create(db: Session, network_id: int, name: str, meters: Sequence[Meter], use
         raise ErrorDeDominio(409, f"Ya hay un tramo llamado «{name.strip()}» en esta red.") from exc
     db.execute(
         text("""
-        INSERT INTO flow_zone_meters (zone_id, red_id, node_id, pipe_id, direction, reading_interval_min)
+        INSERT INTO flow_zone_meters (zone_id, network_id, node_id, pipe_id, direction, reading_interval_min)
         VALUES (:z, :r, :node_id, :pipe_id, :direction, :reading_interval_min)
     """),
         [{"z": zone_id, "r": network_id, **m._asdict()} for m in meters],

@@ -3,15 +3,15 @@
 Aquality — Tareas de inteligencia artificial (perfil `ml`).
 
 F5 (honestidad de la IA): N-HiTS y STUMPY trabajan SOLO sobre telemetría real
-(`telemetria_promedios`, ver `api.services.telemetria_ia`). Antes se entrenaban
-y detectaban sobre `resultados_simulacion`, es decir, sobre las salidas del
+(`telemetry_averages`, ver `api.services.telemetria_ia`). Antes se entrenaban
+y detectaban sobre `simulation_results`, es decir, sobre las salidas del
 propio modelo. Una red sin telemetría suficiente no produce alertas ni
 pronósticos: se informa `MENSAJE_SIN_SENSORES`.
 
 STUMPY ya no marca como anómalo lo que supera el percentil 95 de la misma
 serie (eso siempre da "anomalías"): compara las últimas 24 h con el patrón de
 los días anteriores (`evaluar_discordia`). Los umbrales de presión del
-clasificador salen de `auditoria_reglas` (ServicioNormativo).
+clasificador salen de `audit_rules` (ServicioNormativo).
 """
 
 import json
@@ -74,9 +74,9 @@ def _preparar_dataset_global() -> dict:
     """
     logger.info("🔄 Iniciando ETL de datos para IA...")
 
-    # 1. Extraer series horarias de caudal medido (F5: nunca resultados_simulacion)
+    # 1. Extraer series horarias de caudal medido (F5: nunca simulation_results)
     with sesion_de_tarea() as db:
-        redes = [r[0] for r in db.execute(text("SELECT id FROM redes WHERE activo"))]
+        redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active"))]
         rows: list[Any] = []
         for red_id in redes:
             for nodo_id, serie in telemetria_ia.series_horarias(
@@ -162,7 +162,7 @@ def _preparar_dataset_global() -> dict:
 def entrenar_nhits() -> str:
     """
     Entrena un modelo N-HiTS global con el caudal medido de todas las redes.
-    Sin telemetría suficiente no entrena (no se usa resultados_simulacion).
+    Sin telemetría suficiente no entrena (no se usa simulation_results).
     La serie de cada sensor se identifica como "red_id:nodo_id".
 
     Returns:
@@ -289,7 +289,7 @@ def _clasificar_anomalia_stumpy(
     """
     Clasifica una discordancia de un sensor de presión.
 
-    ``minimo`` es la presión mínima de `auditoria_reglas` para la red
+    ``minimo`` es la presión mínima de `audit_rules` para la red
     (`ServicioNormativo.presion_minima`): ningún valor en mca está fijo aquí.
     """
     if minimo.get("valor") is not None and presion_actual < minimo["valor"]:
@@ -350,9 +350,9 @@ def _detectar_en_red(db, red_id: int) -> dict[str, Any]:
         info = _clasificar_anomalia_stumpy(presion_actual, minimo, res["media_patron"], res["desviacion_patron"])
         existente = db.execute(
             text("""
-            SELECT id FROM alertas
-             WHERE red_id = :red AND nodo_id = :nodo AND tipo = :tipo AND origen = 'ia_telemetria'
-               AND atendida_en IS NULL AND created_at > NOW() - INTERVAL '1 hour'
+            SELECT id FROM alerts
+             WHERE network_id = :red AND node_id = :nodo AND type = :tipo AND origin = 'ia_telemetria'
+               AND acknowledged_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
         """),
             {"red": red_id, "nodo": nodo_id, "tipo": info["tipo"]},
         ).first()
@@ -370,8 +370,8 @@ def _detectar_en_red(db, red_id: int) -> dict[str, Any]:
         }
         db.execute(
             text("""
-            INSERT INTO alertas (red_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
-                                 descripcion, accion_sugerida, origen, detalle)
+            INSERT INTO alerts (network_id, node_id, type, severity, threshold_used, current_value,
+                                 description, suggested_action, origin, detail)
             VALUES (:red, :nodo, :tipo, :sev, :umbral, :valor, :desc, :accion, 'ia_telemetria',
                     CAST(:detalle AS jsonb))
         """),
@@ -409,7 +409,7 @@ def detectar_anomalias_stumpy() -> dict[str, Any]:
     if stumpy is None:
         return {"estado": "sin_libreria", "mensaje": "STUMPY no está instalado (requiere el perfil ml)."}
     with sesion_de_tarea() as db:
-        redes = [r[0] for r in db.execute(text("SELECT id FROM redes WHERE activo ORDER BY id"))]
+        redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active ORDER BY id"))]
         resultados = [_detectar_en_red(db, red_id) for red_id in redes]
     total = sum(r["alertas"] for r in resultados)
     logger.info("STUMPY: %d redes, %d alertas nuevas", len(resultados), total)

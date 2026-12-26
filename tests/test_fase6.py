@@ -25,13 +25,13 @@ def token_admin():
     test_pass = "SecureTestPass75!"
 
     with SessionLocal() as db:
-        rol_row = db.execute(text("SELECT id FROM roles WHERE nombre='admin' LIMIT 1")).fetchone()
+        rol_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
         rol_id = rol_row[0] if rol_row else 1
         db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
             VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
-            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
                 "rol_id": rol_id,

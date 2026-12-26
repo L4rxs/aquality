@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 ESTADOS_FINALES = ("ejecutado", "rechazado", "rollback")
 
 _COLUMNAS = """
-    c.id, c.valvula_id, c.estado_solicitado, c.estado,
-    c.riesgo_alto, c.nodos_afectados, c.delta_max_negativo,
-    c.simulacion_previa, c.motivo_rechazo,
-    c.creado_en, c.simulado_en, c.ejecutado_en
+    c.id, c.valve_id AS valvula_id, c.requested_status AS estado_solicitado, c.status AS estado,
+    c.is_high_risk AS riesgo_alto, c.affected_nodes AS nodos_afectados, c.max_negative_delta AS delta_max_negativo,
+    c.prior_simulation AS simulacion_previa, c.rejection_reason AS motivo_rechazo,
+    c.created_at AS creado_en, c.simulated_at AS simulado_en, c.executed_at AS ejecutado_en
 """
 
 
@@ -77,18 +77,18 @@ def solicitar(
     """
     if not confirmar:
         raise ErrorDeDominio(400, "Debe confirmar la operación (confirmar: true)", error_code="SCADA_NOT_CONFIRMED")
-    fila = db.execute(text("SELECT id, codigo FROM redes WHERE codigo = :cod"), {"cod": codigo_red}).fetchone()
+    fila = db.execute(text("SELECT id, code AS codigo FROM networks WHERE code = :cod"), {"cod": codigo_red}).fetchone()
     if not fila:
         raise ErrorDeDominio(404, f"Red hidráulica '{codigo_red}' no encontrada", error_code="SCADA_RED_NOT_FOUND")
     red_id = fila[0]
 
     comando_id, creado_en = db.execute(
         text("""
-            INSERT INTO comandos_scada
-                (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
+            INSERT INTO scada_commands
+                (valve_id, requested_status, status, user_id, network_id, created_at)
             VALUES
                 (:valvula, :estado, 'pendiente_simulacion', :usuario, :red, NOW())
-            RETURNING id, creado_en
+            RETURNING id, created_at AS creado_en
         """),
         {"valvula": valvula_id, "estado": estado, "usuario": usuario["id"], "red": red_id},
     ).one()
@@ -126,25 +126,25 @@ def solicitar(
 
 def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> list[dict[str, Any]]:
     """Órdenes de la red, la más reciente primero."""
-    consulta = f"SELECT {_COLUMNAS} FROM comandos_scada c JOIN redes m ON c.red_id = m.id WHERE m.codigo = :codigo"
+    consulta = f"SELECT {_COLUMNAS} FROM scada_commands c JOIN networks m ON c.network_id = m.id WHERE m.code = :codigo"
     params: dict[str, Any] = {"codigo": codigo_red, "limite": limite}
     if estado:
-        consulta += " AND c.estado = :estado"
+        consulta += " AND c.status = :estado"
         params["estado"] = estado
-    consulta += " ORDER BY c.creado_en DESC LIMIT :limite"
+    consulta += " ORDER BY c.created_at DESC LIMIT :limite"
     return [_comando(r) for r in db.execute(text(consulta), params).fetchall()]
 
 
 def obtener(db: Session, comando_id: int) -> dict[str, Any]:
     """Detalle de una orden con su simulación previa; 404 si no existe."""
-    fila = db.execute(text(f"SELECT {_COLUMNAS} FROM comandos_scada c WHERE c.id = :id"), {"id": comando_id}).fetchone()
+    fila = db.execute(text(f"SELECT {_COLUMNAS} FROM scada_commands c WHERE c.id = :id"), {"id": comando_id}).fetchone()
     if not fila:
         raise ErrorDeDominio(404, f"Comando {comando_id} no encontrado", error_code="SCADA_CMD_NOT_FOUND")
     return _comando(fila)
 
 
 def _estado(db: Session, comando_id: int) -> str:
-    estado = db.execute(text("SELECT estado FROM comandos_scada WHERE id = :id"), {"id": comando_id}).scalar()
+    estado = db.execute(text("SELECT status AS estado FROM scada_commands WHERE id = :id"), {"id": comando_id}).scalar()
     if estado is None:
         raise ErrorDeDominio(404, "Comando no encontrado")
     return str(estado)
@@ -159,9 +159,9 @@ def aprobar(db: Session, comando_id: int, usuario: dict[str, Any]) -> dict[str, 
     """
     cmd = db.execute(
         text("""
-        UPDATE comandos_scada SET estado = 'ejecutado', ejecutado_en = NOW()
-         WHERE id = :id AND estado = 'simulacion_exitosa'
-        RETURNING valvula_id, estado_solicitado
+        UPDATE scada_commands SET status = 'ejecutado', executed_at = NOW()
+         WHERE id = :id AND status = 'simulacion_exitosa'
+        RETURNING valve_id AS valvula_id, requested_status AS estado_solicitado
     """),
         {"id": comando_id},
     ).fetchone()
@@ -182,8 +182,8 @@ def rechazar(db: Session, comando_id: int, motivo: str, usuario: dict[str, Any])
     """Rechaza una orden que aún no está en un estado final (atómico: ver `aprobar`)."""
     cmd = db.execute(
         text("""
-        UPDATE comandos_scada SET estado = 'rechazado', motivo_rechazo = :motivo
-         WHERE id = :id AND estado <> ALL(:finales)
+        UPDATE scada_commands SET status = 'rechazado', rejection_reason = :motivo
+         WHERE id = :id AND status <> ALL(:finales)
         RETURNING id
     """),
         {"id": comando_id, "motivo": motivo, "finales": list(ESTADOS_FINALES)},
@@ -203,8 +203,8 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
         pendientes = (
             db.execute(
                 text("""
-                SELECT COUNT(*) FROM comandos_scada
-                WHERE red_id = :mun AND estado IN ('pendiente_simulacion', 'simulacion_exitosa')
+                SELECT COUNT(*) FROM scada_commands
+                WHERE network_id = :mun AND status IN ('pendiente_simulacion', 'simulacion_exitosa')
             """),
                 {"mun": red_id},
             ).scalar()
@@ -212,15 +212,17 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
         )
         # S0 (P1-01): antes se contaba en una tabla que no existe y siempre daba 0
         alertas = db.execute(
-            text("SELECT COUNT(*) FROM alertas WHERE red_id = :red AND activa = TRUE AND atendida_en IS NULL"),
+            text(
+                "SELECT COUNT(*) FROM alerts WHERE network_id = :red AND is_active = TRUE AND acknowledged_at IS NULL"
+            ),
             {"red": red_id},
         ).scalar_one()
         ultimo = db.execute(
             text("""
-                SELECT valvula_id, estado_solicitado, ejecutado_en
-                FROM comandos_scada
-                WHERE red_id = :mun AND estado = 'ejecutado'
-                ORDER BY ejecutado_en DESC LIMIT 1
+                SELECT valve_id AS valvula_id, requested_status AS estado_solicitado, executed_at AS ejecutado_en
+                FROM scada_commands
+                WHERE network_id = :mun AND status = 'ejecutado'
+                ORDER BY executed_at DESC LIMIT 1
             """),
             {"mun": red_id},
         ).fetchone()

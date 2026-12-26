@@ -138,14 +138,14 @@ def test_agrupar_es_idempotente():
 def test_sugerencias_con_alertas_de_telemetria_usan_el_nombre_y_se_agrupan(db):
     from sqlalchemy import text
 
-    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     nodo = db.execute(
-        text("SELECT id FROM nodos WHERE red_id = :r AND activo ORDER BY id LIMIT 1"), {"r": red}
+        text("SELECT id FROM nodes WHERE network_id = :r AND is_active ORDER BY id LIMIT 1"), {"r": red}
     ).scalar()
     ids = [
         db.execute(
             text("""
-            INSERT INTO alertas (red_id, nodo_id, tipo, severidad, descripcion, origen, activa)
+            INSERT INTO alerts (network_id, node_id, type, severity, description, origin, is_active)
             VALUES (:r, :n, 'desviacion_telemetria', 'alta', 'prueba F24d', 'telemetria', TRUE) RETURNING id
         """),
             {"r": red, "n": nodo},
@@ -166,5 +166,5 @@ def test_sugerencias_con_alertas_de_telemetria_usan_el_nombre_y_se_agrupan(db):
             "Desviación entre telemetría y modelo × 6: alertas vigentes por telemetría"
         )
     finally:
-        db.execute(text("DELETE FROM alertas WHERE id = ANY(:i)"), {"i": ids})
+        db.execute(text("DELETE FROM alerts WHERE id = ANY(:i)"), {"i": ids})
         db.commit()

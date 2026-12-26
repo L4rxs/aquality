@@ -22,38 +22,44 @@ def test_bajo_la_minima_es_alarma_y_sobre_la_maxima_advertencia():
     assert baja["detalle"]["nodos_afectados"] == 2
 
 
-def test_la_migracion_corrige_las_alertas_vigentes(db):
-    import importlib.util
-    from pathlib import Path
-    from types import SimpleNamespace
+def test_la_migracion_corrige_las_alertas_vigentes():
+    import contextlib
 
-    ruta = Path(__file__).resolve().parent.parent / "alembic" / "versions" / "0020_presion_baja_alarma.py"
-    spec = importlib.util.spec_from_file_location("migracion_0020", ruta)
-    assert spec and spec.loader
-    mig = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mig)
-    mig.op = SimpleNamespace(get_bind=lambda: db)
-    ids = []
+    from alembic import command
+    from api.core.conexion import crear_engine
+    from scripts import migraciones as mig
+    from tests.test_f09_alembic import base_temporal
+
+    fabrica = base_temporal.__wrapped__()
     try:
-        for activa in (True, False):
-            ids.append(
-                db.execute(
+        url = next(fabrica)()
+        config = mig.configuracion(url)
+        command.upgrade(config, "0019_impacto_incremental_empalme")
+        engine = crear_engine(url)
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO redes (id, codigo, nombre) VALUES (901, 'f24c', 'Red F24c')"))
+            for activa in (True, False):
+                conn.execute(
                     text("""
-                INSERT INTO alertas (red_id, tipo, severidad, descripcion, origen, activa, detalle)
-                VALUES (1, 'presion_baja', 'warning', 'Prueba F24c', 'simulacion', :a, '{"nodos_afectados": 3}')
-                RETURNING id
-            """),
+                    INSERT INTO alertas (red_id, tipo, severidad, descripcion, origen, activa, detalle)
+                    VALUES (901, 'presion_baja', 'warning', 'Prueba F24c', 'simulacion', :a, '{"nodos_afectados": 3}')
+                """),
                     {"a": activa},
-                ).scalar()
-            )
-        mig.upgrade()
-        sev = dict(db.execute(text("SELECT activa, severidad FROM alertas WHERE id = ANY(:i)"), {"i": ids}).fetchall())
-        assert sev == {True: "critical", False: "warning"}, "Las históricas quedan como se emitieron"
-        mig.downgrade()
-        sev = dict(db.execute(text("SELECT activa, severidad FROM alertas WHERE id = ANY(:i)"), {"i": ids}).fetchall())
-        assert sev == {True: "warning", False: "warning"}
+                )
+
+        def severidades() -> dict[bool, str]:
+            with engine.connect() as conn:
+                filas = conn.execute(text("SELECT activa, severidad FROM alertas WHERE red_id = 901")).all()
+                return {f.activa: f.severidad for f in filas}
+
+        command.upgrade(config, "0020_presion_baja_alarma")
+        assert severidades() == {True: "critical", False: "warning"}, "Las históricas quedan como se emitieron"
+        command.downgrade(config, "0019_impacto_incremental_empalme")
+        assert severidades() == {True: "warning", False: "warning"}
+        engine.dispose()
     finally:
-        db.rollback()
+        with contextlib.suppress(StopIteration):
+            next(fabrica)
 
 
 def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
@@ -63,11 +69,11 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
     from api.tasks.mantenimiento_tasks import TAREA_SIMULAR_ORDEN, limpiar
     from core.celery_app import limite_tarea
 
-    uid = db.execute(text("SELECT id FROM usuarios ORDER BY id LIMIT 1")).scalar()
+    uid = db.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()
     cid, creado = db.execute(
         text("""
-        INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
-        VALUES ('VALVULA_F24C', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id, creado_en
+        INSERT INTO scada_commands (valve_id, requested_status, status, user_id, network_id, created_at)
+        VALUES ('VALVULA_F24C', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id, created_at AS creado_en
     """),
         {"u": uid},
     ).one()
@@ -83,25 +89,26 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
             == 1
         )
         estado, motivo = db.execute(
-            text("SELECT estado, motivo_rechazo FROM comandos_scada WHERE id = :i"), {"i": cid}
+            text("SELECT status AS estado, rejection_reason AS motivo_rechazo FROM scada_commands WHERE id = :i"),
+            {"i": cid},
         ).one()
         assert estado == "rechazado" and "No se ejecutó" in motivo
     finally:
-        db.execute(text("DELETE FROM comandos_scada WHERE id = :i"), {"i": cid})
+        db.execute(text("DELETE FROM scada_commands WHERE id = :i"), {"i": cid})
         db.commit()
 
 
 def test_overview_distingue_telemetria_de_prueba(client, admin_token, db):
     """D-M2-11: con lecturas de prueba, /overview no dice "no llegan datos de sensores"."""
-    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
-    nodo = db.execute(text("SELECT id FROM nodos WHERE red_id = :r LIMIT 1"), {"r": red}).scalar()
+    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
+    nodo = db.execute(text("SELECT id FROM nodes WHERE network_id = :r LIMIT 1"), {"r": red}).scalar()
     antes = db.execute(
-        text("SELECT COUNT(*) FROM telemetria_promedios WHERE red_id = :r AND muestras >= 0"), {"r": red}
+        text("SELECT COUNT(*) FROM telemetry_averages WHERE network_id = :r AND samples >= 0"), {"r": red}
     ).scalar()
     db.execute(
         text("""
-        INSERT INTO telemetria_promedios
-            (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+        INSERT INTO telemetry_averages
+            (network_id, node_id, window_start, window_end, sensor_type, mean_value, min_value, max_value, samples)
         VALUES (:r, :n, NOW() - INTERVAL '1 hour', NOW(), 'presion', 21.5, 21.0, 22.0, -1)
     """),
         {"r": red, "n": nodo},
@@ -117,8 +124,8 @@ def test_overview_distingue_telemetria_de_prueba(client, admin_token, db):
     finally:
         db.execute(
             text(
-                "DELETE FROM telemetria_promedios WHERE red_id = :r AND nodo_id = :n AND muestras = -1"
-                " AND valor_prom = 21.5 AND ventana_inicio > NOW() - INTERVAL '3 hours'"
+                "DELETE FROM telemetry_averages WHERE network_id = :r AND node_id = :n AND samples = -1"
+                " AND mean_value = 21.5 AND window_start > NOW() - INTERVAL '3 hours'"
             ),
             {"r": red, "n": nodo},
         )

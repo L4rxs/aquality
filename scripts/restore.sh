@@ -237,7 +237,7 @@ else
 fi
 
 # ── 7. Tareas que quedaron abiertas en el respaldo ────────────
-info "Post-restauración: tareas abiertas del respaldo → error explícito"
+info "Post-restauración: esquema a la última revisión y tareas abiertas del respaldo → error explícito"
 dc run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" --antes - \
   < "$DIR_TRABAJO/secuencias_antes.json" >&2
 

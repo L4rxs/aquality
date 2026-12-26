@@ -408,20 +408,20 @@ def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
     )
     db.execute(
         text("""
-        INSERT INTO nodos (id, red_id, tipo, elevacion, demanda_base, demanda_patron,
-                           calidad_entrada, geom, activo, sector, etiqueta)
+        INSERT INTO nodes (id, network_id, type, elevation, base_demand, demand_pattern,
+                           initial_quality, geom, is_active, sector, tag)
         SELECT id, :mun, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada,
                ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector, etiqueta
           FROM _carga_nodos
-        ON CONFLICT (red_id, id) DO UPDATE SET
-            tipo = EXCLUDED.tipo,
-            elevacion = EXCLUDED.elevacion,
-            demanda_base = EXCLUDED.demanda_base,
-            demanda_patron = EXCLUDED.demanda_patron,
-            calidad_entrada = EXCLUDED.calidad_entrada,
+        ON CONFLICT (network_id, id) DO UPDATE SET
+            type = EXCLUDED.type,
+            elevation = EXCLUDED.elevation,
+            base_demand = EXCLUDED.base_demand,
+            demand_pattern = EXCLUDED.demand_pattern,
+            initial_quality = EXCLUDED.initial_quality,
             geom = EXCLUDED.geom,
             sector = EXCLUDED.sector,
-            etiqueta = EXCLUDED.etiqueta
+            tag = EXCLUDED.tag
     """),
         {"mun": red_id, "srid": modelo.srid},
     )
@@ -461,27 +461,27 @@ def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
     # anio_instalacion solo se escribe al crear la tubería (como antes de F10b).
     db.execute(
         text("""
-        INSERT INTO tuberias (id, red_id, nodo_inicio, nodo_fin, longitud_m, diametro_mm,
-                              diametro_pulgadas, material, rugosidad, tipo, anio_instalacion,
-                              geom, estado, activo, tipo_valvula, estado_inicial, consigna)
+        INSERT INTO pipes (id, network_id, start_node, end_node, length_m, diameter_mm,
+                              diameter_in, material, roughness, type, installation_year,
+                              geom, status, is_active, valve_type, initial_status, setpoint)
         SELECT id, :mun, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas,
                material, rugosidad, tipo, anio_instalacion,
                ST_Transform(ST_GeomFromText(wkt, :srid), 4326),
                'activo', TRUE, tipo_valvula, estado_inicial, consigna
           FROM _carga_enlaces
-        ON CONFLICT (red_id, id) DO UPDATE SET
-            nodo_inicio = EXCLUDED.nodo_inicio,
-            nodo_fin = EXCLUDED.nodo_fin,
-            longitud_m = EXCLUDED.longitud_m,
-            diametro_mm = EXCLUDED.diametro_mm,
-            diametro_pulgadas = EXCLUDED.diametro_pulgadas,
+        ON CONFLICT (network_id, id) DO UPDATE SET
+            start_node = EXCLUDED.start_node,
+            end_node = EXCLUDED.end_node,
+            length_m = EXCLUDED.length_m,
+            diameter_mm = EXCLUDED.diameter_mm,
+            diameter_in = EXCLUDED.diameter_in,
             material = EXCLUDED.material,
-            rugosidad = EXCLUDED.rugosidad,
-            tipo = EXCLUDED.tipo,
+            roughness = EXCLUDED.roughness,
+            type = EXCLUDED.type,
             geom = EXCLUDED.geom,
-            tipo_valvula = EXCLUDED.tipo_valvula,
-            estado_inicial = EXCLUDED.estado_inicial,
-            consigna = EXCLUDED.consigna
+            valve_type = EXCLUDED.valve_type,
+            initial_status = EXCLUDED.initial_status,
+            setpoint = EXCLUDED.setpoint
     """),
         {"mun": red_id, "srid": modelo.srid},
     )
@@ -494,9 +494,9 @@ def _guardar_patrones(db: Session, red_id: int, modelo: ModeloRed) -> int:
         return 0
     db.execute(
         text("""
-        INSERT INTO patrones_demanda (red_id, nombre, tipo, multipliers, activo)
+        INSERT INTO demand_patterns (network_id, name, type, multipliers, is_active)
         VALUES (:mun, :nombre, 'residencial', CAST(:mult AS JSONB), TRUE)
-        ON CONFLICT (red_id, nombre) DO UPDATE SET multipliers = EXCLUDED.multipliers
+        ON CONFLICT (network_id, name) DO UPDATE SET multipliers = EXCLUDED.multipliers
     """),
         [{"mun": red_id, "nombre": p.nombre, "mult": json.dumps(p.multiplicadores)} for p in modelo.patrones],
     )
@@ -505,29 +505,29 @@ def _guardar_patrones(db: Session, red_id: int, modelo: ModeloRed) -> int:
 
 def _guardar_sectores(db: Session, red_id: int) -> int:
     """
-    Un polígono por sector de ``[TAGS]`` en ``sectores_hidraulicos`` (paso 0A de F27).
+    Un polígono por sector de ``[TAGS]`` en ``hydraulic_sectors`` (paso 0A de F27).
 
     El polígono es la envolvente convexa de los nudos del sector con un margen
     de 30 m (siempre un polígono, aunque el sector tenga uno o dos nudos). Los
     sectores importados antes que ya no están en el modelo quedan inactivos.
     """
     db.execute(
-        text("UPDATE sectores_hidraulicos SET activo = FALSE WHERE red_id = :mun AND origen = 'modelo'"),
+        text("UPDATE hydraulic_sectors SET is_active = FALSE WHERE network_id = :mun AND origin = 'modelo'"),
         {"mun": red_id},
     )
     filas = db.execute(
         text("""
-        INSERT INTO sectores_hidraulicos (red_id, codigo, nombre, geom, nodos, origen, activo)
+        INSERT INTO hydraulic_sectors (network_id, code, name, geom, nodes, origin, is_active)
         SELECT :mun, n.sector, n.sector,
                CASE WHEN COUNT(n.geom) > 0
                     THEN ST_Buffer(ST_ConvexHull(ST_Collect(n.geom))::geography, 30)::geometry
                END,
                COUNT(*), 'modelo', TRUE
-          FROM nodos n
-         WHERE n.red_id = :mun AND n.sector IS NOT NULL
+          FROM nodes n
+         WHERE n.network_id = :mun AND n.sector IS NOT NULL
          GROUP BY n.sector
-        ON CONFLICT (red_id, codigo) WHERE codigo IS NOT NULL DO UPDATE SET
-            geom = EXCLUDED.geom, nodos = EXCLUDED.nodos, origen = 'modelo', activo = TRUE
+        ON CONFLICT (network_id, code) WHERE code IS NOT NULL DO UPDATE SET
+            geom = EXCLUDED.geom, nodes = EXCLUDED.nodes, origin = 'modelo', is_active = TRUE
         RETURNING id
     """),
         {"mun": red_id},
@@ -537,8 +537,8 @@ def _guardar_sectores(db: Session, red_id: int) -> int:
 
 def borrar_red(db: Session, red_id: int) -> None:
     """Borra nodos, tuberías, patrones y resultados de una red (``recreate``)."""
-    for tabla in ("resultados_simulacion", "nodos", "tuberias", "patrones_demanda"):
-        db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :mun"), {"mun": red_id})
+    for tabla in ("simulation_results", "nodes", "pipes", "demand_patterns"):
+        db.execute(text(f"DELETE FROM {tabla} WHERE network_id = :mun"), {"mun": red_id})
 
 
 def persistir_modelo(db: Session, red_id: int, modelo: ModeloRed, recreate: bool = False) -> dict[str, int]:
@@ -560,7 +560,7 @@ def persistir_modelo(db: Session, red_id: int, modelo: ModeloRed, recreate: bool
     # a la URL y Martin no puede devolver una tesela de la versión anterior.
     db.execute(
         text(
-            "UPDATE redes SET teselas_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
+            "UPDATE networks SET tiles_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
             "WHERE id = :mun"
         ),
         {"mun": red_id},
@@ -569,8 +569,8 @@ def persistir_modelo(db: Session, red_id: int, modelo: ModeloRed, recreate: bool
     # cargada estimaba 1 fila y la consulta de alertas de una red de 3 300
     # nudos pasaba de 0,2 s a 21 s (bucle anidado). ANALYZE sí cuenta las filas
     # que esta transacción acaba de insertar.
-    db.execute(text("ANALYZE nodos"))
-    db.execute(text("ANALYZE tuberias"))
+    db.execute(text("ANALYZE nodes"))
+    db.execute(text("ANALYZE pipes"))
     logger.info(
         "Guardados: %s (omitidos al leer: %s)",
         conteo,
@@ -617,7 +617,9 @@ def importar(inp_path: str, red_codigo: str, recreate: bool = False, db: Session
     with _sesion(db) as sesion:
         red_id = id_por_codigo(sesion, red_codigo)
         logger.info(f"Red ID: {red_id}")
-        georreferencia = sesion.execute(text("SELECT georreferencia FROM redes WHERE id = :m"), {"m": red_id}).scalar()
+        georreferencia = sesion.execute(
+            text("SELECT georeference AS georreferencia FROM networks WHERE id = :m"), {"m": red_id}
+        ).scalar()
         modelo = leer_modelo(inp_path, georreferencia)
         logger.info(f"Estadisticas de red: {modelo.estadisticas}")
         conteo = persistir_modelo(sesion, red_id, modelo, recreate=recreate)
@@ -649,7 +651,9 @@ def import_all() -> list[dict[str, Any]]:
     from api.core.database import sesion_de_tarea
 
     with sesion_de_tarea() as db:
-        redes = [r[0] for r in db.execute(text("SELECT codigo FROM redes WHERE activo = TRUE ORDER BY id"))]
+        redes = [
+            r[0] for r in db.execute(text("SELECT code AS codigo FROM networks WHERE is_active = TRUE ORDER BY id"))
+        ]
 
     logger.info(f"Redes a importar: {redes}")
 

@@ -6,7 +6,7 @@ No hay app offline (PLAN_MAESTRO §1.2): la oficina elige qué medir y dónde, l
 cuadrilla ejecuta y la lectura se registra en /campo contra el plan.
 
 - Sugerencias con su porqué, todas de evidencia guardada en la base:
-    * confianza N0/N1 y ancho de la banda Monte Carlo (confianza_nodo);
+    * confianza N0/N1 y ancho de la banda Monte Carlo (node_confidence);
     * hallazgos de auditoría sobre usuarios de la red existente (empalmes de
       ampliaciones con target en la red);
     * alertas agrupadas vigentes (F5) y sus peores nodos;
@@ -18,7 +18,7 @@ cuadrilla ejecuta y la lectura se registra en /campo contra el plan.
   nunca se estima ni se toma otra hora.
 - Enlace de solo lectura: token aleatorio (256 bits) limitado a un plan, con
   vencimiento y revocable. Solo se guarda su SHA-256; viaja en el fragmento
-  de la URL. Todo uso y rechazo queda en bitacora_accesos.
+  de la URL. Todo uso y rechazo queda en access_logs.
 - Cierre: lo cubierto, lo pendiente y el cambio de confianza resultante.
 
 SQLAlchemy Core síncrono con text() y parámetros en diccionario.
@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 
 ZONA = ZoneInfo("America/Bogota")
@@ -108,7 +109,10 @@ def hash_token(token: str) -> str:
 def red(db: Session, red_id: int) -> dict:
     r = (
         db.execute(
-            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM redes WHERE id = :r"), {"r": red_id}
+            text(
+                "SELECT id, code AS codigo, name AS nombre, population AS poblacion, is_demo AS es_demostracion FROM networks WHERE id = :r"
+            ),
+            {"r": red_id},
         )
         .mappings()
         .first()
@@ -123,10 +127,10 @@ def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
         return {}
     rows = db.execute(
         text("""
-        SELECT n.id, n.tipo, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel
-          FROM nodos n
-          LEFT JOIN confianza_nodo c ON c.red_id = n.red_id AND c.nodo_id = n.id
-         WHERE n.red_id = :r AND n.activo AND n.id = ANY(:ids)
+        SELECT n.id, n.type AS tipo, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level AS nivel
+          FROM nodes n
+          LEFT JOIN node_confidence c ON c.network_id = n.network_id AND c.node_id = n.id
+         WHERE n.network_id = :r AND n.is_active AND n.id = ANY(:ids)
     """),
         {"r": red_id, "ids": list(ids)},
     ).mappings()
@@ -140,10 +144,11 @@ def _motivos_confianza(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
-        SELECT c.nodo_id, c.nivel, c.presion_min_estimada, c.presion_max_estimada, c.hora_referencia
-          FROM confianza_nodo c
-          JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
-         WHERE c.red_id = :r AND n.activo AND n.tipo = 'junction'
+        SELECT c.node_id AS nodo_id, c.level AS nivel, c.estimated_min_pressure AS presion_min_estimada,
+               c.estimated_max_pressure AS presion_max_estimada, c.reference_hour AS hora_referencia
+          FROM node_confidence c
+          JOIN nodes n ON n.network_id = c.network_id AND n.id = c.node_id
+         WHERE c.network_id = :r AND n.is_active AND n.type = 'junction'
     """),
             {"r": red_id},
         )
@@ -199,27 +204,28 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         db.execute(
             text("""
         WITH ult AS (
-            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, r.id_visible,
-                   r.modelo_version_id, p.nombre
-              FROM auditoria_corridas r JOIN auditoria_proyectos p ON p.id = r.project_id
-             WHERE p.red_objetivo_id = :r AND r.estado = 'completado'
-             ORDER BY r.project_id, r.completado_en DESC NULLS LAST
+            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completed_at, r.public_id,
+                   r.model_version_id, p.name
+              FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
+             WHERE p.target_network_id = :r AND r.status = 'completado'
+             ORDER BY r.project_id, r.completed_at DESC NULLS LAST
         )
-        SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.id_visible, u.nombre
-          FROM auditoria_hallazgos f JOIN ult u ON u.id = f.run_id
-          JOIN nodos n ON n.red_id = :r AND n.id = f.elemento_id AND n.activo
-          JOIN redes m ON m.id = :r
-         WHERE f.elemento_tipo = 'red_existente' AND f.severidad IN ('incumple', 'advertencia')
+        SELECT f.element_id AS elemento_id, f.severity AS severidad, f.message AS mensaje,
+               f.rule_code AS regla_codigo, u.id AS run_id, u.public_id AS id_visible, u.name AS nombre
+          FROM audit_findings f JOIN ult u ON u.id = f.run_id
+          JOIN nodes n ON n.network_id = :r AND n.id = f.element_id AND n.is_active
+          JOIN networks m ON m.id = :r
+         WHERE f.element_type = 'red_existente' AND f.severity IN ('incumple', 'advertencia')
            -- F27b: un dictamen anulado (sin otro firmado de la misma corrida) ya no es evidencia
            AND NOT (
-               EXISTS (SELECT 1 FROM documentos_firmados d
-                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'anulado')
-               AND NOT EXISTS (SELECT 1 FROM documentos_firmados d
-                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'firmado')
+               EXISTS (SELECT 1 FROM signed_documents d
+                        WHERE d.type = 'dictamen_auditoria' AND d.reference_id = u.id AND d.status = 'anulado')
+               AND NOT EXISTS (SELECT 1 FROM signed_documents d
+                        WHERE d.type = 'dictamen_auditoria' AND d.reference_id = u.id AND d.status = 'firmado')
            )
            -- ni una corrida sobre otra versión del modelo de la red: el defecto pudo corregirse
-           AND (u.modelo_version_id IS NULL OR m.modelo_version_id IS NULL
-                OR u.modelo_version_id = m.modelo_version_id)
+           AND (u.model_version_id IS NULL OR m.model_version_id IS NULL
+                OR u.model_version_id = m.model_version_id)
     """),
             {"r": red_id},
         )
@@ -243,17 +249,20 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
-        SELECT id, tipo, nodo_id, descripcion, detalle, origen, created_at
-          FROM alertas
-         WHERE red_id = :r AND activa = TRUE
-           AND COALESCE(origen, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
+        SELECT id, type AS tipo, node_id AS nodo_id, description AS descripcion, detail AS detalle, origin AS origen,
+               created_at
+          FROM alerts
+         WHERE network_id = :r AND is_active = TRUE
+           AND COALESCE(origin, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
     """),
             {"r": red_id},
         )
         .mappings()
         .all()
     )
-    validos = {r[0] for r in db.execute(text("SELECT id FROM nodos WHERE red_id = :r AND activo"), {"r": red_id})}
+    validos = {
+        r[0] for r in db.execute(text("SELECT id FROM nodes WHERE network_id = :r AND is_active"), {"r": red_id})
+    }
     for a in rows:
         det = a["detalle"] if isinstance(a["detalle"], dict) else (json.loads(a["detalle"]) if a["detalle"] else {})
         nodos = []
@@ -286,11 +295,11 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
-        SELECT id, creado_en, resultado
-          FROM tareas_async
-         WHERE tipo_tarea = 'cierre' AND red_id = :r AND estado = 'COMPLETED'
-           AND creado_en > NOW() - make_interval(days => :d) AND resultado IS NOT NULL
-         ORDER BY creado_en DESC LIMIT 10
+        SELECT id, created_at AS creado_en, result AS resultado
+          FROM async_tasks
+         WHERE task_type = 'cierre' AND network_id = :r AND status = 'COMPLETED'
+           AND created_at > NOW() - make_interval(days => :d) AND result IS NOT NULL
+         ORDER BY created_at DESC LIMIT 10
     """),
             {"r": red_id, "d": VENTANA_CIERRES_DIAS},
         )
@@ -300,7 +309,7 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     validos = {
         r[0]
         for r in db.execute(
-            text("SELECT id FROM nodos WHERE red_id = :r AND activo AND tipo = 'junction'"), {"r": red_id}
+            text("SELECT id FROM nodes WHERE network_id = :r AND is_active AND type = 'junction'"), {"r": red_id}
         )
     }
     vistos = set()  # el mismo tramo analizado varias veces cuenta una vez (el más reciente)
@@ -395,7 +404,7 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
     banda = (
         db.execute(
             text("""
-        SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NOT NULL) FROM confianza_nodo WHERE red_id = :r
+        SELECT COUNT(*) FILTER (WHERE estimated_min_pressure IS NOT NULL) FROM node_confidence WHERE network_id = :r
     """),
             {"r": red_id},
         ).scalar()
@@ -421,7 +430,11 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
 
 
 def _plan(db: Session, plan_id: int) -> dict:
-    p = db.execute(text("SELECT * FROM planes_visita WHERE id = :p"), {"p": plan_id}).mappings().first()
+    p = (
+        db.execute(text(f"SELECT {columns('visit_plans')} FROM visit_plans WHERE id = :p"), {"p": plan_id})
+        .mappings()
+        .first()
+    )
     if not p:
         raise PlanError("Plan de visita no encontrado", 404)
     return dict(p)
@@ -437,9 +450,9 @@ def _plan_abierto(db: Session, plan_id: int) -> dict:
 def _tocar(db: Session, plan_id: int, resimular: bool) -> None:
     db.execute(
         text("""
-        UPDATE planes_visita SET actualizado_en = NOW(),
-               simulacion_estado = CASE WHEN :s THEN 'pendiente' ELSE simulacion_estado END,
-               simulacion_error = CASE WHEN :s THEN NULL ELSE simulacion_error END
+        UPDATE visit_plans SET updated_at = NOW(),
+               simulation_status = CASE WHEN :s THEN 'pendiente' ELSE simulation_status END,
+               simulation_error = CASE WHEN :s THEN NULL ELSE simulation_error END
          WHERE id = :p
     """),
         {"p": plan_id, "s": resimular},
@@ -447,7 +460,7 @@ def _tocar(db: Session, plan_id: int, resimular: bool) -> None:
     if resimular:
         db.execute(
             text("""
-            UPDATE planes_visita_puntos SET presion_esperada_mca = NULL, banda_min_mca = NULL, banda_max_mca = NULL
+            UPDATE visit_plan_points SET expected_pressure_mwc = NULL, band_min_mwc = NULL, band_max_mwc = NULL
              WHERE plan_id = :p
         """),
             {"p": plan_id},
@@ -471,7 +484,8 @@ def _insertar_puntos(
     if no_union:
         raise PlanError(f"Solo se miden nudos de consumo (no tanques ni embalses): {', '.join(no_union)}", 422)
     actuales = db.execute(
-        text("SELECT COUNT(*), COALESCE(MAX(orden), 0) FROM planes_visita_puntos WHERE plan_id = :p"), {"p": plan["id"]}
+        text("SELECT COUNT(*), COALESCE(MAX(sort_order), 0) FROM visit_plan_points WHERE plan_id = :p"),
+        {"p": plan["id"]},
     ).one()
     if actuales[0] + len(nodos) > MAX_PUNTOS:
         raise PlanError(f"Un plan admite hasta {MAX_PUNTOS} puntos", 422)
@@ -481,10 +495,10 @@ def _insertar_puntos(
         orden += 1
         r = db.execute(
             text("""
-            INSERT INTO planes_visita_puntos (plan_id, red_id, nodo_id, orden, origen, motivos, acceso,
-                                              instrumento, nivel_inicial)
+            INSERT INTO visit_plan_points (plan_id, network_id, node_id, sort_order, origin, reasons, access,
+                                              instrument, initial_level)
             VALUES (:p, :r, :n, :o, :origen, CAST(:m AS JSONB), :a, :i, :nivel)
-            ON CONFLICT (plan_id, nodo_id) DO NOTHING
+            ON CONFLICT (plan_id, node_id) DO NOTHING
             RETURNING id
         """),
             {
@@ -532,7 +546,7 @@ def crear_plan(
         )
     plan_id = db.execute(
         text("""
-        INSERT INTO planes_visita (red_id, nombre, fecha_visita, notas, simulacion_hora, confianza_inicial, creado_por)
+        INSERT INTO visit_plans (network_id, name, visit_date, notes, simulation_hour, initial_confidence, created_by)
         VALUES (:r, :n, :f, :notas, :h, CAST(:c AS JSONB), :u) RETURNING id
     """),
         {
@@ -564,13 +578,13 @@ def actualizar_plan(
         hora = hora_local(fecha_visita)
         resimular = hora != p["simulacion_hora"]
         db.execute(
-            text("UPDATE planes_visita SET fecha_visita = :f, simulacion_hora = :h WHERE id = :p"),
+            text("UPDATE visit_plans SET visit_date = :f, simulation_hour = :h WHERE id = :p"),
             {"f": fecha_visita, "h": hora, "p": plan_id},
         )
     if nombre is not None:
-        db.execute(text("UPDATE planes_visita SET nombre = :n WHERE id = :p"), {"n": nombre.strip(), "p": plan_id})
+        db.execute(text("UPDATE visit_plans SET name = :n WHERE id = :p"), {"n": nombre.strip(), "p": plan_id})
     if notas_dadas:
-        db.execute(text("UPDATE planes_visita SET notas = :n WHERE id = :p"), {"n": notas, "p": plan_id})
+        db.execute(text("UPDATE visit_plans SET notes = :n WHERE id = :p"), {"n": notas, "p": plan_id})
     _tocar(db, plan_id, resimular)
     return resimular
 
@@ -580,7 +594,7 @@ def agregar_punto(db: Session, plan_id: int, nodo_id: str, acceso: str | None, i
     sug = {s["nodo_id"]: s["motivos"] for s in sugerir(db, p["red_id"], limite=MAX_PUNTOS)["sugerencias"]}
     nodo_id = nodo_id.strip()
     if db.execute(
-        text("SELECT 1 FROM planes_visita_puntos WHERE plan_id = :p AND nodo_id = :n"), {"p": plan_id, "n": nodo_id}
+        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": nodo_id}
     ).fetchone():
         raise PlanError(f"El nodo {nodo_id} ya está en el plan", 409)
     _insertar_puntos(
@@ -600,17 +614,17 @@ def actualizar_punto(
 ) -> None:
     _plan_abierto(db, plan_id)
     if not db.execute(
-        text("SELECT 1 FROM planes_visita_puntos WHERE id = :i AND plan_id = :p"), {"i": punto_id, "p": plan_id}
+        text("SELECT 1 FROM visit_plan_points WHERE id = :i AND plan_id = :p"), {"i": punto_id, "p": plan_id}
     ).fetchone():
         raise PlanError("Punto no encontrado en el plan", 404)
     if acceso_dado:
         db.execute(
-            text("UPDATE planes_visita_puntos SET acceso = :a WHERE id = :i"),
+            text("UPDATE visit_plan_points SET access = :a WHERE id = :i"),
             {"a": (acceso or "").strip() or None, "i": punto_id},
         )
     if instrumento is not None:
         db.execute(
-            text("UPDATE planes_visita_puntos SET instrumento = :x WHERE id = :i"),
+            text("UPDATE visit_plan_points SET instrument = :x WHERE id = :i"),
             {"x": instrumento.strip() or INSTRUMENTO_POR_DEFECTO, "i": punto_id},
         )
     _tocar(db, plan_id, False)
@@ -619,15 +633,16 @@ def actualizar_punto(
 def quitar_punto(db: Session, plan_id: int, punto_id: int) -> None:
     _plan_abierto(db, plan_id)
     n = db.execute(
-        text("SELECT nodo_id FROM planes_visita_puntos WHERE id = :i AND plan_id = :p"), {"i": punto_id, "p": plan_id}
+        text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE id = :i AND plan_id = :p"),
+        {"i": punto_id, "p": plan_id},
     ).scalar()
     if n is None:
         raise PlanError("Punto no encontrado en el plan", 404)
     if db.execute(
-        text("SELECT 1 FROM mediciones_campo WHERE plan_visita_id = :p AND nodo_id = :n"), {"p": plan_id, "n": n}
+        text("SELECT 1 FROM field_measurements WHERE visit_plan_id = :p AND node_id = :n"), {"p": plan_id, "n": n}
     ).fetchone():
         raise PlanError(f"El punto {n} ya tiene lecturas registradas contra el plan: no se puede quitar", 409)
-    db.execute(text("DELETE FROM planes_visita_puntos WHERE id = :i"), {"i": punto_id})
+    db.execute(text("DELETE FROM visit_plan_points WHERE id = :i"), {"i": punto_id})
     _tocar(db, plan_id, False)
 
 
@@ -635,14 +650,15 @@ def listar_planes(db: Session, red_id: int) -> list[dict]:
     rows = (
         db.execute(
             text("""
-        SELECT p.id, p.nombre, p.fecha_visita, p.estado, p.simulacion_estado, p.creado_en, p.cerrado_en,
+        SELECT p.id, p.name AS nombre, p.visit_date AS fecha_visita, p.status AS estado,
+               p.simulation_status AS simulacion_estado, p.created_at AS creado_en, p.closed_at AS cerrado_en,
                u.username AS creado_por,
-               (SELECT COUNT(*) FROM planes_visita_puntos x WHERE x.plan_id = p.id) AS puntos,
-               (SELECT COUNT(DISTINCT m.nodo_id) FROM mediciones_campo m
-                  JOIN planes_visita_puntos x ON x.plan_id = p.id AND x.nodo_id = m.nodo_id
-                 WHERE m.plan_visita_id = p.id) AS cubiertos
-          FROM planes_visita p LEFT JOIN usuarios u ON u.id = p.creado_por
-         WHERE p.red_id = :r ORDER BY p.creado_en DESC LIMIT 100
+               (SELECT COUNT(*) FROM visit_plan_points x WHERE x.plan_id = p.id) AS puntos,
+               (SELECT COUNT(DISTINCT m.node_id) FROM field_measurements m
+                  JOIN visit_plan_points x ON x.plan_id = p.id AND x.node_id = m.node_id
+                 WHERE m.visit_plan_id = p.id) AS cubiertos
+          FROM visit_plans p LEFT JOIN users u ON u.id = p.created_by
+         WHERE p.network_id = :r ORDER BY p.created_at DESC LIMIT 100
     """),
             {"r": red_id},
         )
@@ -701,12 +717,14 @@ def _lecturas(db: Session, plan_id: int) -> dict[str, dict]:
     rows = (
         db.execute(
             text("""
-        SELECT DISTINCT ON (m.nodo_id) m.nodo_id, m.id, m.fecha_hora, m.presion_mca, m.presion_simulada_mca,
-               m.delta_mca, m.instrumento_codigo, m.tipo_captura, u.username,
-               (SELECT COUNT(*) FROM mediciones_campo z WHERE z.plan_visita_id = :p AND z.nodo_id = m.nodo_id) AS n
-          FROM mediciones_campo m LEFT JOIN usuarios u ON u.id = m.operario_id
-         WHERE m.plan_visita_id = :p
-         ORDER BY m.nodo_id, m.fecha_hora DESC
+        SELECT DISTINCT ON (m.node_id) m.node_id AS nodo_id, m.id, m.measured_at AS fecha_hora,
+               m.pressure_mwc AS presion_mca, m.simulated_pressure_mwc AS presion_simulada_mca,
+               m.delta_mwc AS delta_mca, m.instrument_code AS instrumento_codigo, m.capture_type AS tipo_captura,
+               u.username,
+               (SELECT COUNT(*) FROM field_measurements z WHERE z.visit_plan_id = :p AND z.node_id = m.node_id) AS n
+          FROM field_measurements m LEFT JOIN users u ON u.id = m.field_worker_id
+         WHERE m.visit_plan_id = :p
+         ORDER BY m.node_id, m.measured_at DESC
     """),
             {"p": plan_id},
         )
@@ -840,7 +858,7 @@ def motivos_del_punto(
     """
     Motivos de un punto tal como se muestran (panel, enlace y PDF).
 
-    Los motivos se guardan al crear el plan, con la banda de `confianza_nodo`
+    Los motivos se guardan al crear el plan, con la banda de `node_confidence`
     (hora pico) si existía. El plan calcula después su propia banda a la hora
     de la visita. Para que el texto no contradiga la fila (verificación de F12:
     "sin banda Monte Carlo" junto a una banda), el motivo de confianza sin banda
@@ -878,12 +896,12 @@ def motivos_del_punto(
 def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> list[dict]:
     rows = (
         db.execute(
-            text("""
-        SELECT x.*, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel AS nivel_actual
-          FROM planes_visita_puntos x
-          JOIN nodos n ON n.red_id = x.red_id AND n.id = x.nodo_id
-          LEFT JOIN confianza_nodo c ON c.red_id = x.red_id AND c.nodo_id = x.nodo_id
-         WHERE x.plan_id = :p ORDER BY x.orden, x.id
+            text(f"""
+        SELECT {columns("visit_plan_points", "x")}, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level AS nivel_actual
+          FROM visit_plan_points x
+          JOIN nodes n ON n.network_id = x.network_id AND n.id = x.node_id
+          LEFT JOIN node_confidence c ON c.network_id = x.network_id AND c.node_id = x.node_id
+         WHERE x.plan_id = :p ORDER BY x.sort_order, x.id
     """),
             {"p": plan["id"]},
         )
@@ -935,9 +953,10 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
     enlaces = (
         db.execute(
             text("""
-        SELECT e.id, e.creado_en, e.vence_en, e.revocado_en, e.ultimo_uso_en, e.usos, u.username
-          FROM planes_visita_enlaces e LEFT JOIN usuarios u ON u.id = e.creado_por
-         WHERE e.plan_id = :p ORDER BY e.creado_en DESC
+        SELECT e.id, e.created_at AS creado_en, e.expires_at AS vence_en, e.revoked_at AS revocado_en,
+               e.last_used_at AS ultimo_uso_en, e.use_count AS usos, u.username
+          FROM visit_plan_links e LEFT JOIN users u ON u.id = e.created_by
+         WHERE e.plan_id = :p ORDER BY e.created_at DESC
     """),
             {"p": plan_id},
         )
@@ -948,7 +967,7 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
     usuarios: dict[Any, Any] = {
         fila[0]: fila[1]
         for fila in db.execute(
-            text("SELECT id, username FROM usuarios WHERE id = ANY(:ids)"),
+            text("SELECT id, username FROM users WHERE id = ANY(:ids)"),
             {"ids": [i for i in (p["creado_por"], p["cerrado_por"]) if i]},
         ).fetchall()
     }
@@ -1002,7 +1021,8 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     niveles: dict[Any, Any] = {
         fila[0]: fila[1]
         for fila in db.execute(
-            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :r"), {"r": p["red_id"]}
+            text("SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :r"),
+            {"r": p["red_id"]},
         ).fetchall()
     }
     # F24d (D-M2b-4): sin transacción abierta mientras simula, y dentro del límite de la tarea (180 s)
@@ -1010,9 +1030,10 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora, presupuesto_s=120)
     # El plan se bloquea antes que sus puntos, en el mismo orden que un borrado en cascada: al revés,
     # borrar el plan mientras termina la simulación acaba en un interbloqueo (S0)
-    db.execute(text("SELECT 1 FROM planes_visita WHERE id = :p FOR UPDATE"), {"p": plan_id})
+    db.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR UPDATE"), {"p": plan_id})
     puntos = [
-        r[0] for r in db.execute(text("SELECT nodo_id FROM planes_visita_puntos WHERE plan_id = :p"), {"p": plan_id})
+        r[0]
+        for r in db.execute(text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE plan_id = :p"), {"p": plan_id})
     ]
     sin = []
     for n in puntos:
@@ -1022,8 +1043,8 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
             continue
         db.execute(
             text("""
-            UPDATE planes_visita_puntos SET presion_esperada_mca = :ref, banda_min_mca = :pmin, banda_max_mca = :pmax
-             WHERE plan_id = :p AND nodo_id = :n
+            UPDATE visit_plan_points SET expected_pressure_mwc = :ref, band_min_mwc = :pmin, band_max_mwc = :pmax
+             WHERE plan_id = :p AND node_id = :n
         """),
             {"ref": round(v[2], 4), "pmin": round(v[0], 4), "pmax": round(v[1], 4), "p": plan_id, "n": n},
         )
@@ -1034,8 +1055,8 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     )
     db.execute(
         text("""
-        UPDATE planes_visita SET simulacion_estado = 'lista', simulacion_modelo_sha256 = :sha,
-               simulacion_supuestos = CAST(:s AS JSONB), simulacion_error = NULL, simulacion_en = NOW()
+        UPDATE visit_plans SET simulation_status = 'lista', simulation_model_sha256 = :sha,
+               simulation_assumptions = CAST(:s AS JSONB), simulation_error = NULL, simulated_at = NOW()
          WHERE id = :p
     """),
         {"sha": sha, "s": json.dumps(sup), "p": plan_id},
@@ -1070,7 +1091,7 @@ def crear_enlace(db: Session, plan_id: int, dias: int, usuario_id: int | None) -
     vence = datetime.now(UTC) + timedelta(days=dias)
     eid = db.execute(
         text("""
-        INSERT INTO planes_visita_enlaces (plan_id, token_sha256, token_semilla, creado_por, vence_en)
+        INSERT INTO visit_plan_links (plan_id, token_sha256, token_seed, created_by, expires_at)
         VALUES (:p, :h, :s, :u, :v) RETURNING id
     """),
         {"p": plan_id, "h": hash_token(token), "s": semilla, "u": usuario_id, "v": vence},
@@ -1087,9 +1108,9 @@ def enlace_reimprimible(db: Session, plan_id: int) -> dict | None:
     filas = (
         db.execute(
             text("""
-        SELECT id, token_sha256, token_semilla, vence_en FROM planes_visita_enlaces
-         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() AND token_semilla IS NOT NULL
-         ORDER BY creado_en DESC, id DESC
+        SELECT id, token_sha256, token_seed AS token_semilla, expires_at AS vence_en FROM visit_plan_links
+         WHERE plan_id = :p AND revoked_at IS NULL AND expires_at > NOW() AND token_seed IS NOT NULL
+         ORDER BY created_at DESC, id DESC
     """),
             {"p": plan_id},
         )
@@ -1109,8 +1130,8 @@ def enlaces_vigentes(db: Session, plan_id: int) -> list[int]:
         r[0]
         for r in db.execute(
             text("""
-        SELECT id FROM planes_visita_enlaces
-         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() ORDER BY id
+        SELECT id FROM visit_plan_links
+         WHERE plan_id = :p AND revoked_at IS NULL AND expires_at > NOW() ORDER BY id
     """),
             {"p": plan_id},
         ).all()
@@ -1128,8 +1149,8 @@ def renovar_enlace(db: Session, plan_id: int, dias: int, usuario_id: int | None)
         r[0]
         for r in db.execute(
             text("""
-        UPDATE planes_visita_enlaces SET revocado_en = NOW(), revocado_por = :u
-         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() RETURNING id
+        UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
+         WHERE plan_id = :p AND revoked_at IS NULL AND expires_at > NOW() RETURNING id
     """),
             {"p": plan_id, "u": usuario_id},
         ).all()
@@ -1142,8 +1163,8 @@ def enlace_de_token(db: Session, plan_id: int, token: str) -> dict | None:
     e = (
         db.execute(
             text("""
-        SELECT id, vence_en FROM planes_visita_enlaces
-         WHERE plan_id = :p AND token_sha256 = :h AND revocado_en IS NULL AND vence_en > NOW()
+        SELECT id, expires_at AS vence_en FROM visit_plan_links
+         WHERE plan_id = :p AND token_sha256 = :h AND revoked_at IS NULL AND expires_at > NOW()
     """),
             {"p": plan_id, "h": hash_token(token)},
         )
@@ -1156,8 +1177,8 @@ def enlace_de_token(db: Session, plan_id: int, token: str) -> dict | None:
 def revocar_enlace(db: Session, plan_id: int, enlace_id: int, usuario_id: int | None) -> None:
     n = db.execute(
         text("""
-        UPDATE planes_visita_enlaces SET revocado_en = NOW(), revocado_por = :u
-         WHERE id = :e AND plan_id = :p AND revocado_en IS NULL RETURNING id
+        UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
+         WHERE id = :e AND plan_id = :p AND revoked_at IS NULL RETURNING id
     """),
         {"e": enlace_id, "p": plan_id, "u": usuario_id},
     ).scalar()
@@ -1172,9 +1193,9 @@ def resolver_token(db: Session, token: str) -> dict | None:
     e = (
         db.execute(
             text("""
-        UPDATE planes_visita_enlaces SET usos = usos + 1, ultimo_uso_en = NOW()
-         WHERE token_sha256 = :h AND revocado_en IS NULL AND vence_en > NOW()
-         RETURNING id, plan_id, vence_en, organizacion_id
+        UPDATE visit_plan_links SET use_count = use_count + 1, last_used_at = NOW()
+         WHERE token_sha256 = :h AND revoked_at IS NULL AND expires_at > NOW()
+         RETURNING id, plan_id, expires_at AS vence_en, organization_id AS organizacion_id
     """),
             {"h": hash_token(token)},
         )
@@ -1224,7 +1245,9 @@ def vista_publica(db: Session, plan_id: int, vence_en: datetime) -> dict:
 
 
 def validar_lectura(db: Session, plan_id: int, red_id: int, nodo_id: str) -> None:
-    p = db.execute(text("SELECT red_id, estado FROM planes_visita WHERE id = :p"), {"p": plan_id}).fetchone()
+    p = db.execute(
+        text("SELECT network_id AS red_id, status AS estado FROM visit_plans WHERE id = :p"), {"p": plan_id}
+    ).fetchone()
     if not p:
         raise PlanError("Plan de visita no encontrado", 404)
     if int(p[0]) != int(red_id):
@@ -1232,7 +1255,7 @@ def validar_lectura(db: Session, plan_id: int, red_id: int, nodo_id: str) -> Non
     if p[1] != "abierto":
         raise PlanError("El plan de visita está cerrado: registre la lectura sin plan o en un plan abierto", 409)
     if not db.execute(
-        text("SELECT 1 FROM planes_visita_puntos WHERE plan_id = :p AND nodo_id = :n"), {"p": plan_id, "n": nodo_id}
+        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": nodo_id}
     ).fetchone():
         raise PlanError(f"El nodo {nodo_id} no es un punto del plan de visita", 422)
 
@@ -1286,16 +1309,16 @@ def cerrar_plan(db: Session, plan_id: int, confirmar_pendientes: bool, usuario_i
     }
     db.execute(
         text("""
-        UPDATE planes_visita SET estado = 'cerrado', cerrado_por = :u, cerrado_en = NOW(),
-               resumen_cierre = CAST(:r AS JSONB), actualizado_en = NOW()
+        UPDATE visit_plans SET status = 'cerrado', closed_by = :u, closed_at = NOW(),
+               closing_summary = CAST(:r AS JSONB), updated_at = NOW()
          WHERE id = :p
     """),
         {"u": usuario_id, "r": json.dumps(resumen), "p": plan_id},
     )
     revocados = db.execute(
         text("""
-        UPDATE planes_visita_enlaces SET revocado_en = NOW(), revocado_por = :u
-         WHERE plan_id = :p AND revocado_en IS NULL RETURNING id
+        UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
+         WHERE plan_id = :p AND revoked_at IS NULL RETURNING id
     """),
         {"u": usuario_id, "p": plan_id},
     ).fetchall()
@@ -1311,7 +1334,7 @@ def geometria_red(db: Session, red_id: int) -> list[list[list[float]]]:
     """Tramos de la red (lon, lat) para el croquis del PDF; sin mapa base externo."""
     rows = db.execute(
         text("""
-        SELECT ST_AsGeoJSON(geom) FROM tuberias WHERE red_id = :r AND geom IS NOT NULL
+        SELECT ST_AsGeoJSON(geom) FROM pipes WHERE network_id = :r AND geom IS NOT NULL
     """),
         {"r": red_id},
     ).fetchall()

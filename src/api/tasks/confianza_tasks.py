@@ -17,7 +17,7 @@ def recalcular_confianza_task(red_id: int, con_banda: bool = True) -> dict:
     from epanet.simulator import get_default_inp_path
 
     with sesion_de_tarea() as db:
-        codigo = db.execute(text("SELECT codigo FROM redes WHERE id = :m"), {"m": red_id}).scalar()
+        codigo = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": red_id}).scalar()
         if not codigo:
             raise ValueError(f"Red {red_id} no encontrado")
         resultado = recalcular_confianza(db, red_id, str(get_default_inp_path(codigo)), con_banda=con_banda)

@@ -7,7 +7,7 @@ Antes vivía en ``api/routers/auth.py``. Aquí quedan las reglas de F2 y F6:
 - un login correcto limpia el contador del usuario y descuenta uno de la IP;
 - el *refresh* rota y, si se reutiliza, la sesión completa se revoca;
 - cambiar la contraseña revoca las demás sesiones del usuario;
-- todo queda en ``bitacora_accesos``.
+- todo queda en ``access_logs``.
 
 Las cookies httpOnly son de HTTP y las fija el router.
 """
@@ -73,7 +73,7 @@ def iniciar_sesion(
     # F6: un login correcto también descuenta un fallo de su IP (NAT compartido)
     sesiones.descontar_fallo_ip(ip)
     tokens = emitir_tokens(usuario)
-    db.execute(text("UPDATE usuarios SET ultimo_login = NOW() WHERE id = :uid"), {"uid": usuario["id"]})
+    db.execute(text("UPDATE users SET last_login = NOW() WHERE id = :uid"), {"uid": usuario["id"]})
     db.commit()
     bitacora.registrar(bitacora.LOGIN_OK, request=request, usuario=usuario)
     return usuario, tokens
@@ -109,9 +109,9 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
 
     row = db.execute(
         text("""
-            SELECT u.id, u.username, u.email, u.rol_id, u.activo AND o.activa AS activo
-            FROM usuarios u
-            JOIN organizaciones o ON o.id = u.organizacion_id
+            SELECT u.id, u.username, u.email, u.role_id AS rol_id, u.is_active AND o.is_active AS activo
+            FROM users u
+            JOIN organizations o ON o.id = u.organization_id
             WHERE u.id = :uid
         """),
         {"uid": payload.get("user_id")},
@@ -148,12 +148,13 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
     """Datos del usuario con el nombre de su rol (sin el hash de la contraseña)."""
     row = db.execute(
         text("""
-        SELECT u.id, u.username, u.email, u.nombre_completo,
-               u.rol_id, u.ultimo_login, r.nombre as rol_nombre, u.debe_cambiar_password,
-               u.organizacion_id, o.nombre AS organizacion_nombre
-        FROM usuarios u
-        LEFT JOIN roles r ON u.rol_id = r.id
-        LEFT JOIN organizaciones o ON o.id = u.organizacion_id
+        SELECT u.id, u.username, u.email, u.full_name AS nombre_completo,
+               u.role_id AS rol_id, u.last_login AS ultimo_login, r.name as rol_nombre,
+               u.must_change_password AS debe_cambiar_password,
+               u.organization_id AS organizacion_id, o.name AS organizacion_nombre
+        FROM users u
+        LEFT JOIN roles r ON u.role_id = r.id
+        LEFT JOIN organizations o ON o.id = u.organization_id
         WHERE u.id = :uid
     """),
         {"uid": usuario_id},
@@ -176,13 +177,13 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
 
 def cambiar_password(db: Session, request: Request, usuario: dict[str, Any], actual: str, nueva: str) -> dict[str, Any]:
     """Cambia la contraseña y revoca las demás sesiones (la actual sigue abierta); 400 si la actual no coincide."""
-    row = db.execute(text("SELECT hashed_password FROM usuarios WHERE id = :uid"), {"uid": usuario["id"]}).fetchone()
+    row = db.execute(text("SELECT hashed_password FROM users WHERE id = :uid"), {"uid": usuario["id"]}).fetchone()
     if not row or not verify_password(actual, row.hashed_password):
         raise ErrorDeDominio(400, "Password actual incorrecta")
     if verify_password(nueva, row.hashed_password):
         raise ErrorDeDominio(400, "La contraseña nueva debe ser distinta de la actual")
     db.execute(
-        text("UPDATE usuarios SET hashed_password = :hash, debe_cambiar_password = FALSE WHERE id = :uid"),
+        text("UPDATE users SET hashed_password = :hash, must_change_password = FALSE WHERE id = :uid"),
         {"hash": hash_password(nueva), "uid": usuario["id"]},
     )
     db.commit()
@@ -262,11 +263,12 @@ def accesos(db: Session, limite: int, accion: str | None, usuario_id: int | None
     rows = (
         db.execute(
             text("""
-        SELECT id, fecha, usuario_id, username, ip, accion, exito, recurso, detalle
-        FROM bitacora_accesos
-        WHERE (CAST(:accion AS TEXT) IS NULL OR accion = :accion)
-          AND (CAST(:uid AS INTEGER) IS NULL OR usuario_id = :uid)
-        ORDER BY fecha DESC, id DESC
+        SELECT id, logged_at AS fecha, user_id AS usuario_id, username, ip, action AS accion, succeeded AS exito,
+               resource AS recurso, detail AS detalle
+        FROM access_logs
+        WHERE (CAST(:accion AS TEXT) IS NULL OR action = :accion)
+          AND (CAST(:uid AS INTEGER) IS NULL OR user_id = :uid)
+        ORDER BY logged_at DESC, id DESC
         LIMIT :lim
     """),
             {"accion": accion, "uid": usuario_id, "lim": limite},

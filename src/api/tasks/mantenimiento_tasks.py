@@ -41,8 +41,8 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
     pruebas; por defecto es la hora de la base.
 
     ``ambito`` (solo pruebas) limita la limpieza a los registros indicados:
-    ``{"tareas_async": [task_id…], "auditoria_corridas": [id…], "calibraciones": [id…],
-    "comandos_scada": [id…]}``.
+    ``{"async_tasks": [task_id…], "audit_runs": [id…], "calibraciones": [id…],
+    "scada_commands": [id…]}``.
     Una clave ausente equivale a una lista vacía. Así un test con el reloj
     adelantado no marca en error las filas abiertas ajenas de la base donde
     corre. El *beat* llama sin ``ambito``: limpia todo.
@@ -65,21 +65,21 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
     conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0, "comandos_scada": 0}
 
     with engine.begin() as conn:
-        # 1. tareas_async: cada fila con su propio límite (guardado al encolar)
+        # 1. async_tasks: cada fila con su propio límite (guardado al encolar)
         vencidas = (
             conn.execute(
                 text(f"""
-            UPDATE tareas_async
-               SET estado = 'FAILED',
-                   error = 'Sin respuesta del worker durante más de ' || (2 * COALESCE(limite_s, :lim_def))
+            UPDATE async_tasks
+               SET status = 'FAILED',
+                   error = 'Sin respuesta del worker durante más de ' || (2 * COALESCE(time_limit_s, :lim_def))
                            || ' s (2× el límite de la tarea): se marcó como error. '
                            || 'Si el worker se reinicia, la tarea se reintenta.',
-                   actualizado_en = NOW()
-             WHERE estado IN ('PENDIENTE', 'PENDING', 'IN_PROGRESS')
+                   updated_at = NOW()
+             WHERE status IN ('PENDIENTE', 'PENDING', 'IN_PROGRESS')
                AND (:todo OR id = ANY(CAST(:ids_tareas AS text[])))
-               AND COALESCE(iniciado_en, creado_en)
-                   < {reloj} - make_interval(secs => 2 * COALESCE(limite_s, :lim_def))
-         RETURNING id, tipo_tarea, referencia_id, error
+               AND COALESCE(started_at, created_at)
+                   < {reloj} - make_interval(secs => 2 * COALESCE(time_limit_s, :lim_def))
+         RETURNING id, task_type AS tipo_tarea, reference_id AS referencia_id, error
         """),
                 {**params, "lim_def": lim_def},
             )
@@ -92,21 +92,21 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
             if v["tipo_tarea"] == "escenario":
                 conteo["escenarios"] += conn.execute(
                     text("""
-                    UPDATE escenarios SET estado = 'error', notas_resultado = :e
-                     WHERE id = :id AND estado = 'simulando'
+                    UPDATE scenarios SET status = 'error', result_notes = :e
+                     WHERE id = :id AND status = 'simulando'
                 """),
                     {"id": v["referencia_id"], "e": v["error"]},
                 ).rowcount
 
-        # 2. auditoria_corridas sin fila en tareas_async (anteriores a F3) o ya vencidos
+        # 2. audit_runs sin fila en async_tasks (anteriores a F3) o ya vencidos
         proyectos = (
             conn.execute(
                 text(f"""
-            UPDATE auditoria_corridas
-               SET estado = 'error', error = :e, completado_en = NOW()
-             WHERE estado IN ('pendiente', 'ejecutando')
+            UPDATE audit_runs
+               SET status = 'error', error = :e, completed_at = NOW()
+             WHERE status IN ('pendiente', 'ejecutando')
                AND (:todo OR id = ANY(CAST(:ids_runs AS int[])))
-               AND iniciado_en < {reloj} - make_interval(secs => :s)
+               AND started_at < {reloj} - make_interval(secs => :s)
          RETURNING project_id
         """),
                 {**params, "s": 2 * lim_aud, "e": _mensaje(2 * lim_aud)},
@@ -118,10 +118,10 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         if proyectos:
             conn.execute(
                 text("""
-                UPDATE auditoria_proyectos p SET estado = 'error'
-                 WHERE p.id = ANY(:ids) AND p.estado = 'auditando'
-                   AND NOT EXISTS (SELECT 1 FROM auditoria_corridas r
-                                    WHERE r.project_id = p.id AND r.estado IN ('pendiente', 'ejecutando'))
+                UPDATE audit_projects p SET status = 'error'
+                 WHERE p.id = ANY(:ids) AND p.status = 'auditando'
+                   AND NOT EXISTS (SELECT 1 FROM audit_runs r
+                                    WHERE r.project_id = p.id AND r.status IN ('pendiente', 'ejecutando'))
             """),
                 {"ids": list(proyectos)},
             )
@@ -129,10 +129,10 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         # 3. calibraciones en curso vencidas
         conteo["calibraciones"] += conn.execute(
             text(f"""
-            UPDATE calibraciones SET estado = 'error', completado_en = NOW()
-             WHERE estado = 'ejecutando'
+            UPDATE calibrations SET status = 'error', completed_at = NOW()
+             WHERE status = 'ejecutando'
                AND (:todo OR id = ANY(CAST(:ids_cal AS int[])))
-               AND creado_en < {reloj} - make_interval(secs => :s)
+               AND created_at < {reloj} - make_interval(secs => :s)
         """),
             {**params, "s": 2 * lim_cal},
         ).rowcount
@@ -142,11 +142,11 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         # pueden volver a solicitar. Nunca se ejecutan sin simulación.
         conteo["comandos_scada"] = conn.execute(
             text(f"""
-            UPDATE comandos_scada
-               SET estado = 'rechazado', motivo_rechazo = :e
-             WHERE estado = 'pendiente_simulacion'
+            UPDATE scada_commands
+               SET status = 'rechazado', rejection_reason = :e
+             WHERE status = 'pendiente_simulacion'
                AND (:todo OR id = ANY(CAST(:ids_cmd AS int[])))
-               AND creado_en < {reloj} - make_interval(secs => :s)
+               AND created_at < {reloj} - make_interval(secs => :s)
         """),
             {
                 **params,

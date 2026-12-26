@@ -63,14 +63,14 @@ def _encuadre(db: Session, red_id: int) -> None:
         text("""
         SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
                ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
-        FROM nodos WHERE red_id = :mid AND activo = true
+        FROM nodes WHERE network_id = :mid AND is_active = true
     """),
         {"mid": red_id},
     ).fetchone()
     if bbox and bbox[0] is not None:
         db.execute(
             text("""
-            UPDATE redes SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326) WHERE id = :mid
+            UPDATE networks SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326) WHERE id = :mid
         """),
             {
                 "x1": float(bbox[0]),
@@ -105,7 +105,7 @@ def run_red_upload_pipeline(
     with sesion_de_tarea() as db:
 
         def etapa(nombre: str, mensaje: str, progreso: int) -> None:
-            """Log con el tiempo acumulado, progreso de Celery y mensaje en tareas_async."""
+            """Log con el tiempo acumulado, progreso de Celery y mensaje en async_tasks."""
             logger.info(
                 "Carga de la red %s: %s (%s %%, %.1f s)",
                 red_codigo,
@@ -115,7 +115,7 @@ def run_red_upload_pipeline(
             )
             self.update_state(state="IN_PROGRESS", meta={"progress": progreso, "mensaje": mensaje, "etapa": nombre})
             db.execute(
-                text("UPDATE tareas_async SET estado = 'IN_PROGRESS', resultado = CAST(:r AS JSONB) WHERE id = :t"),
+                text("UPDATE async_tasks SET status = 'IN_PROGRESS', result = CAST(:r AS JSONB) WHERE id = :t"),
                 {"r": json.dumps({"mensaje": mensaje, "etapa": nombre, "progreso": progreso}), "t": task_id},
             )
             db.commit()
@@ -154,7 +154,7 @@ def run_red_upload_pipeline(
             medir("confianza_s", t0)
 
             # Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
-            db.execute(text("UPDATE redes SET activo = TRUE WHERE id = :mid"), {"mid": red_id})
+            db.execute(text("UPDATE networks SET is_active = TRUE WHERE id = :mid"), {"mid": red_id})
             db.commit()
             tiempos["total_s"] = round(time.perf_counter() - inicio, 2)
 
@@ -169,7 +169,7 @@ def run_red_upload_pipeline(
             }
             self.update_state(state="SUCCESS", meta=final_result)
             db.execute(
-                text("UPDATE tareas_async SET estado = 'COMPLETED', resultado = CAST(:r AS JSONB) WHERE id = :t"),
+                text("UPDATE async_tasks SET status = 'COMPLETED', result = CAST(:r AS JSONB) WHERE id = :t"),
                 {"r": json.dumps(final_result, default=str), "t": task_id},
             )
             db.commit()
@@ -182,7 +182,7 @@ def run_red_upload_pipeline(
             # El `raise` final deja que Celery registre el FAILURE correctamente.
             db.rollback()
             db.execute(
-                text("UPDATE tareas_async SET estado = 'FAILED', error = :msg WHERE id = :t"),
+                text("UPDATE async_tasks SET status = 'FAILED', error = :msg WHERE id = :t"),
                 {"msg": str(e)[:2000], "t": task_id},
             )
             db.commit()

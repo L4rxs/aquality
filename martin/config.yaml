@@ -28,11 +28,11 @@ postgres:
   functions:
     mvt_red_nodos:
       schema: public
-      function: mvt_red_nodos
+      function: mvt_network_nodes
       minzoom: 0
       maxzoom: 14
     mvt_red_tuberias:
       schema: public
-      function: mvt_red_tuberias
+      function: mvt_network_pipes
       minzoom: 0
       maxzoom: 14

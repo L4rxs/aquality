@@ -261,7 +261,7 @@ class TestDetalle:
 
     def test_detalle_calibracion_existente(self, client, admin_token, db):
         """Si existe calibración con id=1, la respuesta debe tener estructura válida."""
-        row = db.execute(text("SELECT id FROM calibraciones ORDER BY id LIMIT 1")).fetchone()
+        row = db.execute(text("SELECT id FROM calibrations ORDER BY id LIMIT 1")).fetchone()
 
         if row is None:
             pytest.skip("No hay calibraciones en BD para testear detalle")

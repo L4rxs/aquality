@@ -11,7 +11,7 @@ Endpoints:
 
 Flujo de un comando SCADA:
     1. Ingeniero solicita operar válvula (POST)
-    2. Se crea registro en comandos_scada (estado: pendiente_simulacion)
+    2. Se crea registro en scada_commands (estado: pendiente_simulacion)
     3. Tarea Celery simula impacto previo (WNTR)
     4. Si riesgo_alto → rechazado automáticamente
     5. Si OK → pendiente_aprobacion

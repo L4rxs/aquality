@@ -150,11 +150,11 @@ def preparar_rls(url: str) -> bool:
     engine = crear_engine(url)
     try:
         with engine.begin() as conn:
-            if conn.execute(text("SELECT to_regprocedure('aq_otorgar_rls()')")).scalar() is None:
+            if conn.execute(text("SELECT to_regprocedure('aq_grant_rls()')")).scalar() is None:
                 return False
             conn.execute(text(_ROL_RLS))
-            conn.execute(text("SELECT aq_otorgar_rls()"))
-            conn.execute(text("REVOKE INSERT, UPDATE, DELETE ON organizaciones FROM aquality_rls"))
+            conn.execute(text("SELECT aq_grant_rls()"))
+            conn.execute(text("REVOKE INSERT, UPDATE, DELETE ON organizations FROM aquality_rls"))
         return True
     finally:
         engine.dispose()

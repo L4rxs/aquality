@@ -36,7 +36,7 @@ Subcomandos:
 
 ``secuencias``
     JSON con el último valor de cada secuencia y el último ``id`` de
-    ``auditoria_corridas`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
+    ``audit_runs`` y ``generated_reports`` de la base actual. ``restore.sh`` lo
     toma **antes** de reemplazarla.
 
 ``post-restauracion --respaldo NOMBRE [--antes RUTA|-]``
@@ -45,7 +45,7 @@ Subcomandos:
     Redis restaurado, así que nunca terminarían: se marcan ``error`` con un
     motivo explícito para que el usuario las vuelva a lanzar. También pasan a
     error, en cascada, el run de auditoría, la calibración y el escenario
-    ligados. Registra la restauración en ``bitacora_accesos``. Con ``--antes``
+    ligados. Registra la restauración en ``access_logs``. Con ``--antes``
     (la salida de ``secuencias``), avanza cada secuencia por encima del valor
     que tenía la base reemplazada y registra el evento ``restaurado_desde``:
     ningún número ya entregado se repite en un documento nuevo (F11).
@@ -96,24 +96,36 @@ CARPETAS_RESPALDADAS = ("epanet/modelos", "epanet/calibrados", "epanet/auditoria
 
 # Tablas cuyo conteo se registra; tras restaurar no puede bajar
 TABLAS_CONTEO = (
-    "redes",
-    "usuarios",
-    "nodos",
-    "tuberias",
-    "auditoria_proyectos",
-    "auditoria_corridas",
-    "auditoria_hallazgos",
-    "documentos_firmados",
-    "modelos_version",
-    "reportes_generados",
-    "calibraciones",
-    "escenarios",
-    "mediciones_campo",
-    "bitacora_accesos",
-    "tareas_async",
+    "networks",
+    "users",
+    "nodes",
+    "pipes",
+    "audit_projects",
+    "audit_runs",
+    "audit_findings",
+    "signed_documents",
+    "model_versions",
+    "generated_reports",
+    "calibrations",
+    "scenarios",
+    "field_measurements",
+    "access_logs",
+    "async_tasks",
 )
 
 ESTADOS_TAREA_ABIERTA = ("PENDIENTE", "PENDING", "IN_PROGRESS")
+
+
+def nombre_actual(nombre: str) -> str:
+    """Nombre de hoy de una tabla o secuencia. E0i2 las pasó al inglés: los respaldos anteriores traen el viejo."""
+    from alembic.script import ScriptDirectory
+
+    from scripts.migraciones import configuracion
+
+    revision = ScriptDirectory.from_config(configuracion("postgresql://x@localhost/x")).get_revision(
+        "0020b_english_schema"
+    )
+    return str(revision.module.english(nombre))
 
 
 def sha256_archivo(ruta: str) -> str | None:
@@ -141,9 +153,10 @@ def _dictamenes(conn) -> list[dict]:
     filas = (
         conn.execute(
             text("""
-        SELECT id, project_id, veredicto, huella_sha256, pdf_sha256, pdf_ruta
-          FROM auditoria_corridas
-         WHERE estado = 'completado' AND huella_sha256 IS NOT NULL
+        SELECT id, project_id, verdict AS veredicto, fingerprint_sha256 AS huella_sha256, pdf_sha256,
+               pdf_path AS pdf_ruta
+          FROM audit_runs
+         WHERE status = 'completado' AND fingerprint_sha256 IS NOT NULL
          ORDER BY id
     """)
         )
@@ -167,9 +180,9 @@ def _reportes(conn) -> list[dict]:
     filas = (
         conn.execute(
             text("""
-        SELECT id, sha256_hash, ruta_archivo, estado
-          FROM reportes_generados
-         WHERE ruta_archivo IS NOT NULL
+        SELECT id, sha256 AS sha256_hash, file_path AS ruta_archivo, status AS estado
+          FROM generated_reports
+         WHERE file_path IS NOT NULL
          ORDER BY id
     """)
         )
@@ -182,14 +195,13 @@ def _reportes(conn) -> list[dict]:
 
 
 def _firmados(conn) -> list[dict]:
-    """PDF base y firmado de cada documento de firma (F27)."""
-    if not conn.execute(text("SELECT to_regclass('public.documentos_firmados') IS NOT NULL")).scalar():
-        return []
+    """PDF base y firmado de cada documento de firma (F27). Sin la tabla falla: callarlo sería no verificar los firmados."""
     filas = (
         conn.execute(
             text("""
-        SELECT id, estado, pdf_base_ruta, pdf_base_sha256, pdf_firmado_ruta, pdf_firmado_sha256
-          FROM documentos_firmados ORDER BY id
+        SELECT id, status AS estado, base_pdf_path AS pdf_base_ruta, base_pdf_sha256 AS pdf_base_sha256,
+               signed_pdf_path AS pdf_firmado_ruta, signed_pdf_sha256 AS pdf_firmado_sha256
+          FROM signed_documents ORDER BY id
     """)
         )
         .mappings()
@@ -202,9 +214,9 @@ def _proyectos(conn) -> list[dict]:
     filas = (
         conn.execute(
             text("""
-        SELECT id, archivo_sha256, archivo_ruta
-          FROM auditoria_proyectos
-         WHERE COALESCE(archivo_ruta, '') <> ''
+        SELECT id, file_sha256 AS archivo_sha256, file_path AS archivo_ruta
+          FROM audit_projects
+         WHERE COALESCE(file_path, '') <> ''
          ORDER BY id
     """)
         )
@@ -277,7 +289,7 @@ def manifiesto() -> dict:
     with engine.connect() as conn:
         abiertas = conn.execute(
             text("""
-            SELECT COUNT(*) FROM tareas_async WHERE estado = ANY(:e)
+            SELECT COUNT(*) FROM async_tasks WHERE status = ANY(:e)
         """),
             {"e": list(ESTADOS_TAREA_ABIERTA)},
         ).scalar()
@@ -334,12 +346,15 @@ def revisar_almacen() -> dict:
     problemas: list[str] = []
     with engine.connect() as conn:
         versiones = conn.execute(
-            text("SELECT id, red_id, numero, sha256, clave_objeto FROM modelos_version ORDER BY id")
+            text(
+                "SELECT id, network_id AS red_id, number AS numero, sha256, object_key AS clave_objeto FROM model_versions ORDER BY id"
+            )
         ).all()
         firmados = conn.execute(
             text("""
-            SELECT id, pdf_firmado_ruta, pdf_firmado_sha256 FROM documentos_firmados
-             WHERE estado IN ('firmado', 'anulado') AND pdf_firmado_ruta IS NOT NULL ORDER BY id
+            SELECT id, signed_pdf_path AS pdf_firmado_ruta,
+                   signed_pdf_sha256 AS pdf_firmado_sha256 FROM signed_documents
+             WHERE status IN ('firmado', 'anulado') AND signed_pdf_path IS NOT NULL ORDER BY id
         """)
         ).all()
     for v in versiones:
@@ -436,7 +451,8 @@ def secuencias() -> dict:
             )
         }
         ultimos = {}
-        for tabla in ("auditoria_corridas", "reportes_generados"):
+        # Con los nombres anteriores a E0i2 si la base que se reemplaza aún no se ha actualizado
+        for tabla in ("audit_runs", "generated_reports", "auditoria_corridas", "reportes_generados"):
             if conn.execute(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"public.{tabla}"}).scalar():
                 ultimos[tabla] = conn.execute(text(f"SELECT MAX(id) FROM {tabla}")).scalar()  # noqa: S608
     return {"secuencias": seqs, "ultimo_id": ultimos, "tomado_en": datetime.now(UTC).isoformat()}
@@ -449,7 +465,9 @@ def avanzar_secuencias(conn, antes: dict) -> dict[str, int]:
         f"{r[0]}.{r[1]}": r[2]
         for r in conn.execute(text("SELECT schemaname, sequencename, last_value FROM pg_sequences"))
     }
-    for nombre, previo in (antes.get("secuencias") or {}).items():
+    for anterior, previo in (antes.get("secuencias") or {}).items():
+        esquema_anterior, _, secuencia = anterior.partition(".")
+        nombre = f"{esquema_anterior}.{nombre_actual(secuencia)}"
         if nombre not in actuales:
             continue
         if actuales[nombre] is None or int(actuales[nombre]) < int(previo):
@@ -475,7 +493,7 @@ def mensaje_restauracion(respaldo: str) -> str:
 def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: dict | None = None) -> dict[str, int]:
     """
     Cierra con error explícito lo que quedó abierto en el respaldo. ``ids``
-    limita la acción a esos ``tareas_async.id`` (lo usan las pruebas). Con
+    limita la acción a esos ``async_tasks.id`` (lo usan las pruebas). Con
     ``antes`` (salida de `secuencias` de la base reemplazada) avanza las
     secuencias y registra ``restaurado_desde``.
     """
@@ -488,10 +506,10 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
         abiertas = (
             conn.execute(
                 text("""
-            UPDATE tareas_async SET estado = 'FAILED', error = :e, actualizado_en = NOW()
-             WHERE estado = ANY(:estados)
+            UPDATE async_tasks SET status = 'FAILED', error = :e, updated_at = NOW()
+             WHERE status = ANY(:estados)
                AND (CAST(:ids AS text[]) IS NULL OR id = ANY(CAST(:ids AS text[])))
-         RETURNING id, tipo_tarea, referencia_id
+         RETURNING id, task_type AS tipo_tarea, reference_id AS referencia_id
         """),
                 {"e": msg, "estados": list(ESTADOS_TAREA_ABIERTA), "ids": filtro},
             )
@@ -504,8 +522,8 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             if t["tipo_tarea"] == "escenario":
                 conteo["escenarios"] += conn.execute(
                     text("""
-                    UPDATE escenarios SET estado = 'error', notas_resultado = :e
-                     WHERE id = :id AND estado = 'simulando'
+                    UPDATE scenarios SET status = 'error', result_notes = :e
+                     WHERE id = :id AND status = 'simulando'
                 """),
                     {"id": t["referencia_id"], "e": msg},
                 ).rowcount
@@ -515,8 +533,8 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             proyectos = (
                 conn.execute(
                     text("""
-                UPDATE auditoria_corridas SET estado = 'error', error = :e, completado_en = NOW()
-                 WHERE estado IN ('pendiente', 'ejecutando')
+                UPDATE audit_runs SET status = 'error', error = :e, completed_at = NOW()
+                 WHERE status IN ('pendiente', 'ejecutando')
              RETURNING project_id
             """),
                     {"e": msg},
@@ -528,21 +546,21 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             if proyectos:
                 conn.execute(
                     text("""
-                    UPDATE auditoria_proyectos SET estado = 'error'
-                     WHERE id = ANY(:ids) AND estado = 'auditando'
+                    UPDATE audit_projects SET status = 'error'
+                     WHERE id = ANY(:ids) AND status = 'auditando'
                 """),
                     {"ids": list(proyectos)},
                 )
             conteo["calibraciones"] = conn.execute(
                 text("""
-                UPDATE calibraciones SET estado = 'error', completado_en = NOW()
-                 WHERE estado = 'ejecutando'
+                UPDATE calibrations SET status = 'error', completed_at = NOW()
+                 WHERE status = 'ejecutando'
             """)
             ).rowcount
 
         conn.execute(
             text("""
-            INSERT INTO bitacora_accesos (username, accion, exito, recurso, detalle)
+            INSERT INTO access_logs (username, action, succeeded, resource, detail)
             VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
         """),
             {"a": RESTAURACION_RESPALDO, "r": respaldo, "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})},
@@ -553,7 +571,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             fecha = _fecha_de_nombre(respaldo)
             conn.execute(
                 text("""
-                INSERT INTO bitacora_accesos (username, accion, exito, recurso, detalle)
+                INSERT INTO access_logs (username, action, succeeded, resource, detail)
                 VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
             """),
                 {
@@ -635,7 +653,8 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
                 elif meta.get("inmutable") and not a.es_inmutable(clave):
                     fallos.append(f"objeto {clave}: estaba bloqueado y ya no lo está")
                 revisados["objetos"] += 1
-        for tabla, n in manif.get("conteos", {}).items():
+        for anterior, n in manif.get("conteos", {}).items():
+            tabla = nombre_actual(anterior)
             if conteos.get(tabla, 0) < n:
                 fallos.append(f"tabla {tabla}: {conteos.get(tabla, 0)} filas, el respaldo tenía {n}")
 
@@ -711,6 +730,10 @@ def main(argv: list[str] | None = None) -> int:
             with fuente:
                 texto = fuente.read().strip()
             antes = json.loads(texto) if texto else {}
+        # E0i2: el respaldo puede traer los nombres anteriores; se actualiza antes de consultarlo
+        from scripts.migraciones import migrar_esquema
+
+        migrar_esquema()
         print(json.dumps(post_restauracion(a.respaldo, antes=antes), ensure_ascii=False))
         return 0
     manif = None

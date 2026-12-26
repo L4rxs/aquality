@@ -22,6 +22,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.services import documentos, firma
 from api.services.auditoria import dictamen, motor
 from api.services.normativo import ServicioNormativo
@@ -73,12 +74,12 @@ def demanda_reemplazada(pr: dict) -> list[str]:
 def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
     pid = db.execute(
         text("""
-            INSERT INTO auditoria_proyectos (
-                nombre, tipo, red_objetivo_id, poblacion_diseno, contratista, interventor,
-                archivo_nombre, archivo_sha256, archivo_ruta, crs_origen, crs_detectado,
-                unidades_inp, formula_perdidas, n_nodos, n_tuberias, diagnostico, geojson_red,
-                empalmes, demanda_existente, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
-                dotacion_neta, k1, k2, perdidas_pct, altitud_msnm, diametro_hidrante_mm, densidad_hab_ha
+            INSERT INTO audit_projects (
+                name, type, target_network_id, design_population, contractor, supervising_engineer,
+                file_name, file_sha256, file_path, source_crs, detected_crs,
+                inp_units, headloss_formula, node_count, pipe_count, diagnosis, network_geojson,
+                connections, existing_demand, connection_radius_m, created_by, zone, zone_type, hydrant_spacing_m,
+                net_supply_rate, k1, k2, losses_pct, altitude_masl, hydrant_diameter_mm, density_pop_ha
             ) VALUES (
                 :nombre, :tipo, :target, :pob, :contratista, :interventor,
                 :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
@@ -112,7 +113,7 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
         },
     ).scalar_one()
     ruta = documentos.guardar_bytes(f"auditoria/{pid}/proyecto.inp", contenido, tipo_contenido="text/plain")
-    db.execute(text("UPDATE auditoria_proyectos SET archivo_ruta = :r WHERE id = :i"), {"r": ruta, "i": pid})
+    db.execute(text("UPDATE audit_projects SET file_path = :r WHERE id = :i"), {"r": ruta, "i": pid})
     db.commit()
     return pid
 
@@ -136,7 +137,11 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
     un run ya completado devuelve su resultado sin repetirse, y una reentrega
     de Celery (worker caído) borra los hallazgos parciales antes de rehacerlo.
     """
-    run = db.execute(text("SELECT * FROM auditoria_corridas WHERE id = :i"), {"i": run_id}).mappings().first()
+    run = (
+        db.execute(text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :i"), {"i": run_id})
+        .mappings()
+        .first()
+    )
     if not run:
         raise ValueError(f"Auditoría {run_id} no encontrada")
     if run["estado"] == "completado":
@@ -151,15 +156,19 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             "advertencias": resumen.get("advertencias"),
         }
     pr = dict(
-        db.execute(text("SELECT * FROM auditoria_proyectos WHERE id = :i"), {"i": run["project_id"]}).mappings().one()
+        db.execute(
+            text(f"SELECT {columns('audit_projects')} FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}
+        )
+        .mappings()
+        .one()
     )
 
-    db.execute(text("DELETE FROM auditoria_hallazgos WHERE run_id = :i"), {"i": run_id})
+    db.execute(text("DELETE FROM audit_findings WHERE run_id = :i"), {"i": run_id})
     db.execute(
-        text("UPDATE auditoria_corridas SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"),
+        text("UPDATE audit_runs SET status='ejecutando', error=NULL, completed_at=NULL WHERE id=:i"),
         {"i": run_id},
     )
-    db.execute(text("UPDATE auditoria_proyectos SET estado='auditando' WHERE id=:i"), {"i": pr["id"]})
+    db.execute(text("UPDATE audit_projects SET status='auditando' WHERE id=:i"), {"i": pr["id"]})
     db.commit()
     try:
         reglas = reglas_actuales(db)
@@ -168,7 +177,8 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             from epanet.simulator import get_default_inp_path
 
             m = db.execute(
-                text("SELECT codigo, nombre, poblacion FROM redes WHERE id=:m"), {"m": pr["red_objetivo_id"]}
+                text("SELECT code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id=:m"),
+                {"m": pr["red_objetivo_id"]},
             ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
@@ -217,8 +227,8 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         if res["hallazgos"]:
             db.execute(
                 text("""
-                    INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, regla_codigo, articulo, tipo_fuente,
-                        severidad, elemento_tipo, elemento_id, valor, limite, unidad, hora, mensaje, lon, lat)
+                    INSERT INTO audit_findings (run_id, project_id, scenario, rule_code, article, source_type,
+                        severity, element_type, element_id, value, limit_value, unit, hour, message, lon, lat)
                     VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :tipo_fuente, :severidad,
                         :elemento_tipo, :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
                 """),
@@ -273,11 +283,11 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
 
         db.execute(
             text("""
-                UPDATE auditoria_corridas SET estado='completado', modo_hidraulico=:modo,
-                    reglas_snapshot=CAST(:reglas AS jsonb), escenarios=CAST(:esc AS jsonb),
-                    resumen=CAST(:res AS jsonb), veredicto=:ver, huella_sha256=:hu,
-                    pdf_ruta=:pdf, pdf_sha256=:psha, completado_en=NOW(),
-                    modelo_version_id=(SELECT modelo_version_id FROM redes WHERE id = :target)
+                UPDATE audit_runs SET status='completado', hydraulic_mode=:modo,
+                    rules_snapshot=CAST(:reglas AS jsonb), scenarios=CAST(:esc AS jsonb),
+                    summary=CAST(:res AS jsonb), verdict=:ver, fingerprint_sha256=:hu,
+                    pdf_path=:pdf, pdf_sha256=:psha, completed_at=NOW(),
+                    model_version_id=(SELECT model_version_id FROM networks WHERE id = :target)
                 WHERE id=:i
             """),
             {
@@ -293,7 +303,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "i": run_id,
             },
         )
-        db.execute(text("UPDATE auditoria_proyectos SET estado='auditado' WHERE id=:i"), {"i": pr["id"]})
+        db.execute(text("UPDATE audit_projects SET status='auditado' WHERE id=:i"), {"i": pr["id"]})
         firma.registrar_pendiente(
             db,
             tipo="dictamen_auditoria",
@@ -317,9 +327,9 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         db.rollback()
         logger.exception("Auditoría %s falló", run_id)
         db.execute(
-            text("UPDATE auditoria_corridas SET estado='error', error=:e, completado_en=NOW() WHERE id=:i"),
+            text("UPDATE audit_runs SET status='error', error=:e, completed_at=NOW() WHERE id=:i"),
             {"e": str(exc)[:2000], "i": run_id},
         )
-        db.execute(text("UPDATE auditoria_proyectos SET estado='error' WHERE id=:i"), {"i": pr["id"]})
+        db.execute(text("UPDATE audit_projects SET status='error' WHERE id=:i"), {"i": pr["id"]})
         db.commit()
         raise

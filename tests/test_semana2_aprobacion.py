@@ -56,7 +56,7 @@ def subir_calibracion(client, admin_token, calibracion_aislada, db, monkeypatch)
 
     yield _subir
     for cid in creadas:
-        db.execute(text("DELETE FROM calibraciones WHERE id = :i"), {"i": cid})
+        db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
     db.commit()
 
 
@@ -82,7 +82,7 @@ class TestPipelineNoTocaActivo:
 
         fila = db.execute(
             text("""
-            SELECT estado, archivo_inp_candidato, inp_base_sha256 FROM calibraciones WHERE id = :i
+            SELECT status AS estado, candidate_inp_file AS archivo_inp_candidato, inp_base_sha256 FROM calibrations WHERE id = :i
         """),
             {"i": r["calibracion_id"]},
         ).fetchone()
@@ -130,8 +130,8 @@ class TestAprobacion:
 
         fila = db.execute(
             text("""
-            SELECT estado, aprobado_por, aprobado_en, archivo_inp_respaldo_aprobacion
-            FROM calibraciones WHERE id = :i
+            SELECT status AS estado, approved_by AS aprobado_por, approved_at AS aprobado_en, approval_backup_inp_file AS archivo_inp_respaldo_aprobacion
+            FROM calibrations WHERE id = :i
         """),
             {"i": r["calibracion_id"]},
         ).fetchone()
@@ -166,7 +166,7 @@ class TestAprobacion:
 
     def test_pechoso_no_es_aprobable(self, client, admin_token, subir_calibracion, db, calibracion_aislada):
         r = subir_calibracion()
-        db.execute(text("UPDATE calibraciones SET estado='pechoso' WHERE id=:i"), {"i": r["calibracion_id"]})
+        db.execute(text("UPDATE calibrations SET status='pechoso' WHERE id=:i"), {"i": r["calibracion_id"]})
         db.commit()
         original = _bytes(calibracion_aislada.activo)
         res = client.post(
@@ -183,12 +183,12 @@ class TestAprobacion:
 
     def test_rol_gerencia_no_puede_aprobar(self, client, subir_calibracion, db):
         r = subir_calibracion()
-        rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
+        rol = db.execute(text("SELECT id FROM roles WHERE name='gerencia'")).scalar()
         db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, hashed_password, is_active)
             VALUES (:r, 'gerente_s2', 'gerente_s2@test.local', :h, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id
         """),
             {"r": rol, "h": hash_password("x-123456")},
         )

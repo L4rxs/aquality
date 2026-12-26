@@ -78,7 +78,7 @@ def post_recalcular_confianza(
 
     svc.exigir_red(db, red_id, "Red hidráulica no encontrada")
     conteo = recalcular_niveles(db, red_id)
-    # S0 (P1-02): registrada en tareas_async, para que GET /tareas/{banda_task_id} informe su avance
+    # S0 (P1-02): registrada en async_tasks, para que GET /tareas/{banda_task_id} informe su avance
     task_id = encolar(
         db,
         "api.tasks.confianza_tasks.recalcular_confianza_task",
@@ -97,7 +97,7 @@ def umbrales_presion(
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ) -> dict[str, Any]:
     """
-    Umbrales de presión de la red, de `auditoria_reglas` (F5): mínima del Art. 61
+    Umbrales de presión de la red, de `audit_rules` (F5): mínima del Art. 61
     según la población y máxima estática del Art. 62. El mapa los usa para
     colorear los nodos; sin regla (`valor` null) no se marca ninguno.
 
@@ -118,7 +118,7 @@ def estado_presion(
     """
     Estado de presión de la red según la última simulación (paso 0 de F9): las
     alertas agrupadas vigentes de F5 con su conteo y sus nodos, y los umbrales
-    de `auditoria_reglas`. Es la única fuente del panel de `/mapa`, del contador de
+    de `audit_rules`. Es la única fuente del panel de `/mapa`, del contador de
     la barra superior y de los ■/▲ de presión en el mapa.
     """
     svc.exigir_red(db, red_id)
@@ -134,7 +134,7 @@ def get_serie_nodo(
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """
-    Serie horaria REAL de presión y demanda simuladas del nodo (resultados_simulacion),
+    Serie horaria REAL de presión y demanda simuladas del nodo (simulation_results),
     últimas `horas` horas hasta la simulación más reciente. Lista vacía si no hay
     simulaciones; nunca se rellenan huecos con valores estimados.
     """

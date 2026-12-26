@@ -273,8 +273,8 @@ def detectar_empalmes(db: Session, red_id: int, geojson: dict[str, Any], radio_m
             CROSS JOIN LATERAL (
                 SELECT n.id, ST_Distance(n.geom::geography,
                                          ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography) AS dist
-                FROM nodos n
-                WHERE n.red_id = :m AND n.activo AND n.geom IS NOT NULL
+                FROM nodes n
+                WHERE n.network_id = :m AND n.is_active AND n.geom IS NOT NULL
                   AND ST_DWithin(n.geom::geography,
                                  ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography, :r)
                 ORDER BY dist LIMIT 1
@@ -317,12 +317,12 @@ def detectar_demanda_existente(
                 SELECT ST_ConvexHull(ST_Collect(ST_SetSRID(ST_MakePoint(t.lon, t.lat), 4326))) AS g
                 FROM unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[])) AS t(lon, lat)
             )
-            SELECT n.id, n.demanda_base
-            FROM nodos n, area
-            WHERE n.red_id = :m AND n.activo AND n.tipo = 'junction' AND n.geom IS NOT NULL
-              AND COALESCE(n.demanda_base, 0) > 0
+            SELECT n.id, n.base_demand AS demanda_base
+            FROM nodes n, area
+            WHERE n.network_id = :m AND n.is_active AND n.type = 'junction' AND n.geom IS NOT NULL
+              AND COALESCE(n.base_demand, 0) > 0
               AND ST_DWithin(n.geom::geography, area.g::geography, :r)
-            ORDER BY n.demanda_base DESC, n.id
+            ORDER BY n.base_demand DESC, n.id
             LIMIT :lim
         """),
         {
@@ -526,7 +526,10 @@ def analizar(
         raise IngestaError("tipo debe ser 'diseno_nuevo' o 'ampliacion'", 422)
     if tipo == "ampliacion" and not red_objetivo_id:
         raise IngestaError("Una ampliación requiere la red existente (red_objetivo_id)", 422)
-    if red_objetivo_id and not db.execute(text("SELECT 1 FROM redes WHERE id = :m"), {"m": red_objetivo_id}).fetchone():
+    if (
+        red_objetivo_id
+        and not db.execute(text("SELECT 1 FROM networks WHERE id = :m"), {"m": red_objetivo_id}).fetchone()
+    ):
         raise IngestaError("La red existente indicada no existe", 404)
 
     leido = leer_modelo(contenido)
@@ -556,7 +559,9 @@ def analizar(
     if tipo == "ampliacion":
         # F24c (D-M2-5): el límite del art. 61 sobre los usuarios existentes sale de la población de
         # diseño del sistema existente; sin ella queda como parámetro por confirmar (no se supone).
-        pob = db.execute(text("SELECT poblacion FROM redes WHERE id = :m"), {"m": red_objetivo_id}).scalar()
+        pob = db.execute(
+            text("SELECT population AS poblacion FROM networks WHERE id = :m"), {"m": red_objetivo_id}
+        ).scalar()
         if pob is None:
             diag["problemas"].append(
                 {

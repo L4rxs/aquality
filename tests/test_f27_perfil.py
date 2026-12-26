@@ -107,7 +107,7 @@ class TestPerfil:
         _crear(client, ingeniero)
         detalle = db.execute(
             text(
-                "SELECT detalle::text FROM bitacora_accesos WHERE accion = 'perfil_profesional_guardado' "
+                "SELECT detail::text AS detalle FROM access_logs WHERE action = 'perfil_profesional_guardado' "
                 "ORDER BY id DESC LIMIT 1"
             )
         ).scalar_one()

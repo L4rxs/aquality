@@ -34,7 +34,7 @@ Descripción:
     refresh ya usado revoca la sesión
   - Límite de intentos en Redis, por IP y por usuario por separado: al décimo
     fallo responde 429 con Retry-After
-  - Bitácora `bitacora_accesos` con usuario, IP y fecha
+  - Bitácora `access_logs` con usuario, IP y fecha
 """
 
 from typing import Any, Literal
@@ -279,7 +279,7 @@ def desbloquear_login(
 ) -> dict[str, Any]:
     """
     Levanta el bloqueo (borra el contador) de una IP o de un usuario. Queda en
-    `bitacora_accesos` (`login_desbloqueado`) con quién, a quién y cuántos
+    `access_logs` (`login_desbloqueado`) con quién, a quién y cuántos
     fallos tenía. 404 si no había contador o la cuenta es de otra organización;
     403 para una IP si hay varias organizaciones. Solo `admin`.
     """

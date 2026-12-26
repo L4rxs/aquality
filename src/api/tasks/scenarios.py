@@ -84,9 +84,9 @@ def run_scenario_simulation(
 
             esc_row = db.execute(
                 text("""
-                    SELECT e.id, e.nombre, m.codigo
-                    FROM escenarios e
-                    JOIN redes m ON e.red_id = m.id
+                    SELECT e.id, e.name AS nombre, m.code AS codigo
+                    FROM scenarios e
+                    JOIN networks m ON e.network_id = m.id
                     WHERE e.id = :id
                 """),
                 {"id": escenario_id},
@@ -98,9 +98,9 @@ def run_scenario_simulation(
             # Obtener modificaciones
             mods_rows = db.execute(
                 text("""
-                    SELECT tipo, elemento_id, parametros
-                    FROM modificaciones_escenario
-                    WHERE escenario_id = :id
+                    SELECT type AS tipo, element_id AS elemento_id, parameters AS parametros
+                    FROM scenario_changes
+                    WHERE scenario_id = :id
                     ORDER BY id
                 """),
                 {"id": escenario_id},
@@ -203,7 +203,7 @@ def run_scenario_simulation(
 
             # Limpiar resultados anteriores si estamos re-simulando
             db.execute(
-                text("DELETE FROM resultados_escenario WHERE escenario_id = :id"),
+                text("DELETE FROM scenario_results WHERE scenario_id = :id"),
                 {"id": escenario_id},
             )
 
@@ -211,7 +211,7 @@ def run_scenario_simulation(
             nodos_criticos = 0
             registros_insertados = 0
 
-            # Caída crítica (semáforo ROJO) desde auditoria_reglas (F5): sin regla
+            # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
             # activa con valor no se marca ninguna alerta.
             caida = ServicioNormativo(db).caida_critica()
             caida_critica = caida["valor"]
@@ -240,10 +240,10 @@ def run_scenario_simulation(
 
                     db.execute(
                         text("""
-                            INSERT INTO resultados_escenario
-                                (escenario_id, nodo_id, hora_simulacion,
-                                 presion_base_mca, presion_modificada_mca,
-                                 presion_delta_mca, alerta_generada)
+                            INSERT INTO scenario_results
+                                (scenario_id, node_id, simulation_hour,
+                                 base_pressure_mwc, modified_pressure_mwc,
+                                 pressure_delta_mwc, raised_alert)
                             VALUES
                                 (:esc_id, :nodo, :hora,
                                  :pres_base, :pres_mod,
@@ -284,10 +284,10 @@ def run_scenario_simulation(
 
             db.execute(
                 text("""
-                    UPDATE escenarios
-                    SET estado = 'completado',
-                        simulado_en = NOW(),
-                        notas_resultado = :notas
+                    UPDATE scenarios
+                    SET status = 'completado',
+                        simulated_at = NOW(),
+                        result_notes = :notas
                     WHERE id = :id
                 """),
                 {"id": escenario_id, "notas": notas},
@@ -319,8 +319,8 @@ def run_scenario_simulation(
             try:
                 db.execute(
                     text("""
-                        UPDATE escenarios
-                        SET estado = 'error', notas_resultado = :error
+                        UPDATE scenarios
+                        SET status = 'error', result_notes = :error
                         WHERE id = :id
                     """),
                     {"id": escenario_id, "error": str(exc)[:500]},
@@ -428,7 +428,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
 
     Va a la cola `simulacion_interactiva` por `task_routes`
     (`api.tasks.scenarios.*`), con su límite en `LIMITES`. El resultado
-    (todos los nodos, sin límite) queda en `tareas_async.resultado` a través
+    (todos los nodos, sin límite) queda en `async_tasks.resultado` a través
     de TareaRastreada y se consulta con GET /tareas/{task_id}.
     """
     import time
@@ -442,7 +442,9 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
         try:
             red = (
                 db.execute(
-                    text("SELECT id, codigo, nombre, poblacion FROM redes WHERE id = :id"),
+                    text(
+                        "SELECT id, code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id = :id"
+                    ),
                     {"id": red_id},
                 )
                 .mappings()
@@ -469,7 +471,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
             # F24c (D-M2-7): desglose de la tarea completa (la pantalla suma la cola y el sondeo)
             etapas = {"copia_modelo": round(time.monotonic() - t0, 2)}
             espera = db.execute(
-                text("SELECT EXTRACT(EPOCH FROM (now() - creado_en)) FROM tareas_async WHERE id = :id"),
+                text("SELECT EXTRACT(EPOCH FROM (now() - created_at)) FROM async_tasks WHERE id = :id"),
                 {"id": self.request.id},
             ).scalar()
             if espera is not None:
@@ -497,7 +499,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
                 for f in db.execute(
                     text("""
                     SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
-                      FROM nodos WHERE red_id = :mun
+                      FROM nodes WHERE network_id = :mun
                 """),
                     {"mun": red_id},
                 ).mappings()
@@ -509,7 +511,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
                 text("""
                 SELECT ST_AsGeoJSON(ST_Buffer(ST_ConvexHull(ST_Collect(geom))::geography, :margen)::geometry, 6),
                        count(*)
-                  FROM tuberias WHERE red_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
+                  FROM pipes WHERE network_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
             """),
                 {"mun": red_id, "ids": tuberias_segmento, "margen": MARGEN_ZONA_CIERRE_M},
             ).one()

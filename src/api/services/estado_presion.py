@@ -37,17 +37,17 @@ logger = logging.getLogger(__name__)
 
 def _nodos_fuera(db: Session, red_id: int, tipo: str, umbral: float, inicio: str, fin: str) -> list[dict[str, Any]]:
     """Nodos fuera del umbral en el periodo, con la consulta de `check_alertas`."""
-    agregado = "MIN(r.presion)" if tipo == "presion_baja" else "MAX(r.presion)"
+    agregado = "MIN(r.pressure)" if tipo == "presion_baja" else "MAX(r.pressure)"
     comparacion = "<" if tipo == "presion_baja" else ">"
     orden = "ASC" if tipo == "presion_baja" else "DESC"
     filas = db.execute(
         text(f"""
-        SELECT r.nodo_id, {agregado} AS presion
-          FROM resultados_simulacion r
-          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
-         WHERE r.red_id = :red AND r.timestamp >= :ini AND r.timestamp < :fin
-           AND r.presion IS NOT NULL AND n.tipo = 'junction'
-         GROUP BY r.nodo_id
+        SELECT r.node_id AS nodo_id, {agregado} AS presion
+          FROM simulation_results r
+          JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
+         WHERE r.network_id = :red AND r.timestamp >= :ini AND r.timestamp < :fin
+           AND r.pressure IS NOT NULL AND n.type = 'junction'
+         GROUP BY r.node_id
         HAVING {agregado} {comparacion} :umbral
          ORDER BY 2 {orden}, 1
     """),
@@ -62,9 +62,10 @@ def estado_presion_red(db: Session, red_id: int) -> dict[str, Any]:
     alertas = (
         db.execute(
             text("""
-        SELECT id, tipo, severidad, descripcion, accion_sugerida, created_at, detalle
-          FROM alertas
-         WHERE red_id = :red AND activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
+        SELECT id, type AS tipo, severity AS severidad, description AS descripcion,
+               suggested_action AS accion_sugerida, created_at, detail AS detalle
+          FROM alerts
+         WHERE network_id = :red AND is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
          ORDER BY created_at DESC, id DESC
     """),
             {"red": red_id},

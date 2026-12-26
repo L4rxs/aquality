@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 def analyze_contingency(
     self: Any, network_id: int, element_type: str, element_ids: list[str], start_hour: int, duration_h: int
 ) -> dict[str, Any]:
-    """El resultado vive en ``tareas_async.resultado`` y se consulta con GET /tareas/{task_id}."""
+    """El resultado vive en ``async_tasks.resultado`` y se consulta con GET /tareas/{task_id}."""
     from api.services import contingency as svc
     from api.services.auditoria.dictamen import sha256_archivo
     from api.services.confianza import resumen_niveles
@@ -36,7 +36,9 @@ def analyze_contingency(
         try:
             network = (
                 db.execute(
-                    text("SELECT id, codigo, nombre, poblacion FROM redes WHERE id = :id"),
+                    text(
+                        "SELECT id, code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id = :id"
+                    ),
                     {"id": network_id},
                 )
                 .mappings()
@@ -62,7 +64,7 @@ def analyze_contingency(
             minimum = rules.presion_minima(network["poblacion"])
             drop = rules.caida_critica()
             nodes = db.execute(
-                text("SELECT id, sector, ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :id"), {"id": network_id}
+                text("SELECT id, sector, ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :id"), {"id": network_id}
             ).all()
             version = ModelStore(db).activo(network["codigo"])
             sha256 = sha256_archivo(copy)

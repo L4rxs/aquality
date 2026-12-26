@@ -126,7 +126,7 @@ def red_f24a(db, tmp_path):
     ruta.write_text(_red_con_elementos(), encoding="utf-8")
     rid = db.execute(
         text("""
-        INSERT INTO redes (codigo, nombre, activo, georreferencia, crs_origen)
+        INSERT INTO networks (code, name, is_active, georeference, source_crs)
         VALUES ('red_f24a', 'Red F24a', FALSE, CAST(:g AS JSONB), 'EPSG:9377') RETURNING id
     """),
         {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
@@ -145,26 +145,26 @@ class TestMigracion0017:
             for t, c in db.execute(
                 text("""
                 SELECT table_name, column_name FROM information_schema.columns
-                 WHERE table_schema = 'public' AND table_name IN ('tuberias', 'nodos', 'caudales_tuberia')
+                 WHERE table_schema = 'public' AND table_name IN ('pipes', 'nodes', 'pipe_flows')
             """)
             )
         }
         assert {
-            ("tuberias", "tipo_valvula"),
-            ("tuberias", "estado_inicial"),
-            ("tuberias", "consigna"),
-            ("nodos", "etiqueta"),
-            ("caudales_tuberia", "caudal_lps"),
-            ("caudales_tuberia", "velocidad_ms"),
+            ("pipes", "valve_type"),
+            ("pipes", "initial_status"),
+            ("pipes", "setpoint"),
+            ("nodes", "tag"),
+            ("pipe_flows", "flow_lps"),
+            ("pipe_flows", "velocity_ms"),
         } <= columnas
 
     def test_caudales_con_rls_por_red(self, db):
-        rls = db.execute(text("SELECT relrowsecurity FROM pg_class WHERE relname = 'caudales_tuberia'")).scalar_one()
+        rls = db.execute(text("SELECT relrowsecurity FROM pg_class WHERE relname = 'pipe_flows'")).scalar_one()
         assert rls is True
         politica = db.execute(
-            text("SELECT qual FROM pg_policies WHERE tablename = 'caudales_tuberia' AND policyname = 'aq_aislamiento'")
+            text("SELECT qual FROM pg_policies WHERE tablename = 'pipe_flows' AND policyname = 'aq_isolation'")
         ).scalar_one()
-        assert "aq_redes_visibles" in politica
+        assert "aq_visible_networks" in politica
 
 
 class TestAtributosImportados:
@@ -174,8 +174,8 @@ class TestAtributosImportados:
             f.id: f
             for f in db.execute(
                 text("""
-                SELECT id, tipo_valvula, estado_inicial, consigna FROM tuberias
-                 WHERE red_id = :r AND id IN ('VA00001', 'VA00002', 'VA00003', 'VA00004')
+                SELECT id, valve_type AS tipo_valvula, initial_status AS estado_inicial, setpoint AS consigna FROM pipes
+                 WHERE network_id = :r AND id IN ('VA00001', 'VA00002', 'VA00003', 'VA00004')
             """),
                 {"r": rid},
             )
@@ -189,7 +189,7 @@ class TestAtributosImportados:
     def test_etiqueta_del_hidrante_y_no_es_sector(self, red_f24a):
         db, rid = red_f24a
         etiqueta, sector = db.execute(
-            text("SELECT etiqueta, sector FROM nodos WHERE red_id = :r AND id = 'J0_0'"), {"r": rid}
+            text("SELECT tag AS etiqueta, sector FROM nodes WHERE network_id = :r AND id = 'J0_0'"), {"r": rid}
         ).one()
         assert etiqueta == "Hidrante esquina"
         assert sector is None
@@ -222,15 +222,19 @@ class TestCaudales:
     def test_guardar_cambia_la_version_de_teselas_y_las_teselas_lo_traen(self, red_f24a):
         db, rid = red_f24a
         assert red_sin_caudales(db, rid)
-        antes = db.execute(text("SELECT teselas_version FROM redes WHERE id = :r"), {"r": rid}).scalar_one()
+        antes = db.execute(
+            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}
+        ).scalar_one()
         n = guardar_caudales(db, rid, None, {"VA00001": (12.5, 0.8), "NO_EXISTE": (1.0, 1.0)})
         assert n == 2
         assert not red_sin_caudales(db, rid)
-        assert db.execute(text("SELECT count(*) FROM caudales_tuberia WHERE red_id = :r"), {"r": rid}).scalar_one() == 1
-        despues = db.execute(text("SELECT teselas_version FROM redes WHERE id = :r"), {"r": rid}).scalar_one()
+        assert db.execute(text("SELECT count(*) FROM pipe_flows WHERE network_id = :r"), {"r": rid}).scalar_one() == 1
+        despues = db.execute(
+            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}
+        ).scalar_one()
         assert despues != antes
         tuberias = db.execute(
-            text("SELECT mvt_red_tuberias(:z, :x, :y, json_build_object('red', :r))"),
+            text("SELECT mvt_network_pipes(:z, :x, :y, json_build_object('red', :r))"),
             dict(zip("zxy", _tesela(*CENTRO_LONLAT, 14), strict=True), r=rid),
         ).scalar_one()
         for clave in (b"caudal_lps", b"velocidad_ms", b"tipo_valvula", b"estado_inicial", b"consigna"):
@@ -239,10 +243,10 @@ class TestCaudales:
     def test_teselas_de_nodos_traen_el_elemento(self, red_f24a):
         db, rid = red_f24a
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :r AND id = 'J0_0'"), {"r": rid}
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :r AND id = 'J0_0'"), {"r": rid}
         ).one()
         nodos = db.execute(
-            text("SELECT mvt_red_nodos(:z, :x, :y, json_build_object('red', :r))"),
+            text("SELECT mvt_network_nodes(:z, :x, :y, json_build_object('red', :r))"),
             dict(zip("zxy", _tesela(lon, lat, 16), strict=True), r=rid),
         ).scalar_one()
         assert b"elemento" in bytes(nodos) and b"hidrante" in bytes(nodos)

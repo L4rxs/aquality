@@ -16,7 +16,7 @@ def tokens_para(username: str) -> dict:
     """Abre una sesión para un usuario existente y devuelve sus tokens."""
     with SessionLocal() as db:
         row = db.execute(
-            text("SELECT id, username, email, rol_id FROM usuarios WHERE username = :u"), {"u": username}
+            text("SELECT id, username, email, role_id AS rol_id FROM users WHERE username = :u"), {"u": username}
         ).fetchone()
     assert row is not None, f"El usuario de prueba '{username}' no existe"
     return emitir_tokens({"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id})

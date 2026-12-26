@@ -24,15 +24,15 @@ def _auth(token):
 def test_importador_guarda_bomba_como_pump(db):
     tipo = db.execute(
         text("""
-        SELECT t.tipo FROM tuberias t JOIN redes m ON m.id = t.red_id
-        WHERE m.codigo = 'cerete' AND t.id = 'BOMBA_PTAP'
+        SELECT t.type AS tipo FROM pipes t JOIN networks m ON m.id = t.network_id
+        WHERE m.code = 'cerete' AND t.id = 'BOMBA_PTAP'
     """)
     ).scalar()
     assert tipo == "pump"
 
 
 def test_tuberias_filtra_por_tipo_y_expone_estado_real(client, admin_token, db):
-    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+    mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
     res = client.get("/api/v1/red/tuberias", params={"red_id": mid, "tipo": "valve,pump"}, headers=_auth(admin_token))
     assert res.status_code == 200
     feats = res.json()["features"]
@@ -68,7 +68,7 @@ def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
 
     now = datetime(2026, 2, 10, 9, 15, tzinfo=COL_TZ)
     v = calcular_ventana(now, 24)
-    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+    mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
     simulate_red("cerete", now=now)
     try:
         res = client.get(
@@ -84,12 +84,12 @@ def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
     finally:
         db.execute(
             text("""
-            DELETE FROM resultados_simulacion
-            WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
+            DELETE FROM simulation_results
+            WHERE network_id = :m AND timestamp >= :a AND timestamp < :b
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},
         )
-        db.execute(text("DELETE FROM simulaciones WHERE red_id = :m AND timestamp = :a"), {"m": mid, "a": v["base"]})
+        db.execute(text("DELETE FROM simulations WHERE network_id = :m AND timestamp = :a"), {"m": mid, "a": v["base"]})
         db.commit()
 
 

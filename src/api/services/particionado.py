@@ -2,12 +2,12 @@
 """
 Mantenimiento de las tablas particionadas por mes (F8).
 
-``resultados_simulacion`` y ``telemetria_raw`` (por ``timestamp``) y
-``mediciones_campo`` (por ``fecha_hora``) son tablas particionadas por rango
+``simulation_results`` y ``telemetry_raw`` (por ``timestamp``) y
+``field_measurements`` (por ``fecha_hora``) son tablas particionadas por rango
 mensual con el particionado nativo de PostgreSQL (revisión de Alembic
 ``0005_particionado_mensual``). Cada tabla tiene una partición por mes, con
 límites en UTC (``<tabla>_pAAAAMM``), y una partición por defecto
-(``<tabla>_pdefecto``) que recibe lo que no tenga partición, para que ninguna
+(``<tabla>_pdefault``) que recibe lo que no tenga partición, para que ninguna
 inserción falle.
 
 Este servicio, que llaman la tarea diaria ``mantener_particiones`` y el
@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
-TABLAS_PARTICIONADAS = ("resultados_simulacion", "telemetria_raw", "mediciones_campo")
+TABLAS_PARTICIONADAS = ("simulation_results", "telemetry_raw", "field_measurements")
 
 
 def _sumar_meses(mes: date, n: int) -> date:
@@ -67,7 +67,7 @@ def asegurar_particiones(
         _exigir_particionada(db, tabla)
         creadas[tabla] = []
         for mes in meses_a_asegurar(hoy, meses_adelante):
-            if db.execute(text("SELECT public.aq_asegurar_particion_mes(:t, :m)"), {"t": tabla, "m": mes}).scalar_one():
+            if db.execute(text("SELECT public.aq_ensure_month_partition(:t, :m)"), {"t": tabla, "m": mes}).scalar_one():
                 creadas[tabla].append(f"{tabla}_p{mes:%Y%m}")
     return creadas
 
@@ -88,7 +88,7 @@ def aplicar_retencion(db: Session, politica: dict[str, int]) -> dict[str, int]:
             borradas[tabla] = 0
             continue
         borradas[tabla] = int(
-            db.execute(text("SELECT public.aq_retener_particiones(:t, :n)"), {"t": tabla, "n": meses}).scalar_one()
+            db.execute(text("SELECT public.aq_retain_partitions(:t, :n)"), {"t": tabla, "n": meses}).scalar_one()
         )
         if borradas[tabla]:
             logger.info("Retención de %s (%d meses): %d particiones borradas", tabla, meses, borradas[tabla])
@@ -100,9 +100,9 @@ def politica_configurada() -> dict[str, int]:
     from core.config import settings
 
     return {
-        "resultados_simulacion": settings.retencion_resultados_simulacion_meses,
-        "telemetria_raw": settings.retencion_telemetria_raw_meses,
-        "mediciones_campo": settings.retencion_mediciones_campo_meses,
+        "simulation_results": settings.retencion_resultados_simulacion_meses,
+        "telemetry_raw": settings.retencion_telemetria_raw_meses,
+        "field_measurements": settings.retencion_mediciones_campo_meses,
     }
 
 
@@ -156,11 +156,11 @@ def mantener(db: Session, meses_adelante: int | None = None, hoy: date | None = 
 def _defecto(tabla: str) -> str:
     if tabla not in TABLAS_PARTICIONADAS:
         raise ValueError(f"{tabla} no es una tabla particionada de la plataforma")
-    return f"public.{tabla}_pdefecto"
+    return f"public.{tabla}_pdefault"
 
 
 def _exigir_particionada(db: Session, tabla: str) -> None:
     if tabla not in TABLAS_PARTICIONADAS:
         raise ValueError(f"{tabla} no es una tabla particionada de la plataforma")
-    if db.execute(text("SELECT public.aq_particion_columna(CAST(:t AS regclass))"), {"t": tabla}).scalar() is None:
+    if db.execute(text("SELECT public.aq_partition_column(CAST(:t AS regclass))"), {"t": tabla}).scalar() is None:
         raise RuntimeError(f"{tabla} no está particionada: falta aplicar la revisión 0005 de Alembic")

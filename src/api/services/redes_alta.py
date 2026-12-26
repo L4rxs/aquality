@@ -2,7 +2,7 @@
 """
 "Añadir red" en dos pasos (F25), con nombres sin colisiones (alcance de F13).
 
-1. `crear_importacion`: guarda el archivo en ``importaciones_red`` en estado
+1. `crear_importacion`: guarda el archivo en ``network_imports`` en estado
    ``analizando`` y encola el **informe previo** (`analizar_importacion`, en la
    tarea ``api.tasks.redes_tasks.analizar_importacion``). El análisis de una red
    de 5.000 nodos puede pasar de 30 s (paso 0A de F27): la pantalla sigue el
@@ -73,7 +73,7 @@ def codigo_unico(db: Session, base: str) -> str:
     existentes = {
         r[0]
         for r in db.execute(
-            text("SELECT aq_codigos_red_ocupados(:p)"),
+            text("SELECT aq_taken_network_codes(:p)"),
             {"p": base[: LARGO_CODIGO - 4]},
         )
     }
@@ -92,12 +92,12 @@ def nombre_libre(db: Session, nombre: str, excepto: int | None = None) -> None:
     """409 si otra red de la organización ya usa ese nombre visible (D-F11-4, F13).
 
     La comparación ignora mayúsculas y espacios en los extremos, como el índice
-    ``uq_redes_organizacion_nombre``. La RLS solo deja ver las redes de la
+    ``uq_networks_organization_name``. La RLS solo deja ver las redes de la
     organización, así que dos organizaciones pueden tener una red con el mismo nombre.
     """
     otra = db.execute(
         text(
-            "SELECT id FROM redes WHERE lower(btrim(nombre)) = lower(btrim(:n)) "
+            "SELECT id FROM networks WHERE lower(btrim(name)) = lower(btrim(:n)) "
             "AND (CAST(:e AS INTEGER) IS NULL OR id <> :e) LIMIT 1"
         ),
         {"n": nombre, "e": excepto},
@@ -126,9 +126,9 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
         raise ErrorDeDominio(413, f"El archivo supera el máximo de {MAX_BYTES // (1024 * 1024)} MB")
     fila = db.execute(
         text("""
-        INSERT INTO importaciones_red (usuario_id, nombre_archivo, sha256, contenido, informe, estado, progreso)
+        INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, progress)
         VALUES (:u, :n, :sha, :c, NULL, 'analizando', CAST(:prog AS JSONB))
-        RETURNING id, creado_en
+        RETURNING id, created_at AS creado_en
     """),
         {
             "u": usuario_id,
@@ -142,7 +142,7 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
 
     def vincular(task_id: str) -> None:
         db.execute(
-            text("UPDATE importaciones_red SET task_id = :t WHERE id = CAST(:i AS UUID)"),
+            text("UPDATE network_imports SET task_id = :t WHERE id = CAST(:i AS UUID)"),
             {"t": task_id, "i": importacion_id},
         )
 
@@ -171,7 +171,7 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
 def guardar_progreso(db: Session, importacion_id: str, etapa: str, porcentaje: int, mensaje: str) -> None:
     """Progreso del análisis. Quien llama lo confirma aparte: la pantalla lo lee mientras sigue."""
     db.execute(
-        text("UPDATE importaciones_red SET progreso = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
+        text("UPDATE network_imports SET progress = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
         {"p": json.dumps({"etapa": etapa, "porcentaje": porcentaje, "mensaje": mensaje}), "i": importacion_id},
     )
 
@@ -203,8 +203,8 @@ def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAna
         detalle = {"mensaje": str(exc), "http_status": exc.http_status, **exc.extra}
         db.execute(
             text("""
-            UPDATE importaciones_red SET estado = 'error', error = :e, progreso = NULL,
-                   informe = CAST(:d AS JSONB), analizado_en = now()
+            UPDATE network_imports SET status = 'error', error = :e, progress = NULL,
+                   report = CAST(:d AS JSONB), analyzed_at = now()
              WHERE id = CAST(:i AS UUID)
         """),
             {"e": str(exc), "d": json.dumps({"error_lectura": detalle}, default=str), "i": importacion_id},
@@ -216,9 +216,9 @@ def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAna
     informe["codigo_sugerido"] = codigo_unico(db, codigo_desde_nombre(informe["nombre_sugerido"]))
     db.execute(
         text("""
-        UPDATE importaciones_red SET estado = 'pendiente', informe = CAST(:inf AS JSONB),
-               progreso = CAST(:p AS JSONB), error = NULL, analizado_en = now()
-         WHERE id = CAST(:i AS UUID) AND estado = 'analizando'
+        UPDATE network_imports SET status = 'pendiente', report = CAST(:inf AS JSONB),
+               progress = CAST(:p AS JSONB), error = NULL, analyzed_at = now()
+         WHERE id = CAST(:i AS UUID) AND status = 'analizando'
     """),
         {
             "inf": json.dumps(informe, default=str),
@@ -236,9 +236,9 @@ def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAna
 def _importacion(db: Session, importacion_id: str, para_actualizar: bool = False) -> dict[str, Any]:
     try:
         consulta = (
-            "SELECT id, estado, nombre_archivo, contenido, informe, red_id, decision, creado_en, "
-            "task_id, progreso, error, analizado_en "
-            "FROM importaciones_red WHERE id = CAST(:i AS UUID)"
+            "SELECT id, status AS estado, file_name AS nombre_archivo, content AS contenido, report AS informe, network_id AS red_id, decision, created_at AS creado_en, "
+            "task_id, progress AS progreso, error, analyzed_at AS analizado_en "
+            "FROM network_imports WHERE id = CAST(:i AS UUID)"
         )
         fila = db.execute(text(consulta + (" FOR UPDATE" if para_actualizar else "")), {"i": importacion_id})
         r = fila.mappings().first()
@@ -275,7 +275,7 @@ def descartar(db: Session, importacion_id: str) -> dict[str, Any]:
     if r["estado"] not in ("pendiente", "analizando", "error"):
         raise ErrorDeDominio(409, f"La importación ya está {r['estado']}")
     db.execute(
-        text("UPDATE importaciones_red SET estado = 'descartada', contenido = ''::bytea WHERE id = :i"),
+        text("UPDATE network_imports SET status = 'descartada', content = ''::bytea WHERE id = :i"),
         {"i": r["id"]},
     )
     db.commit()
@@ -289,10 +289,11 @@ def redes_existentes(db: Session) -> list[dict[str, Any]]:
     """Redes que se pueden elegir para reemplazar: nombre, nodos y fecha de la última carga."""
     filas = db.execute(
         text("""
-        SELECT m.id, m.codigo, m.nombre, m.activo, m.es_demostracion, m.actualizado_en,
-               (SELECT COUNT(*) FROM nodos n WHERE n.red_id = m.id) AS nodos
-          FROM redes m
-         ORDER BY m.nombre
+        SELECT m.id, m.code AS codigo, m.name AS nombre, m.is_active AS activo, m.is_demo AS es_demostracion,
+               m.updated_at AS actualizado_en,
+               (SELECT COUNT(*) FROM nodes n WHERE n.network_id = m.id) AS nodos
+          FROM networks m
+         ORDER BY m.name
     """)
     ).mappings()
     return [
@@ -331,7 +332,9 @@ def _red_a_reemplazar(db: Session, datos: ConfirmarImportacion) -> dict[str, Any
     if datos.red_existente_id is None:
         return None
     red = (
-        db.execute(text("SELECT id, codigo, nombre FROM redes WHERE id = :i"), {"i": datos.red_existente_id})
+        db.execute(
+            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": datos.red_existente_id}
+        )
         .mappings()
         .first()
     )
@@ -390,8 +393,8 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         codigo, red_id = reemplazo["codigo"], int(reemplazo["id"])
         db.execute(
             text("""
-            UPDATE redes SET nombre = :nombre, departamento = :depto, poblacion = :pob,
-                   es_demostracion = :demo, crs_origen = :crs, georreferencia = CAST(:georef AS JSONB)
+            UPDATE networks SET name = :nombre, department = :depto, population = :pob,
+                   is_demo = :demo, source_crs = :crs, georeference = CAST(:georef AS JSONB)
              WHERE id = :id
         """),
             {**campos, "id": red_id},
@@ -400,8 +403,8 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         codigo = codigo_unico(db, codigo_desde_nombre(nombre))
         red_id = db.execute(
             text("""
-            INSERT INTO redes (codigo, nombre, departamento, poblacion, activo,
-                                    es_demostracion, crs_origen, georreferencia)
+            INSERT INTO networks (code, name, department, population, is_active,
+                                    is_demo, source_crs, georeference)
             VALUES (:codigo, :nombre, :depto, :pob, FALSE, :demo, :crs, CAST(:georef AS JSONB))
             RETURNING id
         """),
@@ -422,8 +425,8 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
     }
     db.execute(
         text("""
-        UPDATE importaciones_red SET estado = 'confirmada', red_id = :r, decision = CAST(:d AS JSONB),
-               confirmado_en = now()
+        UPDATE network_imports SET status = 'confirmada', network_id = :r, decision = CAST(:d AS JSONB),
+               confirmed_at = now()
          WHERE id = :i
     """),
         {"r": red_id, "d": json.dumps(decision), "i": imp["id"]},
@@ -461,13 +464,13 @@ def editar_red(db: Session, red_id: int, datos: EditarRed) -> dict[str, Any]:
     cambios = datos.model_dump(exclude_unset=True)
     if not cambios:
         raise ErrorDeDominio(422, "No hay cambios")
-    columnas = {"poblacion": "poblacion", "departamento": "departamento", "es_demostracion": "es_demostracion"}
+    columnas = {"poblacion": "population", "departamento": "department", "es_demostracion": "is_demo"}
     asignaciones = ", ".join(f"{columnas[k]} = :{k}" for k in cambios)
     fila = (
         db.execute(
             text(
-                f"UPDATE redes SET {asignaciones} WHERE id = :id "  # noqa: S608 - columnas de una lista cerrada
-                "RETURNING id, codigo, nombre, poblacion, departamento, es_demostracion"
+                f"UPDATE networks SET {asignaciones} WHERE id = :id "  # noqa: S608 - columnas de una lista cerrada
+                "RETURNING id, code AS codigo, name AS nombre, population AS poblacion, department AS departamento, is_demo AS es_demostracion"
             ),
             {**cambios, "id": red_id},
         )

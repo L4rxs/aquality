@@ -5,7 +5,7 @@ Reporte regulatorio semanal (IANC + calidad del agua) en PDF.
 Semana 4 (piloto MinVivienda):
   - Cero datos inventados: si no hay balance hídrico o calidad en el periodo,
     el PDF y el historial dicen "Sin datos"; nunca 0,0 %.
-  - Los indicadores calculados se guardan en reportes_generados.indicadores_snapshot
+  - Los indicadores calculados se guardan en generated_reports.indicadores_snapshot
     para que el historial muestre la cobertura de cada reporte sin abrir el PDF.
   - Un archivo por reporte (marca de tiempo): un reporte 'bloqueado' es
     inmutable y su SHA-256 debe seguir coincidiendo con el archivo.
@@ -49,18 +49,18 @@ def calcular_indicadores(db, red_id: int, inicio: date, fin: date) -> dict:
     p = {"m": red_id, "i": inicio, "f": fin + timedelta(days=1)}
     ianc = db.execute(
         text("""
-        SELECT COUNT(*), AVG(ianc_pct), MIN(ianc_pct), MAX(ianc_pct), MIN(timestamp), MAX(timestamp)
-        FROM balance_hidrico
-        WHERE red_id = :m AND ianc_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
+        SELECT COUNT(*), AVG(nrw_pct), MIN(nrw_pct), MAX(nrw_pct), MIN(timestamp), MAX(timestamp)
+        FROM water_balance
+        WHERE network_id = :m AND nrw_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
     """),
         p,
     ).fetchone()
     cloro = db.execute(
         text("""
-        SELECT COUNT(*), AVG(cloro_residual), MIN(cloro_residual), MAX(cloro_residual), MIN(timestamp), MAX(timestamp),
-               COUNT(*) FILTER (WHERE cumple_norma IS FALSE)
-        FROM resultados_calidad
-        WHERE red_id = :m AND cloro_residual IS NOT NULL AND timestamp >= :i AND timestamp < :f
+        SELECT COUNT(*), AVG(residual_chlorine), MIN(residual_chlorine), MAX(residual_chlorine), MIN(timestamp), MAX(timestamp),
+               COUNT(*) FILTER (WHERE is_compliant IS FALSE)
+        FROM quality_results
+        WHERE network_id = :m AND residual_chlorine IS NOT NULL AND timestamp >= :i AND timestamp < :f
     """),
         p,
     ).fetchone()
@@ -228,7 +228,7 @@ def generar_pdf_semanal(self, red_codigo: str):
     if task_id:
         with sesion_de_tarea() as db:
             previo = db.execute(
-                text("SELECT id, sha256_hash FROM reportes_generados WHERE task_id = :t"), {"t": task_id}
+                text("SELECT id, sha256 AS sha256_hash FROM generated_reports WHERE task_id = :t"), {"t": task_id}
             ).fetchone()
         if previo:
             logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
@@ -243,7 +243,7 @@ def generar_pdf_semanal(self, red_codigo: str):
 
     with sesion_de_tarea() as db:
         row = db.execute(
-            text("SELECT id, codigo, nombre, es_demostracion FROM redes WHERE codigo = :c"),
+            text("SELECT id, code AS codigo, name AS nombre, is_demo AS es_demostracion FROM networks WHERE code = :c"),
             {"c": red_codigo},
         ).fetchone()
         if not row:
@@ -271,10 +271,10 @@ def generar_pdf_semanal(self, red_codigo: str):
 
         rid = db.execute(
             text("""
-            INSERT INTO reportes_generados (red_id, plantilla_id, periodo_inicio, periodo_fin,
-                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot, task_id,
-                                            id_visible)
-            VALUES (:m, (SELECT id FROM plantillas_reportes WHERE tipo = 'semanal' ORDER BY id LIMIT 1),
+            INSERT INTO generated_reports (network_id, template_id, period_start, period_end,
+                                            file_path, sha256, status, indicators_snapshot, task_id,
+                                            public_id)
+            VALUES (:m, (SELECT id FROM report_templates WHERE type = 'semanal' ORDER BY id LIMIT 1),
                     :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB), :t, :v)
             RETURNING id
         """),

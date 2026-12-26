@@ -5,7 +5,7 @@ Horas de la plataforma: se guardan en UTC y se muestran en hora de Colombia.
 Paso 0 de F9 (verificación de F6 en el PC del usuario): `/calibracion` mostraba
 16:57 en vez de 11:57. Cinco columnas heredadas son `TIMESTAMP` sin zona
 (`calibraciones.creado_en`, `completado_en` y `aprobado_en`,
-`datos_facturacion.cargado_en` y `nodos_ajustados.creado_en`) y guardan
+`billing_data.cargado_en` y `adjusted_nodes.creado_en`) y guardan
 `NOW()` de un servidor en UTC. La API las enviaba sin desfase
 ("2026-11-24T16:57:00") y el navegador las leía como hora local.
 

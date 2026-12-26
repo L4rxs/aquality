@@ -37,12 +37,12 @@ def sin_avales(db):
 
     def limpiar() -> None:
         db.rollback()
-        db.execute(text("ALTER TABLE revocaciones_aval DISABLE TRIGGER tr_revocaciones_aval_inmutable"))
-        db.execute(text("DELETE FROM revocaciones_aval"))
-        db.execute(text("ALTER TABLE revocaciones_aval ENABLE TRIGGER tr_revocaciones_aval_inmutable"))
-        db.execute(text("ALTER TABLE avales_reglas DISABLE TRIGGER tr_avales_reglas_inmutable"))
-        db.execute(text("DELETE FROM avales_reglas"))
-        db.execute(text("ALTER TABLE avales_reglas ENABLE TRIGGER tr_avales_reglas_inmutable"))
+        db.execute(text("ALTER TABLE endorsement_revocations DISABLE TRIGGER tr_endorsement_revocations_immutable"))
+        db.execute(text("DELETE FROM endorsement_revocations"))
+        db.execute(text("ALTER TABLE endorsement_revocations ENABLE TRIGGER tr_endorsement_revocations_immutable"))
+        db.execute(text("ALTER TABLE rule_endorsements DISABLE TRIGGER tr_rule_endorsements_immutable"))
+        db.execute(text("DELETE FROM rule_endorsements"))
+        db.execute(text("ALTER TABLE rule_endorsements ENABLE TRIGGER tr_rule_endorsements_immutable"))
         db.commit()
 
     limpiar()
@@ -74,10 +74,10 @@ class TestAvalDeReglas:
         assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         assert _avalar(client, firmante["token"], "R-000000000000").status_code == 409  # versión vieja
         exito = db.execute(
-            text("SELECT exito FROM bitacora_accesos WHERE accion = 'reglas_avaladas' ORDER BY id DESC LIMIT 1")
+            text("SELECT succeeded AS exito FROM access_logs WHERE action = 'reglas_avaladas' ORDER BY id DESC LIMIT 1")
         ).scalar()
         assert exito is False
-        assert db.execute(text("SELECT COUNT(*) FROM avales_reglas")).scalar() == 0
+        assert db.execute(text("SELECT COUNT(*) FROM rule_endorsements")).scalar() == 0
 
     def test_aval_dictamen_inmutable_y_cambio_de_regla(
         self,
@@ -102,7 +102,7 @@ class TestAvalDeReglas:
         acciones = [
             a
             for (a,) in db.execute(
-                text("SELECT accion FROM bitacora_accesos WHERE usuario_id = :u AND exito"), {"u": firmante["id"]}
+                text("SELECT action AS accion FROM access_logs WHERE user_id = :u AND succeeded"), {"u": firmante["id"]}
             )
         ]
         assert "reglas_avaladas" in acciones
@@ -121,7 +121,7 @@ class TestAvalDeReglas:
         assert f.json()["aval_reglas"]["avalado"] is True
 
         # El aval es inmutable en la base.
-        for sql in ("UPDATE avales_reglas SET declaracion = 'x'", "DELETE FROM avales_reglas"):
+        for sql in ("UPDATE rule_endorsements SET statement = 'x'", "DELETE FROM rule_endorsements"):
             with pytest.raises(DBAPIError, match="aval_inmutable"):
                 db.execute(text(sql))
             db.rollback()
@@ -161,6 +161,6 @@ class TestInterfazPades:
         r = _firmar(client, firmante["token"], dictamen_pendiente["doc_id"])
         assert r.status_code == 503, r.text
         estado = db.execute(
-            text("SELECT estado FROM documentos_firmados WHERE id = :i"), {"i": dictamen_pendiente["doc_id"]}
+            text("SELECT status AS estado FROM signed_documents WHERE id = :i"), {"i": dictamen_pendiente["doc_id"]}
         ).scalar()
         assert estado == "pendiente_firma"

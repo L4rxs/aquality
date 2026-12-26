@@ -34,20 +34,20 @@ def reportes_aislados(tmp_path, monkeypatch, db):
 
     pila = ExitStack()
     pila.enter_context(almacen_temporal(tmp_path, monkeypatch))  # F11: PDF en el almacén temporal
-    antes = {r[0] for r in db.execute(text("SELECT id FROM reportes_generados")).fetchall()}
+    antes = {r[0] for r in db.execute(text("SELECT id FROM generated_reports")).fetchall()}
     creados = {"balance": [], "calidad": []}
     yield creados
     db.rollback()
-    nuevos = list({r[0] for r in db.execute(text("SELECT id FROM reportes_generados")).fetchall()} - antes)
+    nuevos = list({r[0] for r in db.execute(text("SELECT id FROM generated_reports")).fetchall()} - antes)
     if nuevos:
         # Los reportes 'bloqueado' son inmutables por trigger: solo la limpieza de tests lo desactiva
-        db.execute(text("ALTER TABLE reportes_generados DISABLE TRIGGER trigger_reportes_inmutables"))
-        db.execute(text("DELETE FROM reportes_generados WHERE id = ANY(:i)"), {"i": nuevos})
-        db.execute(text("ALTER TABLE reportes_generados ENABLE TRIGGER trigger_reportes_inmutables"))
+        db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
+        db.execute(text("DELETE FROM generated_reports WHERE id = ANY(:i)"), {"i": nuevos})
+        db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
     if creados["balance"]:
-        db.execute(text("DELETE FROM balance_hidrico WHERE id = ANY(:i)"), {"i": creados["balance"]})
+        db.execute(text("DELETE FROM water_balance WHERE id = ANY(:i)"), {"i": creados["balance"]})
     if creados["calidad"]:
-        db.execute(text("DELETE FROM resultados_calidad WHERE id = ANY(:i)"), {"i": creados["calidad"]})
+        db.execute(text("DELETE FROM quality_results WHERE id = ANY(:i)"), {"i": creados["calidad"]})
     db.commit()
     pila.close()
 
@@ -57,12 +57,12 @@ def ingeniero_token():
     from api.core.database import SessionLocal
 
     with SessionLocal() as s:
-        rol = s.execute(text("SELECT id FROM roles WHERE nombre='ingeniero'")).scalar()
+        rol = s.execute(text("SELECT id FROM roles WHERE name='ingeniero'")).scalar()
         s.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, hashed_password, is_active)
             VALUES (:r, 'ingeniero_reportes', 'ir@test.local', :h, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
             {"r": rol, "h": hash_password("x-123456")},
         )
@@ -77,7 +77,7 @@ def _historial(client, token, red=RED):
 
 
 def _mid(db, codigo=RED):
-    return db.execute(text("SELECT id FROM redes WHERE codigo=:c"), {"c": codigo}).scalar()
+    return db.execute(text("SELECT id FROM networks WHERE code=:c"), {"c": codigo}).scalar()
 
 
 class TestReporteSemanal:
@@ -85,8 +85,8 @@ class TestReporteSemanal:
         mid = _mid(db)
         hay = db.execute(
             text("""
-            SELECT (SELECT COUNT(*) FROM balance_hidrico WHERE red_id=:m AND timestamp > NOW() - INTERVAL '8 days')
-                 + (SELECT COUNT(*) FROM resultados_calidad WHERE red_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+            SELECT (SELECT COUNT(*) FROM water_balance WHERE network_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+                 + (SELECT COUNT(*) FROM quality_results WHERE network_id=:m AND timestamp > NOW() - INTERVAL '8 days')
         """),
             {"m": mid},
         ).scalar()
@@ -102,7 +102,7 @@ class TestReporteSemanal:
 
     def test_indicadores_con_registros_reales(self, client, admin_token, db, reportes_aislados):
         mid = _mid(db)
-        nodo = db.execute(text("SELECT id FROM nodos WHERE red_id=:m ORDER BY id LIMIT 1"), {"m": mid}).scalar()
+        nodo = db.execute(text("SELECT id FROM nodes WHERE network_id=:m ORDER BY id LIMIT 1"), {"m": mid}).scalar()
         if nodo is None:
             pytest.skip("La red de prueba no tiene nodos importados")
         ayer = datetime.now(UTC) - timedelta(days=1)
@@ -110,7 +110,7 @@ class TestReporteSemanal:
             reportes_aislados["balance"].append(
                 db.execute(
                     text("""
-                INSERT INTO balance_hidrico (red_id, timestamp, ianc_pct) VALUES (:m, :t, :v) RETURNING id
+                INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:m, :t, :v) RETURNING id
             """),
                     {"m": mid, "t": ayer, "v": v},
                 ).scalar()
@@ -119,7 +119,7 @@ class TestReporteSemanal:
             reportes_aislados["calidad"].append(
                 db.execute(
                     text("""
-                INSERT INTO resultados_calidad (red_id, nodo_id, timestamp, cloro_residual, cumple_norma)
+                INSERT INTO quality_results (network_id, node_id, timestamp, residual_chlorine, is_compliant)
                 VALUES (:m, :n, :t, :v, :ok) RETURNING id
             """),
                     {"m": mid, "n": nodo, "t": ayer, "v": v, "ok": ok},
@@ -149,11 +149,9 @@ class TestReporteSemanal:
 
     def test_ruta_fuera_del_directorio_403(self, client, admin_token, db, reportes_aislados):
         out = report_tasks.generar_pdf_semanal(RED)
-        db.execute(text("ALTER TABLE reportes_generados DISABLE TRIGGER trigger_reportes_inmutables"))
-        db.execute(
-            text("UPDATE reportes_generados SET ruta_archivo='/etc/passwd' WHERE id=:i"), {"i": out["reporte_id"]}
-        )
-        db.execute(text("ALTER TABLE reportes_generados ENABLE TRIGGER trigger_reportes_inmutables"))
+        db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
+        db.execute(text("UPDATE generated_reports SET file_path='/etc/passwd' WHERE id=:i"), {"i": out["reporte_id"]})
+        db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
         db.commit()
         assert (
             client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 403
@@ -162,7 +160,7 @@ class TestReporteSemanal:
     def test_reportes_bloqueados_son_inmutables(self, db, reportes_aislados):
         out = report_tasks.generar_pdf_semanal(RED)
         with pytest.raises(Exception, match="inmutable"):
-            db.execute(text("UPDATE reportes_generados SET ruta_archivo='x' WHERE id=:i"), {"i": out["reporte_id"]})
+            db.execute(text("UPDATE generated_reports SET file_path='x' WHERE id=:i"), {"i": out["reporte_id"]})
         db.rollback()
 
 
@@ -189,10 +187,13 @@ class TestEndpointsReportes:
         task_id = r.json()["task_id"]
         assert enviados == [("api.tasks.report_tasks.generar_pdf_semanal", [RED])]
         fila = db.execute(
-            text("SELECT estado, tipo_tarea, limite_s FROM tareas_async WHERE id = :t"), {"t": task_id}
+            text(
+                "SELECT status AS estado, task_type AS tipo_tarea, time_limit_s AS limite_s FROM async_tasks WHERE id = :t"
+            ),
+            {"t": task_id},
         ).fetchone()
         assert fila is not None and fila[0] == "PENDIENTE" and fila[1] == "reporte_pdf" and fila[2] > 0
-        db.execute(text("DELETE FROM tareas_async WHERE id = :t"), {"t": task_id})
+        db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": task_id})
         db.commit()
 
     def test_cuadrilla_no_accede(self, client, operador_token):

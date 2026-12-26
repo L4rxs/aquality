@@ -21,13 +21,13 @@ CLAVE_ADMIN = os.environ.get("F27_CLAVE_ADMIN") or f"Adm-{secrets.token_urlsafe(
 
 def crear_usuario(username: str, rol: str, clave: str) -> int:
     with SessionLocal() as db:
-        rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = :r"), {"r": rol}).scalar()
+        rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
         uid = db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
             VALUES (:r, :u, :e, :n, :h, TRUE)
-            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE,
-                rol_id = EXCLUDED.rol_id
+            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE,
+                role_id = EXCLUDED.role_id
             RETURNING id
         """),
             {"r": rol_id, "u": username, "e": f"{username}@prueba.invalid", "n": username, "h": hash_password(clave)},
@@ -38,7 +38,7 @@ def crear_usuario(username: str, rol: str, clave: str) -> int:
 
 def borrar_perfil(usuario_id: int) -> None:
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM perfiles_profesionales WHERE usuario_id = :u"), {"u": usuario_id})
+        db.execute(text("DELETE FROM professional_profiles WHERE user_id = :u"), {"u": usuario_id})
         db.commit()
 
 

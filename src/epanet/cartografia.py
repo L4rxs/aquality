@@ -2,7 +2,7 @@
 """
 Datos de la cartografía de la red que salen de la simulación (F24a).
 
-- **Caudal y velocidad por enlace** (``caudales_tuberia``): el caudal medio con
+- **Caudal y velocidad por enlace** (``pipe_flows``): el caudal medio con
   signo de la ventana simulada (L/s; positivo de ``nodo_inicio`` a ``nodo_fin``,
   el sentido en que está dibujada la tubería) y la velocidad media en valor
   absoluto (m/s). El mapa anima el flujo con ellos. Sin simulación no hay fila
@@ -58,7 +58,7 @@ def caudales_medios(results: Any, desde_s: int, hasta_s: int) -> dict[str, tuple
 def red_sin_caudales(db: Session, red_id: int) -> bool:
     """¿La red todavía no tiene ningún caudal guardado?"""
     return (
-        db.execute(text("SELECT NOT EXISTS (SELECT 1 FROM caudales_tuberia WHERE red_id = :r)"), {"r": red_id}).scalar()
+        db.execute(text("SELECT NOT EXISTS (SELECT 1 FROM pipe_flows WHERE network_id = :r)"), {"r": red_id}).scalar()
         is True
     )
 
@@ -69,22 +69,22 @@ def guardar_caudales(
     """Reemplaza los caudales de la red y cambia su ``teselas_version``. No confirma la transacción."""
     from api.core.copia import copiar_filas, crear_tabla_temporal
 
-    db.execute(text("DELETE FROM caudales_tuberia WHERE red_id = :r"), {"r": red_id})
+    db.execute(text("DELETE FROM pipe_flows WHERE network_id = :r"), {"r": red_id})
     if caudales:
         crear_tabla_temporal(db, "_carga_caudales", _COLUMNAS_CAUDALES)
         copiar_filas(db, "_carga_caudales", _COLUMNAS_CAUDALES, ((k, q, v) for k, (q, v) in caudales.items()))
         db.execute(
             text("""
-            INSERT INTO caudales_tuberia (red_id, tuberia_id, caudal_lps, velocidad_ms, simulacion_id)
+            INSERT INTO pipe_flows (network_id, pipe_id, flow_lps, velocity_ms, simulation_id)
             SELECT :r, c.tuberia_id, c.caudal_lps, c.velocidad_ms, :s
               FROM _carga_caudales c
-              JOIN tuberias t ON t.red_id = :r AND t.id = c.tuberia_id
+              JOIN pipes t ON t.network_id = :r AND t.id = c.tuberia_id
         """),
             {"r": red_id, "s": simulacion_id or None},
         )
     db.execute(
         text(
-            "UPDATE redes SET teselas_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
+            "UPDATE networks SET tiles_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
             "WHERE id = :r"
         ),
         {"r": red_id},
@@ -108,17 +108,17 @@ def completar_atributos(db: Session, red_id: int, wn: Any) -> dict[str, int]:
     if enlaces:
         db.execute(
             text("""
-            UPDATE tuberias SET tipo_valvula = COALESCE(tipo_valvula, :tv),
-                                estado_inicial = COALESCE(estado_inicial, :e),
-                                consigna = COALESCE(consigna, :c)
-             WHERE red_id = :r AND id = :id
-               AND (tipo_valvula IS NULL OR estado_inicial IS NULL OR consigna IS NULL)
+            UPDATE pipes SET valve_type = COALESCE(valve_type, :tv),
+                                initial_status = COALESCE(initial_status, :e),
+                                setpoint = COALESCE(setpoint, :c)
+             WHERE network_id = :r AND id = :id
+               AND (valve_type IS NULL OR initial_status IS NULL OR setpoint IS NULL)
         """),
             enlaces,
         )
     if nudos:
         db.execute(
-            text("UPDATE nodos SET etiqueta = :et WHERE red_id = :r AND id = :id AND etiqueta IS NULL"),
+            text("UPDATE nodes SET tag = :et WHERE network_id = :r AND id = :id AND tag IS NULL"),
             nudos,
         )
     return {"enlaces": len(enlaces), "nudos": len(nudos)}

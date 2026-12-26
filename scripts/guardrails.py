@@ -56,7 +56,7 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(r"^alembic/versions/(?!0016_).*\.py$"),
-        re.compile(r"SELECT aq_otorgar_rls\(\)"),
+        re.compile(r"SELECT aq_(otorgar|grant)_rls\(\)"),
         "devuelve a la aplicación permisos que 0016 le quitó (organizaciones): dé GRANT solo a las tablas nuevas",
     ),
 )

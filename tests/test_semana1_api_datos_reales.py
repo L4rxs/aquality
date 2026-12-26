@@ -21,7 +21,9 @@ def _auth(token):
 
 @pytest.fixture
 def ids(db):
-    rows = dict(db.execute(text("SELECT codigo, id FROM redes WHERE codigo IN ('cerete','cienaga_de_oro')")).fetchall())
+    rows = dict(
+        db.execute(text("SELECT code AS codigo, id FROM networks WHERE code IN ('cerete','cienaga_de_oro')")).fetchall()
+    )
     return rows["cerete"], rows["cienaga_de_oro"]
 
 
@@ -29,13 +31,13 @@ class TestAlertas:
     @pytest.fixture
     def alertas(self, db, ids):
         cer, cie = ids
-        nodo_cie = db.execute(text("SELECT id FROM nodos WHERE red_id=:m LIMIT 1"), {"m": cie}).scalar()
+        nodo_cie = db.execute(text("SELECT id FROM nodes WHERE network_id=:m LIMIT 1"), {"m": cie}).scalar()
         creadas = []
         for m, n in ((cer, "BQ_BELLA_VISTA"), (cie, nodo_cie)):
             creadas.append(
                 db.execute(
                     text("""
-                INSERT INTO alertas (red_id, nodo_id, tipo, severidad, descripcion)
+                INSERT INTO alerts (network_id, node_id, type, severity, description)
                 VALUES (:m, :n, 'presion_baja', 'warning', 'test semana1')
                 RETURNING id
             """),
@@ -44,7 +46,7 @@ class TestAlertas:
             )
         db.commit()
         yield creadas
-        db.execute(text("DELETE FROM alertas WHERE id = ANY(:i)"), {"i": creadas})
+        db.execute(text("DELETE FROM alerts WHERE id = ANY(:i)"), {"i": creadas})
         db.commit()
 
     def test_filtra_por_red_y_trae_coordenadas_reales(self, client, admin_token, db, ids, alertas):
@@ -56,7 +58,7 @@ class TestAlertas:
         mia = next(a for a in datos if a["id"] == alertas[0])
         lat, lon = db.execute(
             text("""
-            SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE red_id=:m AND id='BQ_BELLA_VISTA'
+            SELECT ST_Y(geom), ST_X(geom) FROM nodes WHERE network_id=:m AND id='BQ_BELLA_VISTA'
         """),
             {"m": cer},
         ).fetchone()
@@ -71,15 +73,15 @@ class TestCalidad:
         cer, _ = ids
         rid = db.execute(
             text("""
-            INSERT INTO resultados_calidad (red_id, nodo_id, timestamp, cloro_residual,
-                                            edad_agua_horas, cumple_norma)
+            INSERT INTO quality_results (network_id, node_id, timestamp, residual_chlorine,
+                                            water_age_hours, is_compliant)
             VALUES (:m, 'BQ_BELLA_VISTA', :t, NULL, NULL, NULL) RETURNING id
         """),
             {"m": cer, "t": datetime(2099, 1, 1, tzinfo=UTC)},
         ).scalar()
         db.commit()
         yield rid
-        db.execute(text("DELETE FROM resultados_calidad WHERE id=:i"), {"i": rid})
+        db.execute(text("DELETE FROM quality_results WHERE id=:i"), {"i": rid})
         db.commit()
 
     def test_sin_dato_es_null_no_cero(self, client, admin_token, muestra_sin_cloro):
@@ -130,7 +132,7 @@ class TestScadaSimulacionPrevia:
         assert res.status_code == 202, res.text
         cmd_id = res.json()["comando_id"]
         try:
-            mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+            mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
             out = simular_antes_de_operar(
                 comando_id=cmd_id,
                 valvula_id="BOMBA_PTAP",
@@ -147,5 +149,5 @@ class TestScadaSimulacionPrevia:
                 ok = client.post(f"/api/v1/scada/control/comandos/{cmd_id}/aprobar", headers=_auth(admin_token))
                 assert ok.status_code == 200 and ok.json()["estado"] == "ejecutado"
         finally:
-            db.execute(text("DELETE FROM comandos_scada WHERE id = :i"), {"i": cmd_id})
+            db.execute(text("DELETE FROM scada_commands WHERE id = :i"), {"i": cmd_id})
             db.commit()

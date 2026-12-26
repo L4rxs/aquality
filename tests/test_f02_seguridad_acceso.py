@@ -100,13 +100,13 @@ def _roles_de(dependant) -> set:
 
 def _crear_usuario(username: str, password: str, rol: str) -> int:
     with SessionLocal() as db:
-        rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = :r"), {"r": rol}).scalar()
+        rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
         uid = db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
             VALUES (:r, :u, :e, :n, :h, TRUE)
             ON CONFLICT (username) DO UPDATE
-              SET hashed_password = EXCLUDED.hashed_password, rol_id = EXCLUDED.rol_id, activo = TRUE
+              SET hashed_password = EXCLUDED.hashed_password, role_id = EXCLUDED.role_id, is_active = TRUE
             RETURNING id
         """),
             {"r": rol_id, "u": username, "e": f"{username}@test.local", "n": username, "h": hash_password(password)},
@@ -151,7 +151,7 @@ class TestTransversal:
     def test_roles_de_require_role_existen_en_tabla_roles(self, db):
         from api.main import app  # noqa: F401  (importa todos los routers)
 
-        existentes = {r[0] for r in db.execute(text("SELECT nombre FROM roles"))}
+        existentes = {r[0] for r in db.execute(text("SELECT name AS nombre FROM roles"))}
         usados = set(ROLES_USADOS)
         for _, r in _rutas_api():
             usados |= _roles_de(r.dependant)
@@ -174,9 +174,9 @@ class TestTransversal:
         """
         from api.services import visitas as svc
 
-        red_id = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
+        red_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
         nodo = db.execute(
-            text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active ORDER BY id LIMIT 1"),
             {"r": red_id},
         ).scalar()
         from datetime import datetime
@@ -216,7 +216,7 @@ class TestTransversal:
             r = client.post("/api/v1/visitas/enlace", json={"token": token})
             assert r.status_code == 200 and r.json()["nombre"] == "F2 token de visita"
         finally:
-            db.execute(text("DELETE FROM planes_visita WHERE id = :p"), {"p": plan["id"]})
+            db.execute(text("DELETE FROM visit_plans WHERE id = :p"), {"p": plan["id"]})
             db.commit()
 
     def test_websocket_scada_es_la_unica_ruta_ws_y_esta_protegida(self, client):
@@ -386,13 +386,13 @@ class TestSesiones:
     def test_usuario_desactivado_pierde_acceso(self, client):
         tok = tokens_para(self.USUARIO)["access_token"]
         with SessionLocal() as db:
-            db.execute(text("UPDATE usuarios SET activo = FALSE WHERE id = :u"), {"u": self.uid})
+            db.execute(text("UPDATE users SET is_active = FALSE WHERE id = :u"), {"u": self.uid})
             db.commit()
         try:
             assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok}"}).status_code == 401
         finally:
             with SessionLocal() as db:
-                db.execute(text("UPDATE usuarios SET activo = TRUE WHERE id = :u"), {"u": self.uid})
+                db.execute(text("UPDATE users SET is_active = TRUE WHERE id = :u"), {"u": self.uid})
                 db.commit()
 
 
@@ -476,12 +476,12 @@ class TestBitacora:
 
     def test_login_y_fallo_quedan_registrados_con_ip(self, client, db):
         _crear_usuario(self.USUARIO, self.CLAVE, "gerencia")
-        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM bitacora_accesos")).scalar()
+        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
         assert _login(client, self.USUARIO, "incorrecta").status_code == 401
         assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
         filas = db.execute(
             text("""
-            SELECT accion, exito, username, ip FROM bitacora_accesos
+            SELECT action AS accion, succeeded AS exito, username, ip FROM access_logs
             WHERE id > :m AND username = :u ORDER BY id
         """),
             {"m": marca, "u": self.USUARIO},
@@ -500,14 +500,14 @@ class TestBitacora:
         h = {"Authorization": f"Bearer {admin_token}"}
         actual = client.get("/api/v1/auditoria/reglas", headers=h).json()["reglas"][0]
         codigo = actual["codigo"]
-        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM bitacora_accesos")).scalar()
+        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
         body = {k: actual.get(k) for k in ("valor_min", "valor_max", "estado_confirmacion", "articulo", "nota")}
         body["activo"] = actual.get("activo", True)
         r = client.put(f"/api/v1/auditoria/reglas/{codigo}", json=body, headers=h)
         assert r.status_code == 200, r.text
         fila = db.execute(
             text("""
-            SELECT accion, detalle FROM bitacora_accesos WHERE id > :m AND accion = 'regla_editada'
+            SELECT action AS accion, detail AS detalle FROM access_logs WHERE id > :m AND action = 'regla_editada'
         """),
             {"m": marca},
         ).fetchone()

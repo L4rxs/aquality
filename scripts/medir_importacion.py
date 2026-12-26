@@ -116,7 +116,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
         try:
             red_id = db.execute(
                 text("""
-                INSERT INTO redes (codigo, nombre, activo, crs_origen, georreferencia)
+                INSERT INTO networks (code, name, is_active, source_crs, georeference)
                 VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
             """),
                 {"c": codigo, "n": f"Medición {ruta.stem}", "o": crs.crs_origen(geo), "g": json.dumps(geo)},
@@ -153,7 +153,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
             caja = db.execute(
                 text("""
                 SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)), ST_XMax(ST_Extent(geom)),
-                       ST_YMax(ST_Extent(geom)) FROM nodos WHERE red_id = :m
+                       ST_YMax(ST_Extent(geom)) FROM nodes WHERE network_id = :m
             """),
                 {"m": red_id},
             ).one()
@@ -167,15 +167,15 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
             db.rollback()
             if red_id is not None:
                 for tabla in (
-                    "resultados_simulacion",
-                    "confianza_nodo",
-                    "simulaciones",
-                    "nodos",
-                    "tuberias",
-                    "patrones_demanda",
+                    "simulation_results",
+                    "node_confidence",
+                    "simulations",
+                    "nodes",
+                    "pipes",
+                    "demand_patterns",
                 ):
-                    db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})  # noqa: S608
-                db.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
+                    db.execute(text(f"DELETE FROM {tabla} WHERE network_id = :m"), {"m": red_id})  # noqa: S608
+                db.execute(text("DELETE FROM networks WHERE id = :m"), {"m": red_id})
                 db.commit()
             db.close()
     return r

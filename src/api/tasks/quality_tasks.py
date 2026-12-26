@@ -52,10 +52,11 @@ def _simular_red(db, mun_codigo: str, inp: str, ts: datetime) -> int | None:
 
     cfg = db.execute(
         text("""
-        SELECT cloro_dosis_entrada, cloro_min_admisible, constante_decaimiento,
-               cloro_max_admisible, edad_agua_max_horas
-        FROM configuracion_calidad
-        WHERE red_id = (SELECT id FROM redes WHERE codigo = :c)
+        SELECT chlorine_inlet_dose AS cloro_dosis_entrada, chlorine_min_allowed AS cloro_min_admisible,
+               decay_constant AS constante_decaimiento,
+               chlorine_max_allowed AS cloro_max_admisible, max_water_age_hours AS edad_agua_max_horas
+        FROM quality_settings
+        WHERE network_id = (SELECT id FROM networks WHERE code = :c)
     """),
         {"c": mun_codigo},
     ).fetchone()
@@ -93,7 +94,7 @@ def _simular_red(db, mun_codigo: str, inp: str, ts: datetime) -> int | None:
     hora_local = (ts.hour - 5) % 24  # America/Bogota, sin horario de verano
     fila = _fila_de_la_hora([float(x) for x in cloro_df.index], hora_local)
 
-    mun_id = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": mun_codigo}).scalar()
+    mun_id = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": mun_codigo}).scalar()
     if mun_id is None:
         return None
 
@@ -117,8 +118,8 @@ def _simular_red(db, mun_codigo: str, inp: str, ts: datetime) -> int | None:
         )
 
     insert_query = text("""
-        INSERT INTO resultados_calidad
-        (red_id, nodo_id, timestamp, cloro_residual, edad_agua_horas, cumple_norma, tipo_alerta)
+        INSERT INTO quality_results
+        (network_id, node_id, timestamp, residual_chlorine, water_age_hours, is_compliant, alert_type)
         VALUES (:m, :n, :t, :c, :e, :cum, :a)
     """)
     for i in range(0, len(registros), 5000):

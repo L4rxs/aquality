@@ -28,7 +28,7 @@ def _contexto(usuario: dict[str, Any]) -> AbstractContextManager[rls.Contexto]:
 
 def _red_visible(db: Session, red_id: int) -> bool:
     """True si la red existe en el contexto vigente (la RLS oculta las de otras organizaciones)."""
-    return db.execute(text("SELECT 1 FROM redes WHERE id = :r"), {"r": red_id}).first() is not None
+    return db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": red_id}).first() is not None
 
 
 def autorizar(websocket: WebSocket, roles: Sequence[str], red_id: int) -> dict[str, Any]:

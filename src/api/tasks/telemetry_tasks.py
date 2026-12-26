@@ -8,7 +8,7 @@ Dependencias: celery, sqlalchemy, api.core.database
 Descripción:
   Tareas periódicas para el pipeline de telemetría:
 
-  1. Agregación: telemetria_raw → telemetria_promedios (ventanas 5min con date_bin PG14+)
+  1. Agregación: telemetry_raw → telemetry_averages (ventanas 5min con date_bin PG14+)
   2. Fusión Gemelo-Sensor: compara promedios medidos vs simulación más reciente
   3. Alertas por desviación: si |delta| > 15% → INSERT en tabla alertas tipo 'desviacion_telemetria'
   4. Limpieza: elimina datos crudos > 7 días de antigüedad
@@ -44,13 +44,13 @@ def agregar_fusionar_telemetria():
     Pipeline periódico (cada 5 min vía Celery Beat):
 
     Paso 1 — Agregación:
-        Agrupa telemetria_raw (últimos 10 min, calidad='valido')
+        Agrupa telemetry_raw (últimos 10 min, calidad='valido')
         en ventanas fijas de 5 min usando date_bin() (PG14+).
-        Inserta promedios en telemetria_promedios.
+        Inserta promedios en telemetry_averages.
 
     Paso 2 — Fusión Gemelo-Sensor:
-        Compara promedios medidos (telemetria_promedios, última hora)
-        con la simulación más reciente (resultados_simulacion).
+        Compara promedios medidos (telemetry_averages, última hora)
+        con la simulación más reciente (simulation_results).
         Usa LEFT JOIN LATERAL para evitar queries N+1.
 
     Paso 3 — Alertas por desviación:
@@ -72,28 +72,28 @@ def agregar_fusionar_telemetria():
         # 7.5-hardening: UPSERT Idempotente
         db.execute(
             text("""
-            INSERT INTO telemetria_promedios
-                (red_id, nodo_id, ventana_inicio, ventana_fin,
-                 tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+            INSERT INTO telemetry_averages
+                (network_id, node_id, window_start, window_end,
+                 sensor_type, mean_value, min_value, max_value, samples)
             SELECT
-                red_id,
-                nodo_id,
+                network_id,
+                node_id,
                 date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_ini,
                 date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_fin,
-                tipo_sensor,
-                AVG(valor),
-                MIN(valor),
-                MAX(valor),
+                sensor_type,
+                AVG(value),
+                MIN(value),
+                MAX(value),
                 COUNT(*)
-            FROM telemetria_raw
+            FROM telemetry_raw
             WHERE timestamp > NOW() - INTERVAL '10 minutes'
-              AND calidad_dato = 'valido'
-            GROUP BY red_id, nodo_id, v_ini, v_fin, tipo_sensor
-            ON CONFLICT (red_id, nodo_id, tipo_sensor, ventana_inicio) DO UPDATE SET
-                valor_prom = EXCLUDED.valor_prom,
-                valor_min = EXCLUDED.valor_min,
-                valor_max = EXCLUDED.valor_max,
-                muestras = EXCLUDED.muestras
+              AND data_quality = 'valido'
+            GROUP BY network_id, node_id, v_ini, v_fin, sensor_type
+            ON CONFLICT (network_id, node_id, sensor_type, window_start) DO UPDATE SET
+                mean_value = EXCLUDED.mean_value,
+                min_value = EXCLUDED.min_value,
+                max_value = EXCLUDED.max_value,
+                samples = EXCLUDED.samples
         """)
         )
         db.commit()
@@ -104,25 +104,25 @@ def agregar_fusionar_telemetria():
         # -----------------------------------------------------------------
         # JOIN por (red, nodo, hora): cada promedio medido se compara
         # con la presión simulada de su misma hora.
-        # Solo tipo_sensor='presion' (la variable comparable con resultados_simulacion.presion).
+        # Solo tipo_sensor='presion' (la variable comparable con simulation_results.presion).
         alertas = 0
 
         rows = db.execute(
             text("""
             SELECT
-                p.red_id,
-                p.nodo_id,
-                p.valor_prom AS medido,
-                r.presion    AS simulado
-            FROM telemetria_promedios p
+                p.network_id AS red_id,
+                p.node_id AS nodo_id,
+                p.mean_value AS medido,
+                r.pressure    AS simulado
+            FROM telemetry_averages p
             -- Cruce temporal exacto (R3): la hora simulada que contiene la
             -- ventana medida, no "la última fila simulada" del nodo.
-            LEFT JOIN resultados_simulacion r
-                ON r.nodo_id = p.nodo_id
-               AND r.red_id = p.red_id
-               AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
-            WHERE p.ventana_fin > NOW() - INTERVAL '1 hour'
-              AND p.tipo_sensor = 'presion'
+            LEFT JOIN simulation_results r
+                ON r.node_id = p.node_id
+               AND r.network_id = p.network_id
+               AND r.timestamp = date_bin('1 hour', p.window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')
+            WHERE p.window_end > NOW() - INTERVAL '1 hour'
+              AND p.sensor_type = 'presion'
         """)
         ).fetchall()
 
@@ -148,9 +148,9 @@ def agregar_fusionar_telemetria():
         if alert_params:
             db.execute(
                 text("""
-                    INSERT INTO alertas
-                        (red_id, nodo_id, tipo, severidad,
-                         descripcion, accion_sugerida, origen)
+                    INSERT INTO alerts
+                        (network_id, node_id, type, severity,
+                         description, suggested_action, origin)
                     VALUES
                         (:m, :n, 'desviacion_telemetria', 'alta',
                          :desc, 'Verificar sensor o fuga física', 'telemetria')
@@ -173,10 +173,10 @@ def agregar_fusionar_telemetria():
 @shared_task(name="api.tasks.telemetry_tasks.limpiar_telemetria_raw")
 def limpiar_telemetria_raw():
     """
-    Elimina registros de telemetria_raw con más de 7 días de antigüedad.
+    Elimina registros de telemetry_raw con más de 7 días de antigüedad.
 
     Ejecutar diariamente vía Celery Beat.
-    Los datos relevantes ya fueron agregados en telemetria_promedios (retención 2 años).
+    Los datos relevantes ya fueron agregados en telemetry_averages (retención 2 años).
 
     Returns:
         dict: {"eliminados": N, "timestamp": "ISO-8601"}
@@ -186,7 +186,7 @@ def limpiar_telemetria_raw():
     with sesion_de_tarea() as db:
         result = db.execute(
             text("""
-            DELETE FROM telemetria_raw
+            DELETE FROM telemetry_raw
             WHERE timestamp < NOW() - INTERVAL '7 days'
         """)
         )

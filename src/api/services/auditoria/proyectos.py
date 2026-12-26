@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 from api.schemas.auditoria import ReglaIn
 from api.services import firma
@@ -43,7 +44,11 @@ def _f(v: Any) -> float | None:
 
 def proyecto(db: Session, pid: int) -> dict[str, Any]:
     """Fila del proyecto; 404 si no existe."""
-    row = db.execute(text("SELECT * FROM auditoria_proyectos WHERE id = :i"), {"i": pid}).mappings().first()
+    row = (
+        db.execute(text(f"SELECT {columns('audit_projects')} FROM audit_projects WHERE id = :i"), {"i": pid})
+        .mappings()
+        .first()
+    )
     if not row:
         raise ErrorDeDominio(404, "Proyecto de auditoría no encontrado")
     return dict(row)
@@ -62,14 +67,16 @@ def listar(db: Session) -> dict[str, Any]:
     rows = (
         db.execute(
             text("""
-        SELECT p.id, p.nombre, p.tipo, p.estado, p.red_objetivo_id, m.nombre AS red_existente,
-               p.n_nodos, p.n_tuberias, p.crs_origen, p.creado_en,
-               r.id AS run_id, r.estado AS run_estado, r.veredicto
-        FROM auditoria_proyectos p
-        LEFT JOIN redes m ON m.id = p.red_objetivo_id
-        LEFT JOIN LATERAL (SELECT id, estado, veredicto FROM auditoria_corridas WHERE project_id = p.id
-                           ORDER BY iniciado_en DESC LIMIT 1) r ON true
-        ORDER BY p.creado_en DESC
+        SELECT p.id, p.name AS nombre, p.type AS tipo, p.status AS estado, p.target_network_id AS red_objetivo_id,
+               m.name AS red_existente,
+               p.node_count AS n_nodos, p.pipe_count AS n_tuberias, p.source_crs AS crs_origen,
+               p.created_at AS creado_en,
+               r.id AS run_id, r.status AS run_estado, r.verdict AS veredicto
+        FROM audit_projects p
+        LEFT JOIN networks m ON m.id = p.target_network_id
+        LEFT JOIN LATERAL (SELECT id, status, verdict FROM audit_runs WHERE project_id = p.id
+                           ORDER BY started_at DESC LIMIT 1) r ON true
+        ORDER BY p.created_at DESC
     """)
         )
         .mappings()
@@ -83,14 +90,19 @@ def detalle(db: Session, pid: int) -> dict[str, Any]:
     p = proyecto(db, pid)
     run = (
         db.execute(
-            text("SELECT * FROM auditoria_corridas WHERE project_id = :i ORDER BY iniciado_en DESC LIMIT 1"), {"i": pid}
+            text(
+                f"SELECT {columns('audit_runs')} FROM audit_runs WHERE project_id = :i ORDER BY started_at DESC LIMIT 1"
+            ),
+            {"i": pid},
         )
         .mappings()
         .first()
     )
     red = None
     if p["red_objetivo_id"]:
-        red = db.execute(text("SELECT nombre FROM redes WHERE id = :m"), {"m": p["red_objetivo_id"]}).scalar()
+        red = db.execute(
+            text("SELECT name AS nombre FROM networks WHERE id = :m"), {"m": p["red_objetivo_id"]}
+        ).scalar()
     p.pop("archivo_ruta", None)
     p["creado_en"] = p["creado_en"].isoformat()
     p["red_existente"] = red
@@ -120,7 +132,7 @@ def confirmar_empalmes(
         demanda = [{**d, "confirmado": d["nodo"] in set(demanda_reemplazada)} for d in demanda]
     db.execute(
         text(
-            "UPDATE auditoria_proyectos SET empalmes = CAST(:e AS jsonb), demanda_existente = CAST(:d AS jsonb) WHERE id = :i"
+            "UPDATE audit_projects SET connections = CAST(:e AS jsonb), existing_demand = CAST(:d AS jsonb) WHERE id = :i"
         ),
         {"e": json.dumps(empalmes), "d": json.dumps(demanda), "i": pid},
     )
@@ -142,16 +154,14 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
     if p["tipo"] == "ampliacion" and not any(e.get("confirmado") for e in p["empalmes"]):
         raise ErrorDeDominio(422, "Confirme al menos un empalme con la red existente")
     run_id = db.execute(
-        text(
-            "INSERT INTO auditoria_corridas (project_id, estado, iniciado_por) VALUES (:p, 'pendiente', :u) RETURNING id"
-        ),
+        text("INSERT INTO audit_runs (project_id, status, started_by) VALUES (:p, 'pendiente', :u) RETURNING id"),
         {"p": pid, "u": usuario_id},
     ).scalar_one()
 
     def _vincular(task_id: str) -> None:
-        db.execute(text("UPDATE auditoria_corridas SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
+        db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
 
-    # F3: el run, su task_id y el registro en tareas_async se confirman juntos
+    # F3: el run, su task_id y el registro en async_tasks se confirman juntos
     # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
     try:
         task_id = encolar(
@@ -171,7 +181,10 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
 def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenario: str | None) -> dict[str, Any]:
     """Auditoría con sus hallazgos (los que incumplen primero), con filtros opcionales."""
     run = (
-        db.execute(text("SELECT * FROM auditoria_corridas WHERE id = :r AND project_id = :p"), {"r": run_id, "p": pid})
+        db.execute(
+            text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :r AND project_id = :p"),
+            {"r": run_id, "p": pid},
+        )
         .mappings()
         .first()
     )
@@ -180,18 +193,18 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
     filtro = ""
     params: dict[str, Any] = {"r": run_id}
     if severidad:
-        filtro += " AND severidad = :s"
+        filtro += " AND severity = :s"
         params["s"] = severidad
     if escenario:
-        filtro += " AND escenario = :e"
+        filtro += " AND scenario = :e"
         params["e"] = escenario
     hallazgos = (
         db.execute(
             text(f"""
-        SELECT escenario, regla_codigo, articulo, tipo_fuente, severidad, elemento_tipo, elemento_id,
-               valor, limite, unidad, hora, mensaje, lon, lat
-        FROM auditoria_hallazgos WHERE run_id = :r {filtro}
-        ORDER BY CASE severidad WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, escenario, elemento_id
+        SELECT scenario AS escenario, rule_code AS regla_codigo, article AS articulo, source_type AS tipo_fuente, severity AS severidad, element_type AS elemento_tipo, element_id AS elemento_id,
+               value AS valor, limit_value AS limite, unit AS unidad, hour AS hora, message AS mensaje, lon, lat
+        FROM audit_findings WHERE run_id = :r {filtro}
+        ORDER BY CASE severity WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, scenario, element_id
     """),
             params,
         )
@@ -237,8 +250,9 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     proyecto(db, pid)  # 404 si el proyecto no existe
     run = db.execute(
         text("""
-        SELECT id, pdf_ruta, pdf_sha256, huella_sha256, id_visible FROM auditoria_corridas
-        WHERE project_id = :p AND estado = 'completado' ORDER BY completado_en DESC LIMIT 1
+        SELECT id, pdf_path AS pdf_ruta, pdf_sha256, fingerprint_sha256 AS huella_sha256,
+               public_id AS id_visible FROM audit_runs
+        WHERE project_id = :p AND status = 'completado' ORDER BY completed_at DESC LIMIT 1
     """),
         {"p": pid},
     ).fetchone()
@@ -323,10 +337,10 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
             )
     row = db.execute(
         text("""
-        UPDATE auditoria_reglas SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,
-               articulo = COALESCE(:art, articulo), nota = COALESCE(:nota, nota), activo = :act,
-               aviso_revision = NULL, version = version + 1, actualizado_por = :u, actualizado_en = NOW()
-        WHERE codigo = :c RETURNING codigo, version
+        UPDATE audit_rules SET min_value = :vmin, max_value = :vmax, confirmation_status = :est,
+               article = COALESCE(:art, article), note = COALESCE(:nota, note), is_active = :act,
+               review_notice = NULL, version = version + 1, updated_by = :u, updated_at = NOW()
+        WHERE code = :c RETURNING code AS codigo, version
     """),
         {
             "vmin": body.valor_min,
@@ -355,9 +369,10 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
         return firmado
     row = db.execute(
         text("""
-        SELECT r.id, r.veredicto, r.completado_en, r.pdf_sha256, p.nombre, p.archivo_sha256
-        FROM auditoria_corridas r JOIN auditoria_proyectos p ON p.id = r.project_id
-        WHERE r.huella_sha256 = :h AND r.estado = 'completado'
+        SELECT r.id, r.verdict AS veredicto, r.completed_at AS completado_en, r.pdf_sha256, p.name AS nombre,
+               p.file_sha256 AS archivo_sha256
+        FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
+        WHERE r.fingerprint_sha256 = :h AND r.status = 'completado'
     """),
         {"h": huella.lower()},
     ).fetchone()

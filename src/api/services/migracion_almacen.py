@@ -48,8 +48,8 @@ def claves_firmadas(conn: Any) -> set[str]:
     """Claves de los PDF firmados o anulados (documentos que fueron firmados)."""
     filas = conn.execute(
         text("""
-        SELECT pdf_firmado_ruta FROM documentos_firmados
-         WHERE estado IN ('firmado', 'anulado') AND pdf_firmado_ruta IS NOT NULL
+        SELECT signed_pdf_path AS pdf_firmado_ruta FROM signed_documents
+         WHERE status IN ('firmado', 'anulado') AND signed_pdf_path IS NOT NULL
     """)
     ).scalars()
     return {c for c in (documentos.clave_de(r) for r in filas) if c}
@@ -60,7 +60,7 @@ def adoptar_modelos(engine: Engine) -> list[str]:
     from api.services.modelos import ModelStore
 
     with engine.connect() as conn:
-        redes = [r[0] for r in conn.execute(text("SELECT codigo FROM redes WHERE modelo_version_id IS NULL"))]
+        redes = [r[0] for r in conn.execute(text("SELECT code AS codigo FROM networks WHERE model_version_id IS NULL"))]
     adoptadas = []
     for codigo in redes:
         with engine.begin() as conn:

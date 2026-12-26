@@ -78,13 +78,13 @@ class TestMissingMeasures:
     def test_empty_measures_are_stored_as_null(self, db, tmp_path):
         inp = tmp_path / "con_valvula.inp"
         inp.write_bytes(self.WITH_VALVE)
-        db.execute(text("INSERT INTO redes (nombre, codigo) VALUES ('E0p medidas', 'e0p_medidas')"))
+        db.execute(text("INSERT INTO networks (name, code) VALUES ('E0p medidas', 'e0p_medidas')"))
         importer.importar(str(inp), "e0p_medidas", db=db)
         rows = db.execute(
             text("""
-            SELECT t.tipo, count(*), count(longitud_m), count(diametro_mm), count(diametro_pulgadas), count(rugosidad)
-              FROM tuberias t JOIN redes r ON r.id = t.red_id
-             WHERE r.codigo = 'e0p_medidas' GROUP BY t.tipo ORDER BY t.tipo
+            SELECT t.type AS tipo, count(*), count(length_m), count(diameter_mm), count(diameter_in), count(roughness)
+              FROM pipes t JOIN networks r ON r.id = t.network_id
+             WHERE r.code = 'e0p_medidas' GROUP BY t.type ORDER BY t.type
         """)
         ).all()
         assert [tuple(r) for r in rows] == [
@@ -433,7 +433,9 @@ def test_migracion_0003_marca_cereté_como_demostracion(db):
 
     filas = dict(
         db.execute(
-            text("SELECT codigo, es_demostracion FROM redes WHERE codigo IN ('cerete', 'red_cerete_profesional_v9')")
+            text(
+                "SELECT code AS codigo, is_demo AS es_demostracion FROM networks WHERE code IN ('cerete', 'red_cerete_profesional_v9')"
+            )
         ).all()
     )
     assert filas and all(filas.values())

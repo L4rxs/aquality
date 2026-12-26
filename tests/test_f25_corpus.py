@@ -141,7 +141,7 @@ def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
     try:
         red_id = db.execute(
             text("""
-            INSERT INTO redes (codigo, nombre, activo, crs_origen, georreferencia)
+            INSERT INTO networks (code, name, is_active, source_crs, georeference)
             VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
         """),
             {"c": codigo, "n": f"Corpus {ident}", "o": crs.crs_origen(geo), "g": json.dumps(geo)},
@@ -150,15 +150,16 @@ def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
         assert r["nodos"] == len(leido.wn.node_name_list)
         assert r["tuberias"] == len(leido.wn.link_name_list)
         caja = db.execute(
-            text("SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)) FROM nodos WHERE red_id = :m"),
+            text("SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)) FROM nodes WHERE network_id = :m"),
             {"m": red_id},
         ).one()
         assert caja[0] == pytest.approx(-75.90, abs=0.01) and caja[1] == pytest.approx(8.74, abs=0.05)
         # Las capas vectoriales de Martin (mvt_nodos / mvt_tuberias) muestran la red completa
         assert (
-            db.execute(text("SELECT count(*) FROM mvt_nodos WHERE red_id = :m"), {"m": red_id}).scalar() == r["nodos"]
+            db.execute(text("SELECT count(*) FROM mvt_nodes WHERE network_id = :m"), {"m": red_id}).scalar()
+            == r["nodos"]
         )
-        assert db.execute(text("SELECT count(*) FROM mvt_tuberias WHERE red_id = :m"), {"m": red_id}).scalar()
+        assert db.execute(text("SELECT count(*) FROM mvt_pipes WHERE network_id = :m"), {"m": red_id}).scalar()
     finally:
         db.rollback()
 

@@ -85,7 +85,7 @@ def validar_modificaciones(modificaciones: list[ModificacionCreate]) -> None:
 def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[str, Any]:
     """Crea el escenario en ``borrador`` con sus modificaciones y devuelve su resumen."""
     fila = db.execute(
-        text("SELECT id, codigo FROM redes WHERE codigo = :cod"),
+        text("SELECT id, code AS codigo FROM networks WHERE code = :cod"),
         {"cod": data.red_codigo},
     ).fetchone()
     if not fila:
@@ -99,11 +99,11 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
 
     escenario_id, creado_en = db.execute(
         text("""
-            INSERT INTO escenarios
-                (red_id, nombre, descripcion, estado, creado_por, creado_en)
+            INSERT INTO scenarios
+                (network_id, name, description, status, created_by, created_at)
             VALUES
                 (:mun_id, :nombre, :desc, 'borrador', :usuario_id, NOW())
-            RETURNING id, creado_en
+            RETURNING id, created_at AS creado_en
         """),
         {"mun_id": fila[0], "nombre": data.nombre, "desc": data.descripcion, "usuario_id": usuario["id"]},
     ).one()
@@ -111,8 +111,8 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
     for mod in data.modificaciones:
         db.execute(
             text("""
-                INSERT INTO modificaciones_escenario
-                    (escenario_id, tipo, elemento_id, parametros, descripcion, creada_en)
+                INSERT INTO scenario_changes
+                    (scenario_id, type, element_id, parameters, description, created_at)
                 VALUES
                     (:esc_id, :tipo, :elem_id, CAST(:params AS jsonb), :desc_mod, NOW())
             """),
@@ -147,21 +147,21 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
 def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> list[dict[str, Any]]:
     """Escenarios de la red, el más reciente primero; lista vacía si no hay."""
     consulta = """
-        SELECT e.id, e.nombre, e.descripcion, m.codigo, e.estado,
-               COUNT(me.id) as num_mods, e.creado_en, e.simulado_en
-        FROM escenarios e
-        JOIN redes m ON e.red_id = m.id
-        LEFT JOIN modificaciones_escenario me ON e.id = me.escenario_id
-        WHERE m.codigo = :codigo
+        SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
+               COUNT(me.id) as num_mods, e.created_at AS creado_en, e.simulated_at AS simulado_en
+        FROM scenarios e
+        JOIN networks m ON e.network_id = m.id
+        LEFT JOIN scenario_changes me ON e.id = me.scenario_id
+        WHERE m.code = :codigo
     """
     params: dict[str, Any] = {"codigo": codigo_red, "limite": limite}
     if estado:
-        consulta += " AND e.estado = :estado"
+        consulta += " AND e.status = :estado"
         params["estado"] = estado
     consulta += """
-        GROUP BY e.id, e.nombre, e.descripcion, m.codigo, e.estado,
-                 e.creado_en, e.simulado_en
-        ORDER BY e.creado_en DESC
+        GROUP BY e.id, e.name, e.description, m.code, e.status,
+                 e.created_at, e.simulated_at
+        ORDER BY e.created_at DESC
         LIMIT :limite
     """
     return [
@@ -193,14 +193,15 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
     """Los 50 nodos con peor Δ de presión y el resumen con semáforo."""
     filas = db.execute(
         text("""
-            SELECT r.nodo_id, r.hora_simulacion, r.presion_base_mca,
-                   r.presion_modificada_mca, r.presion_delta_mca, r.alerta_generada,
+            SELECT r.node_id AS nodo_id, r.simulation_hour AS hora_simulacion, r.base_pressure_mwc AS presion_base_mca,
+                   r.modified_pressure_mwc AS presion_modificada_mca, r.pressure_delta_mwc AS presion_delta_mca,
+                   r.raised_alert AS alerta_generada,
                    ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
-            FROM resultados_escenario r
-            JOIN escenarios e ON e.id = r.escenario_id
-            LEFT JOIN nodos n ON n.red_id = e.red_id AND n.id = r.nodo_id
-            WHERE r.escenario_id = :id
-            ORDER BY r.presion_delta_mca ASC
+            FROM scenario_results r
+            JOIN scenarios e ON e.id = r.scenario_id
+            LEFT JOIN nodes n ON n.network_id = e.network_id AND n.id = r.node_id
+            WHERE r.scenario_id = :id
+            ORDER BY r.pressure_delta_mwc ASC
             LIMIT 50
         """),
         {"id": escenario_id},
@@ -222,17 +223,17 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
     stats = db.execute(
         text("""
             SELECT
-                COUNT(DISTINCT nodo_id) as total_nodos,
-                COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca > 0) as nodos_mejoran,
-                COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca <= 0) -
-                    COUNT(DISTINCT nodo_id) FILTER (WHERE alerta_generada) as nodos_leve,
+                COUNT(DISTINCT node_id) as total_nodos,
+                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as nodos_mejoran,
+                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc <= 0) -
+                    COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as nodos_leve,
                 -- Crítico = caída de CAIDA_CRITICA_OPERACION (auditoria_reglas), marcada al simular
-                COUNT(DISTINCT nodo_id) FILTER (WHERE alerta_generada) as nodos_criticos,
-                MIN(presion_delta_mca) as delta_min,
-                MAX(presion_delta_mca) as delta_max,
-                ROUND(AVG(presion_delta_mca)::numeric, 2) as delta_promedio
-            FROM resultados_escenario
-            WHERE escenario_id = :id
+                COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as nodos_criticos,
+                MIN(pressure_delta_mwc) as delta_min,
+                MAX(pressure_delta_mwc) as delta_max,
+                ROUND(AVG(pressure_delta_mwc)::numeric, 2) as delta_promedio
+            FROM scenario_results
+            WHERE scenario_id = :id
         """),
         {"id": escenario_id},
     ).fetchone()
@@ -254,10 +255,10 @@ def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
     """Escenario con sus modificaciones y, si está completado, resultados y resumen."""
     esc = db.execute(
         text("""
-            SELECT e.id, e.nombre, e.descripcion, m.codigo, e.estado,
-                   e.creado_en, e.simulado_en, e.notas_resultado
-            FROM escenarios e
-            JOIN redes m ON e.red_id = m.id
+            SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
+                   e.created_at AS creado_en, e.simulated_at AS simulado_en, e.result_notes AS notas_resultado
+            FROM scenarios e
+            JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
         """),
         {"id": escenario_id},
@@ -267,9 +268,9 @@ def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
 
     mods = db.execute(
         text("""
-            SELECT tipo, elemento_id, parametros, descripcion
-            FROM modificaciones_escenario
-            WHERE escenario_id = :id
+            SELECT type AS tipo, element_id AS elemento_id, parameters AS parametros, description AS descripcion
+            FROM scenario_changes
+            WHERE scenario_id = :id
             ORDER BY id
         """),
         {"id": escenario_id},
@@ -309,17 +310,17 @@ def tuberias_para_cierre(
     de toda la red. La geometría viaja solo con ``geometria=True`` y, si se
     dan ``ids``, solo de esas tuberías (la elegida y las que cierra el análisis).
     """
-    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": red_id}).first():
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
         raise ErrorDeDominio(404, f"La red {red_id} no existe")
     columna_geom = "ST_AsGeoJSON(geom)::json" if geometria else "NULL::json"
     filtro_ids = "AND id = ANY(:ids)" if ids else ""
     filas = (
         db.execute(
             text(f"""
-        SELECT id, nodo_inicio, nodo_fin, diametro_mm, longitud_m, material,
+        SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin, diameter_mm AS diametro_mm, length_m AS longitud_m, material,
                {columna_geom} AS geometria
-          FROM tuberias
-         WHERE red_id = :red AND activo AND COALESCE(tipo, 'pipe') = 'pipe' {filtro_ids}
+          FROM pipes
+         WHERE network_id = :red AND is_active AND COALESCE(type, 'pipe') = 'pipe' {filtro_ids}
          ORDER BY id
     """),
             {"red": red_id, "ids": ids or []},
@@ -350,13 +351,13 @@ def tuberias_para_cierre(
 
 def encolar_cierre(db: Session, red_id: int, tuberia_id: str, usuario: dict[str, Any]) -> dict[str, Any]:
     """Valida la tubería y encola el análisis de cierre en ``simulacion_interactiva``."""
-    red = db.execute(text("SELECT id, codigo FROM redes WHERE id = :id"), {"id": red_id}).first()
+    red = db.execute(text("SELECT id, code AS codigo FROM networks WHERE id = :id"), {"id": red_id}).first()
     if not red:
         raise ErrorDeDominio(404, f"La red {red_id} no existe")
     tubo = db.execute(
         text("""
-        SELECT COALESCE(tipo, 'pipe') FROM tuberias
-         WHERE red_id = :red AND id = :tub AND activo
+        SELECT COALESCE(type, 'pipe') FROM pipes
+         WHERE network_id = :red AND id = :tub AND is_active
     """),
         {"red": red_id, "tub": tuberia_id},
     ).first()
@@ -393,9 +394,9 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
     """
     esc = db.execute(
         text("""
-            SELECT e.id, e.estado, e.red_id, m.codigo
-            FROM escenarios e
-            JOIN redes m ON e.red_id = m.id
+            SELECT e.id, e.status AS estado, e.network_id AS red_id, m.code AS codigo
+            FROM scenarios e
+            JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
         """),
         {"id": escenario_id},
@@ -411,12 +412,12 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
             estados_permitidos=ESTADOS_SIMULABLES,
         )
 
-    db.execute(text("UPDATE escenarios SET estado = 'simulando' WHERE id = :id"), {"id": escenario_id})
+    db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :id"), {"id": escenario_id})
     db.commit()
     try:
         from core.tareas import encolar
 
-        # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
+        # F3: registro en async_tasks antes de enviar; la cola la decide task_routes
         task_id = encolar(
             db,
             "api.tasks.scenarios.run_scenario_simulation",
@@ -431,7 +432,7 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
             },
         )
     except Exception as exc:
-        db.execute(text("UPDATE escenarios SET estado = 'borrador' WHERE id = :id"), {"id": escenario_id})
+        db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :id"), {"id": escenario_id})
         db.commit()
         logger.error("Error encolando tarea de simulación para escenario %d: %s", escenario_id, exc)
         raise ErrorDeDominio(503, "No se pudo encolar la simulación", error_code="SCENARIO_TASK_ERROR") from exc
@@ -448,7 +449,7 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
 
 def eliminar(db: Session, escenario_id: int, usuario: dict[str, Any]) -> None:
     """Elimina el escenario (las modificaciones y resultados caen por CASCADE); no si está simulando."""
-    esc = db.execute(text("SELECT id, estado FROM escenarios WHERE id = :id"), {"id": escenario_id}).fetchone()
+    esc = db.execute(text("SELECT id, status AS estado FROM scenarios WHERE id = :id"), {"id": escenario_id}).fetchone()
     if not esc:
         raise _no_encontrado(escenario_id)
     if esc[1] == "simulando":
@@ -458,6 +459,6 @@ def eliminar(db: Session, escenario_id: int, usuario: dict[str, Any]) -> None:
             error_code="SCENARIO_SIMULATING",
             sugerencia="Espere a que finalice la simulación o reporte el error",
         )
-    db.execute(text("DELETE FROM escenarios WHERE id = :id"), {"id": escenario_id})
+    db.execute(text("DELETE FROM scenarios WHERE id = :id"), {"id": escenario_id})
     db.commit()
     logger.info("Escenario eliminado: id=%d usuario=%s", escenario_id, usuario.get("username"))

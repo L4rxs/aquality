@@ -11,8 +11,8 @@ Se compara desde el catálogo de PostgreSQL, sin depender de la versión de
 - restricciones, índices, definiciones de vistas, funciones y triggers;
 - comentarios de tablas y columnas;
 - secuencias (parámetros y valor actual);
-- datos de todas las tablas con filas (semillas: `roles`, `auditoria_reglas`,
-  `plantillas_reportes`, `redes`, …), fila por fila.
+- datos de todas las tablas con filas (semillas: `roles`, `audit_rules`,
+  `report_templates`, `redes`, …), fila por fila.
 
 Fuera de la comparación, a propósito:
 - los objetos de extensiones (PostGIS, topology), que los crea la extensión;

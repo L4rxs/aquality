@@ -266,11 +266,12 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
         row = db.execute(
             text("""
             SELECT u.id, u.username, u.email, u.hashed_password,
-                   u.rol_id, u.activo AND o.activa AS activo, r.nombre as rol_nombre, u.debe_cambiar_password,
-                   u.organizacion_id
-            FROM usuarios u
-            JOIN organizaciones o ON o.id = u.organizacion_id
-            LEFT JOIN roles r ON u.rol_id = r.id
+                   u.role_id AS rol_id, u.is_active AND o.is_active AS activo, r.name as rol_nombre,
+                   u.must_change_password AS debe_cambiar_password,
+                   u.organization_id AS organizacion_id
+            FROM users u
+            JOIN organizations o ON o.id = u.organization_id
+            LEFT JOIN roles r ON u.role_id = r.id
             WHERE u.username = :uname OR u.email = :uname
         """),
             {"uname": username},
@@ -405,10 +406,11 @@ def usuario_desde_token(token: str | None) -> dict[str, Any]:
     with sesion_de_sistema() as db:
         user = db.execute(
             text("""
-            SELECT u.id, u.username, u.email, u.rol_id, u.activo, u.debe_cambiar_password,
-                   u.organizacion_id, o.activa AS organizacion_activa
-            FROM usuarios u
-            JOIN organizaciones o ON o.id = u.organizacion_id
+            SELECT u.id, u.username, u.email, u.role_id AS rol_id, u.is_active AS activo,
+                   u.must_change_password AS debe_cambiar_password,
+                   u.organization_id AS organizacion_id, o.is_active AS organizacion_activa
+            FROM users u
+            JOIN organizations o ON o.id = u.organization_id
             WHERE u.username = :u
         """),
             {"u": username},
@@ -457,8 +459,8 @@ def rol_de_usuario(usuario_id: int) -> str | None:
     with sesion_de_tarea() as db:
         return db.execute(
             text("""
-            SELECT r.nombre FROM roles r
-            JOIN usuarios u ON u.rol_id = r.id
+            SELECT r.name AS nombre FROM roles r
+            JOIN users u ON u.role_id = r.id
             WHERE u.id = :uid
         """),
             {"uid": usuario_id},
@@ -468,7 +470,7 @@ def rol_de_usuario(usuario_id: int) -> str | None:
 def instalacion_de_una_organizacion() -> bool:
     """True si la instalación tiene una sola organización (todos los contadores son suyos)."""
     with sesion_de_sistema() as db:
-        return db.execute(text("SELECT aq_org_unica()")).scalar() is not None
+        return db.execute(text("SELECT aq_single_org()")).scalar() is not None
 
 
 def cuentas_solo_de(valores: list[str], organizacion_id: int) -> set[str]:
@@ -485,9 +487,9 @@ def cuentas_solo_de(valores: list[str], organizacion_id: int) -> set[str]:
             text("""
                 SELECT v.valor
                   FROM unnest(CAST(:valores AS text[])) AS v(valor)
-                  JOIN usuarios u ON lower(u.username) = v.valor OR lower(u.email) = v.valor
+                  JOIN users u ON lower(u.username) = v.valor OR lower(u.email) = v.valor
                  GROUP BY v.valor
-                HAVING bool_and(u.organizacion_id = :org)
+                HAVING bool_and(u.organization_id = :org)
             """),
             {"valores": valores, "org": organizacion_id},
         )
@@ -503,10 +505,10 @@ def rol_vigente(db: Session, usuario_id: int) -> str | None:
     """
     return db.execute(
         text("""
-        SELECT r.nombre FROM usuarios u
-        JOIN roles r ON r.id = u.rol_id
-        JOIN organizaciones o ON o.id = u.organizacion_id
-        WHERE u.id = :uid AND u.activo AND o.activa AND NOT COALESCE(u.debe_cambiar_password, FALSE)
+        SELECT r.name AS nombre FROM users u
+        JOIN roles r ON r.id = u.role_id
+        JOIN organizations o ON o.id = u.organization_id
+        WHERE u.id = :uid AND u.is_active AND o.is_active AND NOT COALESCE(u.must_change_password, FALSE)
     """),
         {"uid": usuario_id},
     ).scalar()

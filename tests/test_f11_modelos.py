@@ -147,16 +147,16 @@ class TestPromocionAtomica:
             assert ruta_activa(RED).read_bytes() == contenido
 
     def test_historial_no_se_modifica(self, db):
-        vid = db.execute(text("SELECT id FROM modelos_version ORDER BY id LIMIT 1")).scalar()
+        vid = db.execute(text("SELECT id FROM model_versions ORDER BY id LIMIT 1")).scalar()
         assert vid is not None
         with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
-            db.execute(text("UPDATE modelos_version SET sha256 = repeat('0', 64) WHERE id = :i"), {"i": vid})
+            db.execute(text("UPDATE model_versions SET sha256 = repeat('0', 64) WHERE id = :i"), {"i": vid})
         db.rollback()
         with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
-            db.execute(text("UPDATE modelos_version SET origen = 'reemplazo' WHERE id = :i"), {"i": vid})
+            db.execute(text("UPDATE model_versions SET origin = 'reemplazo' WHERE id = :i"), {"i": vid})
         db.rollback()
         with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
-            db.execute(text("UPDATE modelos_version SET numero = numero + 100 WHERE id = :i"), {"i": vid})
+            db.execute(text("UPDATE model_versions SET number = number + 100 WHERE id = :i"), {"i": vid})
         db.rollback()
 
 
@@ -167,7 +167,7 @@ class TestHashSinCambios:
         assert redes
         comprobadas = 0
         for codigo in redes:
-            existe = db.execute(text("SELECT 1 FROM redes WHERE codigo = :c"), {"c": codigo}).first()
+            existe = db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": codigo}).first()
             if not existe:
                 continue
             ruta = ruta_activa(codigo)
@@ -240,9 +240,9 @@ def instalacion_f27(tmp_path, monkeypatch, almacen_aislado):
     (vol["INP_DIR"] / codigo / "red_activa.inp").write_bytes(modelo)
     # Ningún modelo del repositorio debe adoptarse fuera de esta prueba: solo la red nueva queda sin versión
     with SessionLocal() as s:
-        s.execute(text("DELETE FROM redes WHERE codigo = :c"), {"c": codigo})
+        s.execute(text("DELETE FROM networks WHERE code = :c"), {"c": codigo})
         red_id = s.execute(
-            text("INSERT INTO redes (codigo, nombre, activo) VALUES (:c, 'Prueba F11', TRUE) RETURNING id"),
+            text("INSERT INTO networks (code, name, is_active) VALUES (:c, 'Prueba F11', TRUE) RETURNING id"),
             {"c": codigo},
         ).scalar_one()
         s.commit()
@@ -250,9 +250,9 @@ def instalacion_f27(tmp_path, monkeypatch, almacen_aislado):
         yield {"vol": vol, "codigo": codigo, "red_id": red_id, "modelo": modelo}
     finally:
         with SessionLocal() as s:
-            s.execute(text("UPDATE redes SET modelo_version_id = NULL WHERE id = :r"), {"r": red_id})
-            s.execute(text("DELETE FROM modelos_version WHERE red_id = :r"), {"r": red_id})
-            s.execute(text("DELETE FROM redes WHERE id = :r"), {"r": red_id})
+            s.execute(text("UPDATE networks SET model_version_id = NULL WHERE id = :r"), {"r": red_id})
+            s.execute(text("DELETE FROM model_versions WHERE network_id = :r"), {"r": red_id})
+            s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red_id})
             s.commit()
 
 
@@ -316,12 +316,12 @@ class TestMigracionDeDatos:
 
 class TestIdentificadoresVisibles:
     def test_formato_no_secuencial_y_unico(self, db):
-        for tabla, prefijo in (("auditoria_corridas", "AUD"), ("reportes_generados", "REP")):
-            filas = [r[0] for r in db.execute(text(f"SELECT id_visible FROM {tabla}"))]  # noqa: S608
+        for tabla, prefijo in (("audit_runs", "AUD"), ("generated_reports", "REP")):
+            filas = [r[0] for r in db.execute(text(f"SELECT public_id FROM {tabla}"))]  # noqa: S608
             assert all(re.fullmatch(rf"{prefijo}-[0-9A-F]{{12}}", f) for f in filas), tabla
             assert len(filas) == len(set(filas))
             restr = db.execute(
-                text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": f"uq_{tabla}_id_visible"}
+                text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": f"uq_{tabla}_public_id"}
             ).first()
             assert restr is not None
 
@@ -376,15 +376,17 @@ class TestRevision0012:
         command.upgrade(mig.configuracion(url), "head")
         with eng.connect() as conn:
             runs = conn.execute(
-                text("SELECT id, id_visible, modelo_version_id FROM auditoria_corridas ORDER BY id")
+                text(
+                    "SELECT id, public_id AS id_visible, model_version_id AS modelo_version_id FROM audit_runs ORDER BY id"
+                )
             ).all()
             assert [r[0] for r in runs] == [9201, 9202]  # los ids no cambian
             assert all(re.fullmatch(r"AUD-[0-9A-F]{12}", r[1]) and r[2] is None for r in runs)
             assert runs[0][1] != runs[1][1]
-            rep = conn.execute(text("SELECT id_visible FROM reportes_generados WHERE id = 9301")).scalar()
+            rep = conn.execute(text("SELECT public_id AS id_visible FROM generated_reports WHERE id = 9301")).scalar()
             assert re.fullmatch(r"REP-[0-9A-F]{12}", rep)
             assert (
-                conn.execute(text("SELECT archivo_ruta FROM auditoria_proyectos")).scalar()
+                conn.execute(text("SELECT file_path AS archivo_ruta FROM audit_projects")).scalar()
                 == "/app/epanet/auditoria/9101/p.inp"
             )
 
@@ -400,8 +402,16 @@ class TestRevision0012:
             assert con is not None and sin is not None
             assert con.sha256 == sha_cal and con.origen == "calibracion" and con.calibracion_id == 7001
             assert sin.origen == "migracion" and sin.calibracion_id is None
-            assert conn.execute(text("SELECT modelo_version_id FROM calibraciones WHERE id = 7001")).scalar() == con.id
-            assert conn.execute(text("SELECT modelo_version_id FROM mediciones_campo")).scalar() == con.id
+            assert (
+                conn.execute(
+                    text("SELECT model_version_id AS modelo_version_id FROM calibrations WHERE id = 7001")
+                ).scalar()
+                == con.id
+            )
+            assert (
+                conn.execute(text("SELECT model_version_id AS modelo_version_id FROM field_measurements")).scalar()
+                == con.id
+            )
         assert migracion_almacen.migrar(eng)["modelos_adoptados"] == []
         eng.dispose()
 
@@ -412,9 +422,9 @@ class TestConfianzaPorVersion:
     def test_reemplazo_invalida_n2_y_n3(self, almacen_aislado, db):
         from api.services.confianza import recalcular_niveles
 
-        mid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": RED}).scalar()
+        mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": RED}).scalar()
         nodo = (
-            db.execute(text("SELECT id FROM nodos WHERE red_id = :m AND activo ORDER BY id LIMIT 2"), {"m": mid})
+            db.execute(text("SELECT id FROM nodes WHERE network_id = :m AND is_active ORDER BY id LIMIT 2"), {"m": mid})
             .scalars()
             .all()
         )
@@ -422,19 +432,19 @@ class TestConfianzaPorVersion:
         assert activo is not None and len(nodo) == 2
         cal = db.execute(
             text("""
-            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, aprobado_en, modelo_version_id)
+            INSERT INTO calibrations (network_id, period_month, period_year, status, approved_at, model_version_id)
             VALUES (:m, 2, 2026, 'aprobado', NOW(), :v) RETURNING id
         """),
             {"m": mid, "v": activo.id},
         ).scalar()
         db.execute(
-            text("INSERT INTO nodos_ajustados (calibracion_id, nodo_id, factor_aplicado) VALUES (:c, :n, 1.1)"),
+            text("INSERT INTO adjusted_nodes (calibration_id, node_id, applied_factor) VALUES (:c, :n, 1.1)"),
             {"c": cal, "n": nodo[0]},
         )
         med = db.execute(
             text("""
-            INSERT INTO mediciones_campo (red_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
-                                          instrumento_codigo, presion_simulada_mca, delta_mca, modelo_version_id)
+            INSERT INTO field_measurements (network_id, node_id, measured_at, pressure_mwc, capture_type,
+                                          instrument_code, simulated_pressure_mwc, delta_mwc, model_version_id)
             VALUES (:m, :n, NOW() - interval '1 hour', 20, 'manometro_puntual', 'MAN-F11', 19, 1, :v) RETURNING id
         """),
             {"m": mid, "n": nodo[1], "v": activo.id},
@@ -444,14 +454,18 @@ class TestConfianzaPorVersion:
             recalcular_niveles(db, mid)
             niveles = dict(
                 db.execute(
-                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m AND nodo_id = ANY(:n)"),
+                    text(
+                        "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
+                    ),
                     {"m": mid, "n": nodo},
                 ).all()
             )
             assert niveles == {nodo[0]: 2, nodo[1]: 3}
             assert (
                 db.execute(
-                    text("SELECT modelo_version_id FROM confianza_nodo WHERE red_id = :m AND nodo_id = :n"),
+                    text(
+                        "SELECT model_version_id AS modelo_version_id FROM node_confidence WHERE network_id = :m AND node_id = :n"
+                    ),
                     {"m": mid, "n": nodo[0]},
                 ).scalar()
                 == activo.id
@@ -462,13 +476,15 @@ class TestConfianzaPorVersion:
             recalcular_niveles(db, mid)
             niveles = dict(
                 db.execute(
-                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m AND nodo_id = ANY(:n)"),
+                    text(
+                        "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
+                    ),
                     {"m": mid, "n": nodo},
                 ).all()
             )
             assert all(n < 2 for n in niveles.values()), niveles
         finally:
             db.rollback()
-            db.execute(text("DELETE FROM mediciones_campo WHERE id = :i"), {"i": med})
-            db.execute(text("DELETE FROM calibraciones WHERE id = :c"), {"c": cal})
+            db.execute(text("DELETE FROM field_measurements WHERE id = :i"), {"i": med})
+            db.execute(text("DELETE FROM calibrations WHERE id = :c"), {"c": cal})
             db.commit()

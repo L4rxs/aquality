@@ -25,9 +25,9 @@ def db(admin_token):  # it also creates the user the orders need
 @pytest.fixture
 def red_id(db) -> int:
     """A network with nothing pending."""
-    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar_one()
-    for table in ("alertas", "comandos_scada", "planes_visita", "calibraciones", "telemetria_promedios"):
-        db.execute(text(f"DELETE FROM {table} WHERE red_id = :r"), {"r": red})
+    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
+    for table in ("alerts", "scada_commands", "visit_plans", "calibrations", "telemetry_averages"):
+        db.execute(text(f"DELETE FROM {table} WHERE network_id = :r"), {"r": red})
     return red
 
 
@@ -38,7 +38,7 @@ def _by_module(db, red_id, role="admin"):
 def _alert(db, red_id, origin, severity, *, active=True, attended=False):
     db.execute(
         text("""
-        INSERT INTO alertas (red_id, tipo, severidad, descripcion, origen, activa, atendida_en)
+        INSERT INTO alerts (network_id, type, severity, description, origin, is_active, acknowledged_at)
         VALUES (:r, 'presion_baja', :s, 'prueba', :o, :a, CASE WHEN :t THEN NOW() END)
     """),
         {"r": red_id, "s": severity, "o": origin, "a": active, "t": attended},
@@ -48,8 +48,8 @@ def _alert(db, red_id, origin, severity, *, active=True, attended=False):
 def _order(db, red_id, status, high_risk):
     db.execute(
         text("""
-        INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, riesgo_alto, red_id, usuario_id)
-        VALUES ('V1', 'closed', :s, :h, :r, (SELECT MIN(id) FROM usuarios))
+        INSERT INTO scada_commands (valve_id, requested_status, status, is_high_risk, network_id, user_id)
+        VALUES ('V1', 'closed', :s, :h, :r, (SELECT MIN(id) FROM users))
     """),
         {"s": status, "h": high_risk, "r": red_id},
     )
@@ -58,7 +58,7 @@ def _order(db, red_id, status, high_risk):
 def _visit(db, red_id, days, hour="08:00"):
     db.execute(
         text("""
-        INSERT INTO planes_visita (red_id, nombre, fecha_visita, estado)
+        INSERT INTO visit_plans (network_id, name, visit_date, status)
         VALUES (:r, 'prueba',
                 ((NOW() AT TIME ZONE 'America/Bogota')::date + CAST(:d AS integer) + CAST(:h AS time))
                 AT TIME ZONE 'America/Bogota', 'abierto')
@@ -138,7 +138,7 @@ def test_telemetry_uses_the_status_of_its_own_screen(db, red_id, monkeypatch, st
 
 def test_details_say_what_where_and_put_the_worst_first(db, red_id, monkeypatch):
     _alert(db, red_id, "simulacion", "critical")
-    db.execute(text("UPDATE alertas SET valor_actual = 3.32, umbral_utilizado = 15 WHERE red_id = :r"), {"r": red_id})
+    db.execute(text("UPDATE alerts SET current_value = 3.32, threshold_used = 15 WHERE network_id = :r"), {"r": red_id})
     for _ in range(svc.MAX_DETAILS + 1):
         _alert(db, red_id, "simulacion", "warning")
     _order(db, red_id, "simulacion_exitosa", True)

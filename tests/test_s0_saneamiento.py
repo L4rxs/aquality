@@ -51,8 +51,8 @@ def crear_usuario():
         with SessionLocal() as s:
             uid = s.execute(
                 text("""
-                INSERT INTO usuarios (username, email, hashed_password, nombre_completo, rol_id, activo, organizacion_id)
-                SELECT :u, :e, :h, 'Persona Ficticia S0', r.id, TRUE, 1 FROM roles r WHERE r.nombre = :rol
+                INSERT INTO users (username, email, hashed_password, full_name, role_id, is_active, organization_id)
+                SELECT :u, :e, :h, 'Persona Ficticia S0', r.id, TRUE, 1 FROM roles r WHERE r.name = :rol
                 RETURNING id
             """),
                 {"u": nombre, "e": f"{nombre}@prueba.invalid", "h": hash_password(uuid.uuid4().hex), "rol": rol},
@@ -64,9 +64,9 @@ def crear_usuario():
     yield _crear
     with SessionLocal() as s:
         for sql in (
-            "DELETE FROM comandos_scada WHERE usuario_id = ANY(:i)",
-            "DELETE FROM bitacora_accesos WHERE usuario_id = ANY(:i)",
-            "DELETE FROM usuarios WHERE id = ANY(:i)",
+            "DELETE FROM scada_commands WHERE user_id = ANY(:i)",
+            "DELETE FROM access_logs WHERE user_id = ANY(:i)",
+            "DELETE FROM users WHERE id = ANY(:i)",
         ):
             s.execute(text(sql), {"i": ids})
         s.commit()
@@ -77,15 +77,15 @@ def red_vacia():
     """Red ficticia sin balance, sin simulación y sin alertas."""
     with SessionLocal() as s:
         red = s.execute(
-            text("INSERT INTO redes (codigo, nombre, activo, organizacion_id) VALUES (:c, :c, TRUE, 1) RETURNING id"),
+            text("INSERT INTO networks (code, name, is_active, organization_id) VALUES (:c, :c, TRUE, 1) RETURNING id"),
             {"c": f"s0_{uuid.uuid4().hex[:8]}"},
         ).scalar_one()
         s.commit()
     yield red
     with SessionLocal() as s:
-        for tabla in ("alertas", "balance_hidrico", "comandos_scada", "tareas_async"):
-            s.execute(text(f"DELETE FROM {tabla} WHERE red_id = :r"), {"r": red})  # noqa: S608
-        s.execute(text("DELETE FROM redes WHERE id = :r"), {"r": red})
+        for tabla in ("alerts", "water_balance", "scada_commands", "async_tasks"):
+            s.execute(text(f"DELETE FROM {tabla} WHERE network_id = :r"), {"r": red})  # noqa: S608
+        s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red})
         s.commit()
 
 
@@ -96,7 +96,7 @@ def _ejecutar(sql: str, **params) -> None:
 
 
 def _borrar_tarea(task_id: str) -> None:
-    _ejecutar("DELETE FROM tareas_async WHERE id = :t", t=task_id)
+    _ejecutar("DELETE FROM async_tasks WHERE id = :t", t=task_id)
 
 
 # ─── P0-02: bloqueos de login por organización ───────────────────────────────
@@ -176,11 +176,11 @@ def test_p202_organizacion_inactiva_no_renueva_la_sesion(client, org_b):  # noqa
     r = renovar(tokens_para("f13_admin_b"))
     assert r.status_code == 200, r.text
     tokens = tokens_para("f13_admin_b")
-    _ejecutar("UPDATE organizaciones SET activa = FALSE WHERE id = :o", o=org_b.org)
+    _ejecutar("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=org_b.org)
     try:
         assert renovar(tokens).status_code == 401
     finally:
-        _ejecutar("UPDATE organizaciones SET activa = TRUE WHERE id = :o", o=org_b.org)
+        _ejecutar("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=org_b.org)
         client.cookies.clear()
     # La sesión quedó revocada: reactivar la organización no la revive
     assert client.get("/api/v1/auth/me", headers=_auth(tokens["access_token"])).status_code == 401
@@ -205,7 +205,7 @@ class TestP103WebSocket:
     def test_contrasena_inicial_sin_cambiar_responde_403(self, client, crear_usuario):
         u = crear_usuario()
         client.cookies.set("access_token", f"Bearer {token_para(u.username)}")
-        _ejecutar("UPDATE usuarios SET debe_cambiar_password = TRUE WHERE id = :i", i=u.id)
+        _ejecutar("UPDATE users SET must_change_password = TRUE WHERE id = :i", i=u.id)
         assert self._rechazo(client, 1) == 403
 
     def test_red_ajena_o_inexistente_responde_404(self, client, crear_usuario, org_b):  # noqa: F811
@@ -225,10 +225,10 @@ class TestP103WebSocket:
             else:
                 _ejecutar(
                     {
-                        "cuenta": "UPDATE usuarios SET activo = FALSE WHERE id = :i",
-                        "rol": """UPDATE usuarios SET rol_id = (SELECT id FROM roles WHERE nombre = 'operador')
+                        "cuenta": "UPDATE users SET is_active = FALSE WHERE id = :i",
+                        "rol": """UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'operador')
                                    WHERE id = :i""",
-                        "clave": "UPDATE usuarios SET debe_cambiar_password = TRUE WHERE id = :i",
+                        "clave": "UPDATE users SET must_change_password = TRUE WHERE id = :i",
                     }[motivo],
                     i=u.id,
                 )
@@ -258,7 +258,7 @@ def _orden(red: int, usuario_id: int, estado: str = "simulacion_exitosa") -> int
     with SessionLocal() as s:
         cid = s.execute(
             text("""
-            INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, red_id)
+            INSERT INTO scada_commands (valve_id, requested_status, status, user_id, network_id)
             VALUES ('S0-V1', 'closed', :e, :u, :r) RETURNING id
         """),
             {"e": estado, "u": usuario_id, "r": red},
@@ -269,7 +269,7 @@ def _orden(red: int, usuario_id: int, estado: str = "simulacion_exitosa") -> int
 
 def _estado_orden(cid: int) -> str:
     with SessionLocal() as s:
-        return s.execute(text("SELECT estado FROM comandos_scada WHERE id = :i"), {"i": cid}).scalar_one()
+        return s.execute(text("SELECT status AS estado FROM scada_commands WHERE id = :i"), {"i": cid}).scalar_one()
 
 
 class TestTelecontrol:
@@ -277,7 +277,7 @@ class TestTelecontrol:
         assert telecontrol.datos_tiempo_real(db, red_vacia)["alertas_activas"] == 0
         for activa, atendida in ((True, "NULL"), (True, "NOW()"), (False, "NULL")):
             _ejecutar(
-                f"""INSERT INTO alertas (red_id, tipo, severidad, descripcion, activa, atendida_en, organizacion_id)
+                f"""INSERT INTO alerts (network_id, type, severity, description, is_active, acknowledged_at, organization_id)
                     VALUES (:r, 'presion_baja', 'alta', 'Alerta ficticia S0', :a, {atendida}, 1)""",  # noqa: S608
                 r=red_vacia,
                 a=activa,
@@ -329,7 +329,7 @@ class TestTelecontrol:
         u = crear_usuario()
         cid = _orden(red_vacia, u.id, "rechazado")
         with SessionLocal() as s:
-            codigo = s.execute(text("SELECT codigo FROM redes WHERE id = 1")).scalar_one()
+            codigo = s.execute(text("SELECT code AS codigo FROM networks WHERE id = 1")).scalar_one()
         simular_antes_de_operar(cid, "S0-V1", "closed", 1, codigo, u.id)
         assert _estado_orden(cid) == "rechazado"
 
@@ -368,7 +368,10 @@ class TestTareas:
             assert enviadas[0][0] == nombre and enviadas[0][1]["task_id"] == tid
             assert "queue" not in enviadas[0][1], "la cola la decide task_routes"
             with SessionLocal() as s:
-                fila = s.execute(text("SELECT red_id, nombre_tarea FROM tareas_async WHERE id = :t"), {"t": tid}).one()
+                fila = s.execute(
+                    text("SELECT network_id AS red_id, task_name AS nombre_tarea FROM async_tasks WHERE id = :t"),
+                    {"t": tid},
+                ).one()
             assert tuple(fila) == (1, nombre)
             tareas.marcar_completada(tid, {"ok": True})
             avance = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token)).json()
@@ -435,7 +438,7 @@ class TestP104SinDatos:
 
     def test_un_cero_medido_sigue_siendo_cero_y_lo_vacio_es_nulo(self, db, red_vacia):
         _ejecutar(
-            """INSERT INTO balance_hidrico (red_id, timestamp, ianc_pct, perdidas_reales_pct) VALUES
+            """INSERT INTO water_balance (network_id, timestamp, nrw_pct, real_losses_pct) VALUES
                (:r, NOW() - INTERVAL '1 day', 12.5, NULL), (:r, NOW(), 0, NULL)""",
             r=red_vacia,
         )
@@ -444,7 +447,7 @@ class TestP104SinDatos:
         assert t["balance"]["perdidas_reales_pct"] is None
 
     def test_balance_sin_ianc_no_dice_que_todo_esta_bien(self, db, red_vacia):
-        _ejecutar("INSERT INTO balance_hidrico (red_id, timestamp, ianc_pct) VALUES (:r, NOW(), NULL)", r=red_vacia)
+        _ejecutar("INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:r, NOW(), NULL)", r=red_vacia)
         t = panel_general.tablero(db, red_vacia)
         assert t["ianc_pct"] is None and "estándares" not in " ".join(t["balance"]["recomendaciones"])
         linea = panel_general.linea_de_tiempo(db, red_vacia, 5)

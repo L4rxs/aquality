@@ -47,10 +47,12 @@ def _h(tok):
 @pytest.fixture(scope="module")
 def red_id():
     with SessionLocal() as db:
-        rid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": CODIGO_RED}).scalar()
+        rid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": CODIGO_RED}).scalar()
         if rid is None:
             pytest.skip(f"La red {CODIGO_RED} no está importada en la base de pruebas")
-        n = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :r AND tipo = 'junction'"), {"r": rid}).scalar()
+        n = db.execute(
+            text("SELECT COUNT(*) FROM nodes WHERE network_id = :r AND type = 'junction'"), {"r": rid}
+        ).scalar()
         assert n >= 15
     return rid
 
@@ -71,11 +73,11 @@ def limpiar(red_id):
     creados = {"planes": [], "alertas": [], "proyectos": [], "tareas": []}
     yield creados
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM mediciones_campo WHERE plan_visita_id = ANY(:p)"), {"p": creados["planes"]})
-        db.execute(text("DELETE FROM planes_visita WHERE id = ANY(:p)"), {"p": creados["planes"]})
-        db.execute(text("DELETE FROM alertas WHERE id = ANY(:a)"), {"a": creados["alertas"]})
-        db.execute(text("DELETE FROM auditoria_proyectos WHERE id = ANY(:a)"), {"a": creados["proyectos"]})
-        db.execute(text("DELETE FROM tareas_async WHERE id = ANY(:t)"), {"t": creados["tareas"]})
+        db.execute(text("DELETE FROM field_measurements WHERE visit_plan_id = ANY(:p)"), {"p": creados["planes"]})
+        db.execute(text("DELETE FROM visit_plans WHERE id = ANY(:p)"), {"p": creados["planes"]})
+        db.execute(text("DELETE FROM alerts WHERE id = ANY(:a)"), {"a": creados["alertas"]})
+        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:a)"), {"a": creados["proyectos"]})
+        db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": creados["tareas"]})
         db.commit()
         recalcular_niveles(db, red_id)
 
@@ -105,7 +107,7 @@ def _esperar_tarea_del_plan(plan_id, limite_s=120.0):
         with SessionLocal() as db:
             estado = db.execute(
                 text("""
-                SELECT t.estado FROM planes_visita p JOIN tareas_async t ON t.id = p.simulacion_task_id
+                SELECT t.status AS estado FROM visit_plans p JOIN async_tasks t ON t.id = p.simulation_task_id
                  WHERE p.id = :p
             """),
                 {"p": plan_id},
@@ -171,15 +173,15 @@ class TestSugerencias:
             nodos = [
                 r[0]
                 for r in db.execute(
-                    text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id"),
+                    text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active ORDER BY id"),
                     {"r": red_id},
                 )
             ]
             banda_ancha, banda_estrecha, n_aud, n_alerta, n_cierre = nodos[:5]
             db.execute(
                 text("""
-                UPDATE confianza_nodo SET presion_min_estimada = :a, presion_max_estimada = :b, hora_referencia = 7
-                 WHERE red_id = :r AND nodo_id = :n
+                UPDATE node_confidence SET estimated_min_pressure = :a, estimated_max_pressure = :b, reference_hour = 7
+                 WHERE network_id = :r AND node_id = :n
             """),
                 [
                     {"a": 10, "b": 19, "r": red_id, "n": banda_ancha},
@@ -188,8 +190,8 @@ class TestSugerencias:
             )
             pid = db.execute(
                 text("""
-                INSERT INTO auditoria_proyectos (nombre, tipo, red_objetivo_id, archivo_nombre, archivo_sha256,
-                                            archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red)
+                INSERT INTO audit_projects (name, type, target_network_id, file_name, file_sha256,
+                                            file_path, source_crs, detected_crs, diagnosis, network_geojson)
                 VALUES ('Ampliación F12', 'ampliacion', :r, 'x.inp', :h, '/tmp/x.inp', 'EPSG:4326', TRUE, '{}', '{}')
                 RETURNING id
             """),
@@ -198,20 +200,20 @@ class TestSugerencias:
             limpiar["proyectos"].append(pid)
             run = db.execute(
                 text("""
-                INSERT INTO auditoria_corridas (project_id, estado, completado_en) VALUES (:p, 'completado', NOW()) RETURNING id
+                INSERT INTO audit_runs (project_id, status, completed_at) VALUES (:p, 'completado', NOW()) RETURNING id
             """),
                 {"p": pid},
             ).scalar()
             db.execute(
                 text("""
-                INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
+                INSERT INTO audit_findings (run_id, project_id, scenario, severity, element_type, element_id, message)
                 VALUES (:run, :p, 'empalme', 'incumple', 'red_existente', :n, 'Queda bajo la presión mínima con el empalme')
             """),
                 {"run": run, "p": pid, "n": n_aud},
             )
             aid = db.execute(
                 text("""
-                INSERT INTO alertas (red_id, tipo, severidad, descripcion, origen, detalle)
+                INSERT INTO alerts (network_id, type, severity, description, origin, detail)
                 VALUES (:r, 'presion_baja', 'warning', 'prueba F12', 'simulacion', CAST(:d AS JSONB)) RETURNING id
             """),
                 {"r": red_id, "d": json.dumps({"peores": [{"nodo_id": n_alerta, "presion_mca": 9.1}]})},
@@ -220,7 +222,7 @@ class TestSugerencias:
             tid = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
                 text("""
-                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, resultado)
+                INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, result)
                 VALUES (:t, 'cierre', :r, :r, 'COMPLETED', CAST(:res AS JSONB))
             """),
                 {
@@ -243,7 +245,7 @@ class TestSugerencias:
             tid2 = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
                 text("""
-                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, resultado, creado_en)
+                INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, result, created_at)
                 VALUES (:t, 'cierre', :r, :r, 'COMPLETED', CAST(:res AS JSONB), NOW() - INTERVAL '1 day')
             """),
                 {
@@ -279,8 +281,8 @@ class TestSugerencias:
             with SessionLocal() as db:
                 db.execute(
                     text("""
-                    UPDATE confianza_nodo SET presion_min_estimada = NULL, presion_max_estimada = NULL,
-                           hora_referencia = NULL WHERE red_id = :r AND nodo_id = ANY(:n)
+                    UPDATE node_confidence SET estimated_min_pressure = NULL, estimated_max_pressure = NULL,
+                           reference_hour = NULL WHERE network_id = :r AND node_id = ANY(:n)
                 """),
                     {"r": red_id, "n": [banda_ancha, banda_estrecha]},
                 )
@@ -293,7 +295,8 @@ class TestSugerencias:
             n3 = {
                 r[0]
                 for r in db.execute(
-                    text("SELECT nodo_id FROM confianza_nodo WHERE red_id = :r AND nivel >= 2"), {"r": red_id}
+                    text("SELECT node_id AS nodo_id FROM node_confidence WHERE network_id = :r AND level >= 2"),
+                    {"r": red_id},
                 )
             }
             assert not (n3 & set(cand))
@@ -328,7 +331,7 @@ class TestPlan:
         with SessionLocal() as db:
             libre = db.execute(
                 text("""
-                SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo
+                SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active
                    AND id <> ALL(:ya) ORDER BY id DESC LIMIT 1
             """),
                 {"r": red_id, "ya": [p["nodo_id"] for p in r.json()["puntos"]]},
@@ -351,7 +354,7 @@ class TestPlan:
         )
         with SessionLocal() as db:
             tanque = db.execute(
-                text("SELECT id FROM nodos WHERE red_id = :r AND tipo <> 'junction' LIMIT 1"), {"r": red_id}
+                text("SELECT id FROM nodes WHERE network_id = :r AND type <> 'junction' LIMIT 1"), {"r": red_id}
             ).scalar()
         assert (
             client.post(
@@ -381,7 +384,7 @@ class TestPlan:
             nodos = [
                 r[0]
                 for r in db.execute(
-                    text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' ORDER BY id LIMIT 3"),
+                    text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' ORDER BY id LIMIT 3"),
                     {"r": red_id},
                 )
             ]
@@ -457,7 +460,7 @@ class TestPresionEsperada:
         _esperar_tarea_del_plan(d["id"])
         with SessionLocal() as db:
             db.execute(
-                text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = 'prueba' WHERE id = :p"),
+                text("UPDATE visit_plans SET simulation_status = 'error', simulation_error = 'prueba' WHERE id = :p"),
                 {"p": d["id"]},
             )
             db.commit()
@@ -471,7 +474,7 @@ class TestPresionEsperada:
         _simular(d["id"])
         with SessionLocal() as db:
             db.execute(
-                text("UPDATE planes_visita SET simulacion_modelo_sha256 = :s WHERE id = :p"),
+                text("UPDATE visit_plans SET simulation_model_sha256 = :s WHERE id = :p"),
                 {"s": "f" * 64, "p": d["id"]},
             )
             db.commit()
@@ -531,7 +534,7 @@ def _acciones(plan_id):
         return [
             r[0]
             for r in db.execute(
-                text("SELECT accion FROM bitacora_accesos WHERE detalle->>'plan_id' = :p ORDER BY id"),
+                text("SELECT action AS accion FROM access_logs WHERE detail->>'plan_id' = :p ORDER BY id"),
                 {"p": str(plan_id)},
             )
         ]
@@ -547,9 +550,7 @@ class TestEnlace:
         assert e["url"].endswith(f"/visita#t={e['token']}") and len(e["token"]) >= 40
         # Solo el hash se guarda
         with SessionLocal() as db:
-            fila = db.execute(
-                text("SELECT token_sha256 FROM planes_visita_enlaces WHERE id = :i"), {"i": e["id"]}
-            ).scalar()
+            fila = db.execute(text("SELECT token_sha256 FROM visit_plan_links WHERE id = :i"), {"i": e["id"]}).scalar()
         assert fila == svc.hash_token(e["token"]) and e["token"] not in fila
         client.cookies.clear()
         v = client.post("/api/v1/visitas/enlace", json={"token": e["token"]})
@@ -595,7 +596,7 @@ class TestEnlace:
         e2 = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=ing, json={"dias": 1}).json()
         with SessionLocal() as db:
             db.execute(
-                text("UPDATE planes_visita_enlaces SET vence_en = NOW() - INTERVAL '1 minute' WHERE id = :i"),
+                text("UPDATE visit_plan_links SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = :i"),
                 {"i": e1["id"]},
             )
             db.commit()
@@ -611,14 +612,14 @@ class TestEnlace:
         with SessionLocal() as db:
             rech = db.execute(
                 text("""
-                SELECT COUNT(*) FROM bitacora_accesos WHERE accion = 'enlace_visita_rechazado'
-                   AND detalle->>'token_sha256_prefijo' = :h
+                SELECT COUNT(*) FROM access_logs WHERE action = 'enlace_visita_rechazado'
+                   AND detail->>'token_sha256_prefijo' = :h
             """),
                 {"h": svc.hash_token(e2["token"])[:12]},
             ).scalar()
             # El token nunca se escribe en la bitácora
             crudo = db.execute(
-                text("SELECT COUNT(*) FROM bitacora_accesos WHERE detalle::text LIKE :t"), {"t": f"%{e2['token']}%"}
+                text("SELECT COUNT(*) FROM access_logs WHERE detail::text LIKE :t"), {"t": f"%{e2['token']}%"}
             ).scalar()
         assert rech >= 1 and crudo == 0
 
@@ -693,7 +694,7 @@ class TestPdf:
         _esperar_tarea_del_plan(d["id"])
         with SessionLocal() as db:
             db.execute(
-                text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = 'prueba' WHERE id = :p"),
+                text("UPDATE visit_plans SET simulation_status = 'error', simulation_error = 'prueba' WHERE id = :p"),
                 {"p": d["id"]},
             )
             db.commit()
@@ -720,7 +721,7 @@ def _hora_simulada(red_id, nodo):
     with SessionLocal() as db:
         return db.execute(
             text("""
-            SELECT MAX(timestamp) FROM resultados_simulacion WHERE red_id = :r AND nodo_id = :n
+            SELECT MAX(timestamp) FROM simulation_results WHERE network_id = :r AND node_id = :n
         """),
             {"r": red_id, "n": nodo},
         ).scalar()
@@ -734,13 +735,15 @@ class TestLecturasYCierre:
         with SessionLocal() as db:
             fuera = db.execute(
                 text("""
-                SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND id <> ALL(:ya) LIMIT 1
+                SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND id <> ALL(:ya) LIMIT 1
             """),
                 {"r": red_id, "ya": [p["nodo_id"] for p in d["puntos"]]},
             ).scalar()
-            otra = db.execute(text("SELECT id FROM redes WHERE id <> :r ORDER BY id LIMIT 1"), {"r": red_id}).scalar()
+            otra = db.execute(
+                text("SELECT id FROM networks WHERE id <> :r ORDER BY id LIMIT 1"), {"r": red_id}
+            ).scalar()
             nodo_otra = db.execute(
-                text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' LIMIT 1"), {"r": otra}
+                text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' LIMIT 1"), {"r": otra}
             ).scalar()
         base = {
             "presion": 20,
@@ -940,8 +943,8 @@ class TestSugerenciasF27b:
     def _proyecto_con_hallazgo(self, db, red_id, nodo, version=None):
         pid = db.execute(
             text("""
-            INSERT INTO auditoria_proyectos (nombre, tipo, red_objetivo_id, archivo_nombre, archivo_sha256,
-                                        archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red)
+            INSERT INTO audit_projects (name, type, target_network_id, file_name, file_sha256,
+                                        file_path, source_crs, detected_crs, diagnosis, network_geojson)
             VALUES ('Ampliación F27b', 'ampliacion', :r, 'x.inp', :h, '/tmp/x.inp', 'EPSG:4326', TRUE, '{}', '{}')
             RETURNING id
         """),
@@ -949,14 +952,14 @@ class TestSugerenciasF27b:
         ).scalar()
         run = db.execute(
             text("""
-            INSERT INTO auditoria_corridas (project_id, estado, completado_en, modelo_version_id)
+            INSERT INTO audit_runs (project_id, status, completed_at, model_version_id)
             VALUES (:p, 'completado', NOW(), :v) RETURNING id
         """),
             {"p": pid, "v": version},
         ).scalar()
         db.execute(
             text("""
-            INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
+            INSERT INTO audit_findings (run_id, project_id, scenario, severity, element_type, element_id, message)
             VALUES (:run, :p, 'empalme', 'incumple', 'red_existente', :n, 'Queda bajo la presión mínima')
         """),
             {"run": run, "p": pid, "n": nodo},
@@ -965,7 +968,7 @@ class TestSugerenciasF27b:
 
     def _nodo(self, db, red_id):
         return db.execute(
-            text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active ORDER BY id LIMIT 1"),
             {"r": red_id},
         ).scalar()
 
@@ -975,7 +978,7 @@ class TestSugerenciasF27b:
                 nodo = self._nodo(db, red_id)
                 run = self._proyecto_con_hallazgo(db, red_id, nodo)
                 visible = db.execute(
-                    text("SELECT id_visible FROM auditoria_corridas WHERE id = :i"), {"i": run}
+                    text("SELECT public_id AS id_visible FROM audit_runs WHERE id = :i"), {"i": run}
                 ).scalar()
                 cand: dict = {}
                 svc._motivos_auditoria(db, red_id, cand)
@@ -988,16 +991,16 @@ class TestSugerenciasF27b:
             try:
                 nodo = self._nodo(db, red_id)
                 run = self._proyecto_con_hallazgo(db, red_id, nodo)
-                usuario = db.execute(text("SELECT id FROM usuarios ORDER BY id LIMIT 1")).scalar()
-                perfil = db.execute(text("SELECT id FROM perfiles_profesionales ORDER BY id LIMIT 1")).scalar()
+                usuario = db.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()
+                perfil = db.execute(text("SELECT id FROM professional_profiles ORDER BY id LIMIT 1")).scalar()
                 if perfil is None:
                     pytest.skip("Se necesita un perfil profesional en la base de prueba")
                 db.execute(
                     text("""
-                    INSERT INTO documentos_firmados (tipo, referencia_id, titulo, estado, huella_contenido, datos_render,
-                        pdf_base_ruta, pdf_base_sha256, firmante_id, perfil_id, firmante, declaracion, firma_tipo,
-                        huella_firma, pdf_firmado_ruta, pdf_firmado_sha256, firmado_en, anulado_por, anulado_en,
-                        motivo_anulacion)
+                    INSERT INTO signed_documents (type, reference_id, title, status, content_hash, render_data,
+                        base_pdf_path, base_pdf_sha256, signer_id, profile_id, signer, statement, signature_type,
+                        signature_hash, signed_pdf_path, signed_pdf_sha256, signed_at, voided_by, voided_at,
+                        void_reason)
                     VALUES ('dictamen_auditoria', :run, 'Dictamen F27b', 'anulado', :h, '{}', 'x', :h, :u, :p, '{}',
                         'd', 'electronica', :hf, 'y', :h, NOW(), :u, NOW(), 'Prueba: dictamen anulado')
                 """),
@@ -1012,9 +1015,11 @@ class TestSugerenciasF27b:
     def test_corrida_sobre_otra_version_del_modelo_no_es_motivo(self, red_id):
         with SessionLocal() as db:
             try:
-                activa = db.execute(text("SELECT modelo_version_id FROM redes WHERE id = :r"), {"r": red_id}).scalar()
+                activa = db.execute(
+                    text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": red_id}
+                ).scalar()
                 otra = db.execute(
-                    text("SELECT id FROM modelos_version WHERE id IS DISTINCT FROM :a ORDER BY id LIMIT 1"),
+                    text("SELECT id FROM model_versions WHERE id IS DISTINCT FROM :a ORDER BY id LIMIT 1"),
                     {"a": activa},
                 ).scalar()
                 if activa is None or otra is None:

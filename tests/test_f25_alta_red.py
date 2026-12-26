@@ -37,12 +37,12 @@ def _archivo(nombre: str) -> tuple[str, bytes, str]:
 @pytest.fixture(scope="module")
 def ingeniero_token(client):
     with SessionLocal() as s:
-        rol = s.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
+        rol = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
         s.execute(
             text("""
-            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+            INSERT INTO users (username, email, hashed_password, role_id, is_active)
             VALUES ('test_ingeniero_f25', 'ingeniero_f25@test.local', :h, :r, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
             {"h": hash_password("ClaveIngenieroF25!"), "r": rol},
         )
@@ -64,24 +64,24 @@ def entorno(tmp_path, monkeypatch):
 
     monkeypatch.setattr(celery_app, "send_task", send_task)
     with SessionLocal() as s:
-        antes = {r[0] for r in s.execute(text("SELECT id FROM redes"))}
+        antes = {r[0] for r in s.execute(text("SELECT id FROM networks"))}
     with almacen_temporal(tmp_path, monkeypatch) as raiz:
         yield SimpleNamespace(almacen=raiz, enviadas=enviadas)
     with SessionLocal() as s:
-        nuevas = [r[0] for r in s.execute(text("SELECT id FROM redes")) if r[0] not in antes]
+        nuevas = [r[0] for r in s.execute(text("SELECT id FROM networks")) if r[0] not in antes]
         for red_id in nuevas:
             for tabla in (
-                "resultados_simulacion",
-                "confianza_nodo",
-                "simulaciones",
-                "nodos",
-                "tuberias",
-                "patrones_demanda",
+                "simulation_results",
+                "node_confidence",
+                "simulations",
+                "nodes",
+                "pipes",
+                "demand_patterns",
             ):
-                s.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM tareas_async WHERE red_id = :m"), {"m": red_id})
-            s.execute(text("UPDATE importaciones_red SET red_id = NULL WHERE red_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
+                s.execute(text(f"DELETE FROM {tabla} WHERE network_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM async_tasks WHERE network_id = :m"), {"m": red_id})
+            s.execute(text("UPDATE network_imports SET network_id = NULL WHERE network_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM networks WHERE id = :m"), {"m": red_id})
         s.commit()
 
 
@@ -146,7 +146,7 @@ class TestCodigos:
         assert len(redes_alta.codigo_desde_nombre("x" * 300)) == 50
 
     def test_sufijo_si_choca(self, db):
-        db.execute(text("INSERT INTO redes (codigo, nombre, activo) VALUES ('red_f25_choque', 'Choque', FALSE)"))
+        db.execute(text("INSERT INTO networks (code, name, is_active) VALUES ('red_f25_choque', 'Choque', FALSE)"))
         try:
             assert redes_alta.codigo_unico(db, "red_f25_choque") == "red_f25_choque_2"
             assert redes_alta.codigo_unico(db, "red_f25_libre") == "red_f25_libre"
@@ -219,8 +219,8 @@ class TestInformePrevio:
         assert r.status_code == 403
 
     def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
-        antes = db.execute(text("SELECT count(*) FROM redes")).scalar()
-        versiones_antes = db.execute(text("SELECT count(*) FROM modelos_version")).scalar()
+        antes = db.execute(text("SELECT count(*) FROM networks")).scalar()
+        versiones_antes = db.execute(text("SELECT count(*) FROM model_versions")).scalar()
         imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         assert imp["estado"] == "pendiente"
         inf = imp["informe"]
@@ -228,9 +228,9 @@ class TestInformePrevio:
         assert inf["coordenadas"]["crs_detectado"] == "EPSG:9377"
         assert inf["apto"] is True
         assert inf["elementos"]["nudos"] == 12
-        assert db.execute(text("SELECT count(*) FROM redes")).scalar() == antes
+        assert db.execute(text("SELECT count(*) FROM networks")).scalar() == antes
         assert entorno.enviadas == []
-        assert db.execute(text("SELECT count(*) FROM modelos_version")).scalar() == versiones_antes
+        assert db.execute(text("SELECT count(*) FROM model_versions")).scalar() == versiones_antes
         r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(ingeniero_token))
         assert r.status_code == 200 and r.json()["informe"]["archivo"]["sha256"] == inf["archivo"]["sha256"]
 
@@ -240,7 +240,7 @@ class TestInformePrevio:
         assert r.status_code == 200 and r.json()["estado"] == "descartada"
         assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
         tam = db.execute(
-            text("SELECT octet_length(contenido) FROM importaciones_red WHERE id = :i"), {"i": imp["id"]}
+            text("SELECT octet_length(content) FROM network_imports WHERE id = :i"), {"i": imp["id"]}
         ).scalar()
         assert tam == 0
 
@@ -279,7 +279,9 @@ class TestConfirmar:
         res = r.json()
         assert res["reemplazo"] is False and res["codigo_red"] == "cerete_f25_prueba"
         red = db.execute(
-            text("SELECT activo, es_demostracion, crs_origen, poblacion FROM redes WHERE id = :i"),
+            text(
+                "SELECT is_active AS activo, is_demo AS es_demostracion, source_crs AS crs_origen, population AS poblacion FROM networks WHERE id = :i"
+            ),
             {"i": res["red_id"]},
         ).one()
         # Antes de cargar, la red NO está activa
@@ -296,16 +298,16 @@ class TestConfirmar:
         carga = _cargar(enviada)
         assert carga["import_stats"]["nodos"] == 14
         db.expire_all()
-        assert db.execute(text("SELECT activo FROM redes WHERE id = :i"), {"i": res["red_id"]}).scalar()
+        assert db.execute(text("SELECT is_active AS activo FROM networks WHERE id = :i"), {"i": res["red_id"]}).scalar()
         # Nodo N1 en Cereté (lon -75.79, lat 8.88), reproyectado a WGS84
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :m AND id = 'N1'"),
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :m AND id = 'N1'"),
             {"m": res["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=1e-4) and lat == pytest.approx(8.8842, abs=1e-4)
         # Bitácora del alta
         assert db.execute(
-            text("SELECT count(*) FROM bitacora_accesos WHERE accion = 'red_importada' AND detalle->>'red_id' = :r"),
+            text("SELECT count(*) FROM access_logs WHERE action = 'red_importada' AND detail->>'red_id' = :r"),
             {"r": str(res["red_id"])},
         ).scalar()
         # Aparece en /redes con la marca de demostración
@@ -380,7 +382,7 @@ class TestConfirmar:
         assert geo["rms_m"] < 5
         _cargar(entorno.enviadas[-1])
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :m AND id = 'N1'"),
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :m AND id = 'N1'"),
             {"m": r.json()["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=5e-5) and lat == pytest.approx(8.8842, abs=5e-5)
@@ -394,14 +396,17 @@ class TestConfirmar:
         assert carga["import_stats"]["nodos_sin_coordenadas"] == 14
         red_id = r.json()["red_id"]
         assert (
-            db.execute(text("SELECT crs_origen FROM redes WHERE id = :i"), {"i": red_id}).scalar() == "SIN_COORDENADAS"
+            db.execute(text("SELECT source_crs AS crs_origen FROM networks WHERE id = :i"), {"i": red_id}).scalar()
+            == "SIN_COORDENADAS"
         )
         assert (
-            db.execute(text("SELECT count(*) FROM nodos WHERE red_id = :m AND geom IS NULL"), {"m": red_id}).scalar()
+            db.execute(
+                text("SELECT count(*) FROM nodes WHERE network_id = :m AND geom IS NULL"), {"m": red_id}
+            ).scalar()
             == 14
         )
         # Se simuló: hay resultados horarios
-        assert db.execute(text("SELECT count(*) FROM resultados_simulacion WHERE red_id = :m"), {"m": red_id}).scalar()
+        assert db.execute(text("SELECT count(*) FROM simulation_results WHERE network_id = :m"), {"m": red_id}).scalar()
 
 
 class TestOtrosEndpoints:

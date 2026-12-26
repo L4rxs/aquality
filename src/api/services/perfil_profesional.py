@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 
 logger = logging.getLogger(__name__)
@@ -126,7 +127,10 @@ def puede_firmar(perfil: dict[str, Any] | None, hoy: date | None = None) -> tupl
 
 def _fila(db: Session, usuario_id: int) -> dict[str, Any] | None:
     row = (
-        db.execute(text("SELECT * FROM perfiles_profesionales WHERE usuario_id = :u"), {"u": usuario_id})
+        db.execute(
+            text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE user_id = :u"),
+            {"u": usuario_id},
+        )
         .mappings()
         .first()
     )
@@ -224,28 +228,28 @@ def guardar(
         valores["f_sha"], valores["f_tipo"] = _sha(firma), tipo
         valores["f_ruta"] = _guardar(usuario_id, f"firma_{valores['f_sha'][:12]}.{ext}", firma)
     otro = db.execute(
-        text("SELECT 1 FROM perfiles_profesionales WHERE upper(matricula) = upper(:m) AND usuario_id <> :u"),
+        text("SELECT 1 FROM professional_profiles WHERE upper(license_number) = upper(:m) AND user_id <> :u"),
         {"m": matricula, "u": usuario_id},
     ).first()
     if otro:
         raise ErrorDeDominio(409, "Esa matrícula ya está registrada en otro perfil")
     db.execute(
         text("""
-            INSERT INTO perfiles_profesionales (
-                usuario_id, nombre_completo, profesion, matricula, matricula_expedida,
-                certificado_ruta, certificado_sha256, certificado_expedido, certificado_vence,
-                firma_ruta, firma_sha256, firma_tipo, consentimiento_en, finalidad_version, estado)
+            INSERT INTO professional_profiles (
+                user_id, full_name, profession, license_number, license_issued_on,
+                certificate_path, certificate_sha256, certificate_issued_on, certificate_expires_on,
+                signature_path, signature_sha256, signature_type, consented_at, purpose_version, status)
             VALUES (:u, :nombre, :profesion, :matricula, :m_exp, :c_ruta, :c_sha, :c_exp, :c_vence,
                     :f_ruta, :f_sha, :f_tipo, NOW(), :fv, 'pendiente_validacion')
-            ON CONFLICT (usuario_id) DO UPDATE SET
-                nombre_completo = EXCLUDED.nombre_completo, profesion = EXCLUDED.profesion,
-                matricula = EXCLUDED.matricula, matricula_expedida = EXCLUDED.matricula_expedida,
-                certificado_ruta = EXCLUDED.certificado_ruta, certificado_sha256 = EXCLUDED.certificado_sha256,
-                certificado_expedido = EXCLUDED.certificado_expedido, certificado_vence = EXCLUDED.certificado_vence,
-                firma_ruta = EXCLUDED.firma_ruta, firma_sha256 = EXCLUDED.firma_sha256,
-                firma_tipo = EXCLUDED.firma_tipo, consentimiento_en = NOW(),
-                finalidad_version = EXCLUDED.finalidad_version, estado = 'pendiente_validacion',
-                validado_por = NULL, validado_en = NULL, motivo_rechazo = NULL, actualizado_en = NOW()
+            ON CONFLICT (user_id) DO UPDATE SET
+                full_name = EXCLUDED.full_name, profession = EXCLUDED.profession,
+                license_number = EXCLUDED.license_number, license_issued_on = EXCLUDED.license_issued_on,
+                certificate_path = EXCLUDED.certificate_path, certificate_sha256 = EXCLUDED.certificate_sha256,
+                certificate_issued_on = EXCLUDED.certificate_issued_on, certificate_expires_on = EXCLUDED.certificate_expires_on,
+                signature_path = EXCLUDED.signature_path, signature_sha256 = EXCLUDED.signature_sha256,
+                signature_type = EXCLUDED.signature_type, consented_at = NOW(),
+                purpose_version = EXCLUDED.purpose_version, status = 'pendiente_validacion',
+                validated_by = NULL, validated_at = NULL, rejection_reason = NULL, updated_at = NOW()
         """),
         valores,
     )
@@ -260,9 +264,9 @@ def listar(db: Session) -> dict[str, Any]:
     """Todos los perfiles, para el admin: los pendientes primero."""
     filas = (
         db.execute(
-            text("""
-            SELECT p.*, u.username FROM perfiles_profesionales p JOIN usuarios u ON u.id = p.usuario_id
-            ORDER BY (p.estado = 'pendiente_validacion') DESC, p.actualizado_en DESC
+            text(f"""
+            SELECT {columns("professional_profiles", "p")}, u.username FROM professional_profiles p JOIN users u ON u.id = p.user_id
+            ORDER BY (p.status = 'pendiente_validacion') DESC, p.updated_at DESC
         """)
         )
         .mappings()
@@ -272,7 +276,14 @@ def listar(db: Session) -> dict[str, Any]:
 
 
 def por_id(db: Session, perfil_id: int) -> dict[str, Any]:
-    row = db.execute(text("SELECT * FROM perfiles_profesionales WHERE id = :i"), {"i": perfil_id}).mappings().first()
+    row = (
+        db.execute(
+            text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE id = :i"),
+            {"i": perfil_id},
+        )
+        .mappings()
+        .first()
+    )
     if not row:
         raise ErrorDeDominio(404, "Perfil profesional no encontrado")
     return dict(row)
@@ -294,8 +305,8 @@ def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: s
         raise ErrorDeDominio(422, "Indique el motivo del rechazo")
     db.execute(
         text("""
-            UPDATE perfiles_profesionales SET estado = :e, validado_por = :a, validado_en = NOW(),
-                   motivo_rechazo = :m, actualizado_en = NOW()
+            UPDATE professional_profiles SET status = :e, validated_by = :a, validated_at = NOW(),
+                   rejection_reason = :m, updated_at = NOW()
             WHERE id = :i
         """),
         {
@@ -323,11 +334,11 @@ def cambiar_activo(db: Session, perfil_id: int, admin_id: int, activo: bool, mot
         raise ErrorDeDominio(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
     db.execute(
         text("""
-            UPDATE perfiles_profesionales SET activo = :act,
-                   desactivado_en = CASE WHEN :act THEN NULL ELSE NOW() END,
-                   desactivado_por = CASE WHEN :act THEN NULL ELSE CAST(:a AS INTEGER) END,
-                   motivo_desactivacion = CASE WHEN :act THEN NULL ELSE CAST(:m AS TEXT) END,
-                   actualizado_en = NOW()
+            UPDATE professional_profiles SET is_active = :act,
+                   deactivated_at = CASE WHEN :act THEN NULL ELSE NOW() END,
+                   deactivated_by = CASE WHEN :act THEN NULL ELSE CAST(:a AS INTEGER) END,
+                   deactivation_reason = CASE WHEN :act THEN NULL ELSE CAST(:m AS TEXT) END,
+                   updated_at = NOW()
             WHERE id = :i
         """),
         {"act": activo, "a": admin_id, "m": (motivo or "").strip() or None, "i": perfil_id},
@@ -367,7 +378,9 @@ def por_vencer(db: Session, hoy: date | None = None) -> list[dict[str, Any]]:
     """Perfiles validados cuyo certificado vence en ≤ 30 días o ya venció (aviso del admin)."""
     filas = (
         db.execute(
-            text("SELECT * FROM perfiles_profesionales WHERE estado = 'validado' AND activo ORDER BY certificado_vence")
+            text(
+                f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE status = 'validado' AND is_active ORDER BY certificate_expires_on"
+            )
         )
         .mappings()
         .all()
