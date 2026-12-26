@@ -549,6 +549,8 @@ export const isControlValve: Expr = [
   false,
 ];
 
+/** Closest zoom of the map: a layer whose `minzoom` reaches it is never drawn (see hydraulicIcons.test.ts). */
+export const MAP_MAX_ZOOM = 18;
 export const CONTROL_VALVES_ZOOM = 15;
 export const SHUTDOWN_VALVES_ZOOM = 17;
 export const PUMPS_ZOOM = 15;

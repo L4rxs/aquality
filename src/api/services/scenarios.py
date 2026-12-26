@@ -228,7 +228,7 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
                 COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as improved_nodes,
                 COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc <= 0) -
                     COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as mild_nodes,
-                -- Crítico = caída de CAIDA_CRITICA_OPERACION (auditoria_reglas), marcada al simular
+                -- Crítico = caída de CAIDA_CRITICA_OPERACION (audit_rules), marcada al simular
                 COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as critical_nodes,
                 MIN(pressure_delta_mwc) as min_delta,
                 MAX(pressure_delta_mwc) as max_delta,

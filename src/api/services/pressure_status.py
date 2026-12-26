@@ -135,7 +135,7 @@ def network_pressure_status(db: Session, network_id: int) -> dict[str, Any]:
 
     return {
         "network_id": network_id,
-        "source": "Alertas agrupadas de la última simulación (F5) con los umbrales de auditoria_reglas",
+        "source": "Alertas agrupadas de la última simulación (F5) con los umbrales de las reglas de auditoría",
         "thresholds": {"minimum": thresholds["minima"].get("valor"), "maximum": thresholds["maxima"].get("valor")},
         "below_minimum": summary("presion_baja", "minima"),
         "above_maximum": summary("presion_alta", "maxima"),

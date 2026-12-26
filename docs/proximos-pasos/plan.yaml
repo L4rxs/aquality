@@ -268,7 +268,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: ["0020c_mvt_english"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 28
     r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-06"]
     g_ids:

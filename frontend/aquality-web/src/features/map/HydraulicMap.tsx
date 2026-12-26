@@ -44,6 +44,7 @@ import {
   linksLabelsLayerSpec,
   junctionsLabelsLayerSpec,
   filterOf,
+  MAP_MAX_ZOOM,
 } from "@/lib/maplibre/styles";
 
 /** Layers that depend on the visibility of the pipes (F24a: flow, valves, pumps and their labels). */
@@ -125,7 +126,7 @@ export default function HydraulicMap() {
       // F24a: the style is set below with `transformStyle` (own glyphs)
       center: activeNetworkConfig?.center || [-75.7924, 8.8842],
       zoom: activeNetworkConfig?.zoom || 15.0,
-      maxZoom: 16.0,
+      maxZoom: MAP_MAX_ZOOM,
       // Plan view by default: it is the most readable one to operate. 3D is turned on from the
       // controls.
       pitch: 0,
