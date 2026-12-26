@@ -3,18 +3,16 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 18. Capas del mapa (paso 0 de F9): cada pantalla con mapa se carga varias
-// veces y en cada carga se comprueba que
-//   - las capas esperadas existen (red y resultados de la pantalla);
-//   - el orden es el determinista: red < resultados < símbolos (■/▲ y números);
-//   - no hubo ninguna petición fallida (ERR_INSUFFICIENT_RESOURCES, teselas
-//     4xx/5xx, etc.).
-// Además deja en las anotaciones el número de peticiones por pantalla.
+// 18. Map layers (step 0 of F9): each screen with a map is loaded several times and each load
+//     checks that
+//   - the expected layers exist (network and results of the screen);
+//   - the order is the deterministic one: network < results < symbols (■/▲ and numbers);
+//   - there was no failed request (ERR_INSUFFICIENT_RESOURCES, 4xx/5xx tiles, etc.).
+// It also leaves the number of requests per screen in the annotations.
 //
-// Requisitos: los del resto de la suite (frontend, API, worker, Martin y una
-// cuenta ingeniero en E2E_USER/E2E_PASSWORD). Si el mapa base de CARTO no es
-// accesible desde el equipo de pruebas, E2E_MAPA_BASE_LOCAL=1 sirve un estilo
-// vacío en su lugar (en el PC del usuario se prueba con el mapa real).
+// Requirements: those of the rest of the suite (frontend, API, worker, Martin and an engineer
+// account in E2E_USER/E2E_PASSWORD). If the CARTO base map is not reachable from the test machine,
+// E2E_MAPA_BASE_LOCAL=1 serves an empty style instead (the user's PC is tested with the real map).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const API = process.env.E2E_API_URL ?? "http://localhost:8000";
@@ -47,7 +45,7 @@ async function prepareBaseMap(page: Page) {
 
 async function login(page: Page, destination: string) {
   await page.goto(destination);
-  // El guardia redirige a /login en el cliente: se espera el formulario
+  // The guard redirects to /login in the client: the form is awaited
   await fillLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destination.replace("/", "\\/")));
 }
@@ -61,7 +59,7 @@ async function api<T>(page: Page, path: string, init?: { method?: "POST"; data?:
   return (await res.json()) as T;
 }
 
-/** Cuenta peticiones y fallos mientras dura una carga. */
+/** Counts requests and failures during a load. */
 function watchRequests(page: Page) {
   const total: string[] = [];
   const failed: string[] = [];
@@ -69,16 +67,16 @@ function watchRequests(page: Page) {
   const onReq = (r: Request) => total.push(r.url());
   const onFail = (r: Request) => {
     const error = r.failure()?.errorText ?? "fallo";
-    // net::ERR_ABORTED es una cancelación del propio navegador: MapLibre cancela
-    // las teselas que dejan de verse al mover la cámara, y la recarga del test
-    // cancela las precargas de Next. Se informa aparte, no es un fallo. Todo lo
-    // demás (ERR_INSUFFICIENT_RESOURCES, conexión rechazada…) sí lo es.
+    // net::ERR_ABORTED is a cancellation by the browser itself: MapLibre cancels the tiles that go
+    // out of view when the camera moves, and the reload of the test cancels Next's preloads. It is
+    // reported apart, it is not a failure. Everything else (ERR_INSUFFICIENT_RESOURCES, connection
+    // refused…) is.
     if (error === "net::ERR_ABORTED") cancelled.push(r.url());
     else failed.push(`${error} ${r.url()}`);
   };
   const onResp = (r: import("@playwright/test").Response) => {
-    // Teselas y API: un 4xx/5xx también es una petición fallida (salvo el 401
-    // esperado de /auth/refresh antes de iniciar sesión, que no ocurre aquí)
+    // Tiles and API: a 4xx/5xx is also a failed request (except the expected 401 of /auth/refresh
+    // before logging in, which does not happen here)
     if (r.status() >= 400 && /\/(mvt_|tiles\/|api\/v1\/)/.test(r.url())) failed.push(`${r.status()} ${r.url()}`);
   };
   page.on("request", onReq);
@@ -98,10 +96,9 @@ function watchRequests(page: Page) {
 }
 
 /**
- * Espera a que el mapa tenga la red y quede quieto (sin teselas en vuelo).
- * No sirve el evento `idle` ni `loaded()`: con el flujo animado el mapa repinta
- * siempre y nunca ocurren. La prueba solo pasaba si el equipo era lento y el
- * vigilante de fluidez apagaba la animación.
+ * Waits for the map to have the network and be still (without tiles in flight). Neither the `idle`
+ * event nor `loaded()` works: with the animated flow the map always repaints and they never happen.
+ * The test only passed if the machine was slow and the smoothness watcher turned the animation off.
  */
 async function waitMap(page: Page) {
   await page.waitForFunction(
@@ -116,7 +113,7 @@ async function waitMap(page: Page) {
   );
 }
 
-/** Ids de las capas del estilo, de abajo hacia arriba. */
+/** Ids of the layers of the style, from bottom to top. */
 async function layersOrder(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     (window as unknown as { __aqMap: { getStyle: () => { layers: Array<{ id: string }> } } }).__aqMap
@@ -125,7 +122,7 @@ async function layersOrder(page: Page): Promise<string[]> {
   );
 }
 
-/** Comprueba el orden red < resultados < símbolos para las capas de una pantalla. */
+/** Checks the order network < results < symbols for the layers of a screen. */
 function checkOrder(sortOrder: string[], results: string[], symbols: string[]) {
   const pos = (id: string) => {
     const i = sortOrder.indexOf(id);
@@ -152,7 +149,7 @@ async function chooseNetwork(page: Page, network: Network) {
   await expect(bar).toContainText(network.name);
 }
 
-/** Cuántas entidades de una capa se dibujan ahora en pantalla. */
+/** How many features of a layer are drawn on screen now. */
 async function drawn(page: Page, layer: string): Promise<number> {
   return page.evaluate(
     (c) =>
@@ -183,7 +180,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       await waitMap(page);
       await page.waitForTimeout(1500);
       checkOrder(await layersOrder(page), [], []);
-      // El panel cuenta los mismos nodos que marca el mapa
+      // The panel counts the same nodes the map marks
       const count = page.getByTestId("conteo-bajo-minimo");
       if (status.below_minimum.count != null && status.below_minimum.count > 0) {
         await expect(count).toContainText(String(status.below_minimum.count));
@@ -227,8 +224,8 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       v.stop();
       test.info().annotations.push({ type: `/watermain carga ${i}`, description: `${v.total.length} peticiones, ${v.tiles()} teselas, ${v.cancelled.length} canceladas` });
       expect(v.failed, v.failed.join("\n")).toEqual([]);
-      // Pendiente de F24a (F24b): sin la geometría de toda la red; hasta la z13 la red
-      // se dibuja con teselas `all=1` y la geometría solo viaja para lo que se dibuja.
+      // Pending from F24a (F24b): without the geometry of the whole network; up to z13 the network
+      // is drawn with `all=1` tiles and the geometry only travels for what is drawn.
       const shutdown = v.total.filter((u) => u.includes("/scenarios/shutdown/pipes"));
       expect(shutdown.filter((u) => u.includes("geometria=true") && !u.includes("ids=")), shutdown.join("\n")).toEqual([]);
       const networkSource = await page.evaluate(() =>
@@ -251,7 +248,8 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       `/calibrations/history?network_id=${network!.id}`
     );
     if (!(history.calibrations ?? []).some((c) => (c.adjusted_nodes ?? 0) > 0)) {
-      // Sin una calibración con nodos ajustados: se crea una con el CSV de prueba (no se aprueba)
+      // Without a calibration with adjusted nodes: one is created with the test CSV (it is not
+      // approved)
       await page.getByTestId("calibracion-csv").setInputFiles(path.join(__dirname, "fixtures", "billing_test.csv"));
       await page.getByRole("button", { name: "Subir y calibrar" }).click();
       await expect(page.getByTestId("calibracion-tarea-fin")).toBeVisible({ timeout: 150_000 });
@@ -280,7 +278,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     const network = networks.find((r) => r.code === "cerete") ?? networks[0];
     await chooseNetwork(page, network);
 
-    // Plan de 3 puntos sugeridos, creado por la API (se cierra al final)
+    // Plan of 3 suggested points, created through the API (it is closed at the end)
     const sug = await api<{ suggestions: Array<{ node_id: string }> }>(page, `/visits/suggestions?network_id=${network.id}`);
     test.skip(sug.suggestions.length < 3, "La red no tiene 3 sugerencias");
     const plan = await api<{ id: number; points: Array<{ number: number; node_id: string }> }>(page, "/visits/plans", {
@@ -304,9 +302,9 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
           !!(window as unknown as { __aqMap: { getLayer: (id: string) => unknown } }).__aqMap.getLayer("visitas-puntos-numero")
         );
         checkOrder(await layersOrder(page), ["visitas-puntos-sin-elegir"], ["visitas-puntos-numero"]);
-        // Encuadre: los 3 puntos numerados se dibujan en pantalla
+        // Framing: the 3 numbered points are drawn on screen
         await expect.poll(() => drawn(page, "visitas-puntos-numero"), { timeout: 15_000 }).toBe(3);
-        // Mismos números que la tabla
+        // Same numbers as the table
         const numbers = await page.getByTestId("punto-plan").locator("td:first-child").allInnerTexts();
         expect(numbers.map((n) => n.trim())).toEqual(["1", "2", "3"]);
         v.stop();
@@ -314,7 +312,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
         expect(v.failed, v.failed.join("\n")).toEqual([]);
       }
 
-      // Una lista de redes que llega tarde (o se refresca) no se lleva el mapa a otra parte
+      // A list of networks that arrives late (or is refreshed) does not take the map elsewhere
       await page.route("**/api/v1/networks/", async (path) => {
         await new Promise((r) => setTimeout(r, 4000));
         await path.continue().catch(() => {});
@@ -325,11 +323,11 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       await page.selectOption("#plan-elegido", String(plan.id));
       await expect.poll(() => drawn(page, "visitas-puntos-numero"), { timeout: 15_000 }).toBe(3);
       await lateNetworks;
-      await page.waitForTimeout(2500); // lo que duraría el vuelo a la red (1,5 s) y algo más
+      await page.waitForTimeout(2500); // what the flight to the network would last (1.5 s) and a little more
       expect(await drawn(page, "visitas-puntos-numero")).toBe(3);
       await page.unroute("**/api/v1/networks/");
 
-      // Antes de crear un plan, las sugerencias ya están en el mapa (las elegidas numeradas)
+      // Before creating a plan, the suggestions are already on the map (the chosen ones numbered)
       await page.getByRole("button", { name: "Nuevo plan" }).click();
       await expect(page.getByTestId("sugerencias").locator("li").first()).toBeVisible();
       await expect.poll(() => drawn(page, "visitas-puntos-numero"), { timeout: 15_000 }).toBeGreaterThan(0);

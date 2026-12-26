@@ -12,7 +12,7 @@ test.beforeAll(() => {
 
 /**
  * E0n: the real server refuses a stretch that its meters do not isolate, and says why.
- * Needs the test telemetry (scripts.sembrar_telemetria_prueba): it has one flow meter, on a looped network.
+ * Needs the test telemetry (scripts.seed_test_telemetry): it has one flow meter, on a looped network.
  */
 test("pérdidas por tramo: se rechaza el tramo con un camino sin medir", async ({ page }) => {
   if (process.env.E2E_MAPA_BASE_LOCAL === "1")

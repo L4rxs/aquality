@@ -4,24 +4,23 @@ import zlib from "node:zlib";
 import { expect, request, type APIRequestContext } from "@playwright/test";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F24b · cuentas de prueba REPETIBLES para las E2E de firma y aval (F27, F27b).
+// F24b · REPEATABLE test accounts for the signature and endorsement E2E (F27, F27b).
 //
-// Cada corrida crea su propio ingeniero ficticio (usuario, contraseña y matrícula
-// únicos). Así las E2E se pueden correr las veces que se quiera sobre la misma
-// base sin limpiar nada: un aval revocado o un documento firmado son inmutables
-// y quedan como historia de un ingeniero que no se vuelve a usar.
-// Solo hace falta la cuenta admin local (E2E_ADMIN_USER / E2E_ADMIN_PASSWORD).
+// Each run creates its own fictitious engineer (unique username, password and licence). This way
+// the E2E can run as many times as wanted over the same database without cleaning anything: a
+// revoked endorsement or a signed document are immutable and stay as history of an engineer that is
+// not used again. Only the local admin account is needed (E2E_ADMIN_USER / E2E_ADMIN_PASSWORD).
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const API = process.env.E2E_API_URL ?? "http://localhost:8000";
 export type Account = { user: string; key: string };
 
 export const random = () => `Fict-${randomBytes(12).toString("base64url")}`;
-/** Sufijo único por corrida (tiempo + azar), apto para usuario y matrícula. */
+/** Unique suffix per run (time + randomness), valid for username and licence. */
 export const runSuffix = () => `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 export const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-/** Contexto de API con la sesión (cookies) de la cuenta. */
+/** API context with the session (cookies) of the account. */
 export async function sessionApi(account: Account): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: API });
   const r = await ctx.post("/api/v1/auth/login", { form: { username: account.user, password: account.key } });
@@ -31,7 +30,7 @@ export async function sessionApi(account: Account): Promise<APIRequestContext> {
 
 export type FakeEngineer = Account & { id: number; license_number: string; name: string };
 
-/** El admin crea un ingeniero ficticio y este cambia su contraseña inicial (por la API). */
+/** The admin creates a fictitious engineer, who changes their initial password (through the API). */
 export async function createFakeEngineer(admin: Account): Promise<FakeEngineer> {
   const suffix = runSuffix();
   const user = `e2e_ing_${suffix}`;
@@ -55,7 +54,7 @@ export async function createFakeEngineer(admin: Account): Promise<FakeEngineer> 
   return { user, key, id, license_number: `PRUEBA-E2E-${suffix.toUpperCase()}`, name: "Ingeniera Ficticia E2E" };
 }
 
-/** PNG válido de 2×2 px (firma escaneada ficticia). */
+/** Valid 2×2 px PNG (fictitious scanned signature). */
 export function fakePng(): Buffer {
   const crc = (b: Buffer) => {
     let c = ~0;
@@ -79,7 +78,10 @@ export function fakePng(): Buffer {
 
 export const fakeCertificate = () => Buffer.from("%PDF-1.4\n% certificado FICTICIO\n%%EOF\n");
 
-/** Ingeniero ficticio con perfil profesional validado por el admin (listo para firmar o avalar). */
+/**
+ * Fictitious engineer with a professional profile validated by the admin (ready to sign or
+ * endorse).
+ */
 export async function engineerWithValidatedProfile(admin: Account): Promise<FakeEngineer> {
   const ing = await createFakeEngineer(admin);
   const api = await sessionApi(ing);

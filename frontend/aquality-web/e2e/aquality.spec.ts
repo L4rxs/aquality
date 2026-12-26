@@ -3,13 +3,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// E2E REALES contra FastAPI (Semana 2): sin ?test=true ni mocks.
+// REAL E2E against FastAPI (Week 2): without ?test=true or mocks.
 //
-// Requisitos (la suite falla con un mensaje claro si faltan):
-//   - Frontend en http://localhost:3002 (npm run build && npx next start -p 3002)
-//   - API en E2E_API_URL (por defecto http://localhost:8000) con red importada
-//     y simulada, y workers Celery (colas simulacion_interactiva y auditoria) activos.
-//   - Usuario con rol admin o ingeniero: E2E_USER / E2E_PASSWORD.
+// Requirements (the suite fails with a clear message if they are missing):
+//   - Frontend on http://localhost:3002 (npm run build && npx next start -p 3002)
+//   - API on E2E_API_URL (http://localhost:8000 by default) with an imported and
+//     simulated network, and Celery workers (simulation_interactive and audit queues) active.
+//   - User with the admin or engineer role: E2E_USER / E2E_PASSWORD.
 //
 //   E2E_USER=... E2E_PASSWORD=... npx playwright test --trace off
 // ─────────────────────────────────────────────────────────────────────────────
@@ -31,14 +31,14 @@ async function login(page: Page, destination = "/overview") {
 }
 
 /**
- * Valor de un datetime-local en hora de Colombia (paso 0 de F9: los campos de
- * fecha se interpretan siempre en America/Bogota, no en la zona del equipo).
+ * Value of a datetime-local in Colombia time (step 0 of F9: the date fields are always read in
+ * America/Bogota, not in the time zone of the machine).
  */
 function inColombiaTime(d: Date): string {
   return d.toLocaleString("sv-SE", { timeZone: "America/Bogota" }).slice(0, 16).replace(" ", "T");
 }
 
-/** GET autenticado a la API con las cookies de la sesión del navegador. */
+/** Authenticated GET to the API with the session cookies of the browser. */
 async function api<T>(page: Page, path: string): Promise<T> {
   const res = await page.request.get(`${API}/api/v1${path}`);
   expect(res.ok(), `GET ${path} → ${res.status()}`).toBeTruthy();
@@ -46,8 +46,8 @@ async function api<T>(page: Page, path: string): Promise<T> {
 }
 
 /**
- * F24b: los módulos viven en el lanzador de la barra superior (pastilla del módulo
- * activo o Ctrl+K). Lo abre y devuelve el menú.
+ * F24b: the modules live in the launcher of the top bar (pill of the active module or Ctrl+K). It
+ * opens it and returns the menu.
  */
 async function openLauncher(page: Page) {
   await page.getByRole("button", { name: /cambiar de módulo$/ }).click();
@@ -71,7 +71,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const networks = await api<Array<{ name: string }>>(page, "/networks/");
     expect(networks.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
 
-    // El selector de red lista exactamente las redes de la API
+    // The network selector lists exactly the networks of the API
     await page.getByRole("button", { name: "Seleccionar red hidráulica" }).click();
     for (const r of networks) {
       await expect(page.getByRole("menuitem", { name: r.name })).toBeVisible();
@@ -93,14 +93,14 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.getByTestId("valve-control")).toBeVisible();
     await page.getByTestId("valve-toggle").click();
 
-    // Resultado real del worker o error explícito; nunca un impacto inventado
+    // Real result of the worker or explicit error; never an invented impact
     const results = page.getByTestId("simulation-results");
     const error = page.getByRole("alert").filter({ hasText: /falló|no pudo|Error/i });
     await expect(results.or(error)).toBeVisible({ timeout: 60_000 });
 
     if (await results.isVisible()) {
       await expect(results).toContainText("Nodos Afectados");
-      // Cancelar = rechazar el comando en el backend (queda auditado, no se ejecuta)
+      // Cancel = reject the command in the backend (it is audited, not executed)
       await results.getByRole("button", { name: "Cancelar", exact: true }).click();
     }
     await expect(page.locator("body")).not.toContainText(/N-101|V-01|B-01/);
@@ -120,7 +120,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       page,
       `/kpis/demand-forecast?nodes=${encodeURIComponent(junction!.properties.id)}&network_id=1`
     );
-    // F5: sin telemetría de caudal no hay pronóstico, aunque exista un modelo
+    // F5: without flow telemetry there is no forecast, even if a model exists
     if (pred.without_telemetry) {
       await expect(page.getByTestId("ia-sin-sensores")).toContainText(
         "Sin datos de sensores: el pronóstico requiere telemetría real"
@@ -142,7 +142,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.fill("#campo-nodo", node);
     await page.locator("#campo-nodo-lista").getByRole("option", { name: new RegExp(node) }).first().click();
     await page.fill("#campo-presion", "15,5");
-    // Hora con simulación guardada (la ventana termina en la última hora completa)
+    // Hour with a stored simulation (the window ends at the last full hour)
     const d = new Date(Date.now() - 3 * 3600e3);
     d.setMinutes(10, 0, 0);
     await page.fill("#campo-fecha", inColombiaTime(d));
@@ -152,8 +152,8 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const res = page.getByTestId("resultado-puntual");
     await expect(res).toBeVisible();
     await expect(res).toContainText("Medido");
-    // El nivel resultante depende del Δ real medido−simulado (N3 solo si cae en tolerancia):
-    // se verifica que la transición de confianza se informe, no un nivel fijo.
+    // The resulting level depends on the real measured−simulated Δ (N3 only if it is within
+    // tolerance): the check is that the confidence transition is reported, not a fixed level.
     await expect(res.getByTestId("impacto-confianza")).toContainText(/Confianza del nodo: (N[0-3] · [^→]+|sin calcular) → (N[0-3] · |sin calcular)/);
   });
 
@@ -161,7 +161,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     test.setTimeout(180_000);
     await login(page, "/audits");
     await page.getByRole("button", { name: "Nuevo proyecto" }).click();
-    // Mismo archivo que se usa en la demostración (docs/piloto/GUION_DEMO_MINVIVIENDA.md)
+    // Same file used in the demonstration (docs/piloto/GUION_DEMO_MINVIVIENDA.md)
     await page.setInputFiles("#aud-archivo", path.join(__dirname, "..", "..", "..", "epanet", "ejemplos", "proyecto_nuevo_epsg9377.inp"));
     await page.getByRole("button", { name: "Diagnosticar" }).click();
 
@@ -172,10 +172,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const name = `E2E auditoría ${Date.now()}`;
     await page.fill("#aud-nombre", name);
     await page.fill("#aud-poblacion", "2900");
-    // F27: zona y tipo de zona (diámetro mínimo y reglas de hidrantes)
+    // F27: zone and zone type (minimum diameter and hydrant rules)
     await page.selectOption("#aud-zona", "urbana");
     await page.selectOption("#aud-tipo-zona", "residencial_unifamiliar");
-    // Valores de diseño declarados del ejemplo (los mismos de tests/fixtures/ejemplos_demo.py)
+    // Declared design values of the example (the same ones as tests/fixtures/demo_examples.py)
     await page.getByText("Valores de diseño declarados (opcionales)").click();
     for (const [field, value] of [["net_supply_rate", "120"], ["altitude_masl", "15"], ["k1", "1.3"], ["k2", "1.6"], ["losses_pct", "20"], ["hydrant_diameter_mm", "75"], ["density_pop_ha", "120"]])
       await page.fill(`#aud-${field}`, value);
@@ -185,12 +185,12 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.getByRole("button", { name: "Ejecutar auditoría normativa" }).click();
     const res = page.getByTestId("resultado-auditoria");
     await expect(res).toBeVisible({ timeout: 150_000 });
-    // Diseño que cumple todas las reglas, incendio ejecutado y sin hallazgos. Desde F27 las
-    // comprobaciones de valores declarados (dotación, K1, K2, pérdidas) entran pendientes porque sus
-    // cifras no se cotejaron con el texto literal: mientras lo estén, el dictamen sale "con
-    // observaciones" por esos parámetros; confirmadas, sale "Aprobado".
+    // Design that complies with every rule, fire scenario run and without findings. Since F27 the
+    // checks of declared values (demand per person, K1, K2, losses) come in pending because their
+    // figures were not compared with the literal text: while they are, the opinion comes out "con
+    // observaciones" for those parameters; once confirmed, it comes out "Aprobado".
     const pending = (await (await page.request.get(`${API}/api/v1/audits/rules`)).json()).rules
-      // Las operativas (escenario "operacion", F5) no entran en el dictamen
+      // The operational ones ("operacion" scenario, F5) do not enter the opinion
       .filter((r: { confirmation_status: string; is_active: boolean; scenario: string }) =>
         r.is_active && r.scenario !== "operacion" && r.confirmation_status !== "confirmado").length;
     await expect(res.getByTestId("veredicto")).toHaveText(pending === 0 ? /^Aprobado$/ : /^▲ Con observaciones$/);
@@ -205,7 +205,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
     await expect(res.getByTestId("huella")).toContainText("PDF descargado (SHA-256");
 
-    // El código QR apunta a una verificación pública de la huella
+    // The QR code points to a public verification of the fingerprint
     const v = await page.request.get(`${API}/api/v1/audits/verify/${fingerprint}`);
     expect(v.ok()).toBeTruthy();
     expect((await v.json()).project).toBe(name);
@@ -228,7 +228,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const list = page.getByTestId("lista-reportes");
     await expect(list.getByTestId("reporte")).toHaveCount(Math.min(before + 1, 10), { timeout: 15_000 });
 
-    // Cada indicador muestra un valor real o "Sin datos", nunca un 0 inventado
+    // Each indicator shows a real value or "Sin datos", never an invented 0
     const first = list.getByTestId("reporte").first();
     const hist = await api<{ data: Array<{ indicators: { nrw_pct: unknown; residual_chlorine_mg_l: unknown } }> }>(
       page, `/reports/history?network_code=${network.code}`);
@@ -246,7 +246,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/overview");
     const hrefs = new Set<string>();
     for (const nav of ["Acciones de turno"]) {
-      // La barra aparece cuando AuthGuard confirma la sesión: esperar antes de leerla
+      // The bar appears when AuthGuard confirms the session: wait before reading it
       await expect(page.getByRole("navigation", { name: nav })).toBeVisible();
       for (const h of await page.getByRole("navigation", { name: nav }).locator("a[href^='/']").evaluateAll(
         (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
@@ -267,9 +267,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   });
 
   test("10. login bloqueado (429) → mensaje claro con el tiempo de espera", async ({ page }) => {
-    // El bloqueo real exige 10 fallos desde esta IP y dejaría fuera al resto de
-    // la suite 15 min: aquí se simula la respuesta 429 de la API (F2). El
-    // bloqueo real lo cubre tests/test_f02_seguridad_acceso.py.
+    // The real lockout requires 10 failures from this IP and would leave the rest of the suite out
+    // for 15 min: here the 429 response of the API (F2) is simulated. The real lockout is covered
+    // by tests/test_f02_access_security.py.
     await page.route(`${API}/api/v1/auth/login`, (route) =>
       route.fulfill({
         status: 429,
@@ -289,7 +289,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
   test("11. acceso vencido → la sesión se renueva sin volver al login", async ({ page, context }) => {
     await login(page, "/overview");
-    // Simula el vencimiento del token de acceso (30 min): queda solo el refresh
+    // Simulates the expiry of the access token (30 min): only the refresh is left
     await context.clearCookies({ name: "access_token" });
     await page.goto("/reports");
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
@@ -313,8 +313,8 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/overview");
     const access = (await context.cookies()).find((c) => c.name === "access_token");
     expect(access, "El login fija la cookie de acceso").toBeTruthy();
-    // La sesión se revoca en el servidor desde otro cliente (otro dispositivo,
-    // cambio de contraseña…): el navegador conserva sus cookies.
+    // The session is revoked on the server from another client (another device, password change…):
+    // the browser keeps its cookies.
     const other = await playwright.request.newContext();
     const shutdown = await other.post(`${API}/api/v1/auth/logout`, {
       headers: { Authorization: access!.value.replace(/^"|"$/g, "") },
@@ -335,8 +335,8 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("13. analizar un cierre → backend WNTR sobre la red completa → qué se cerró y todos los nodos", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/watermain");
-    // /watermain exige una red concreta (paso 0 de F6): la barra no dice
-    // "Todas las redes" y el panel muestra la misma red con la que se calcula
+    // /watermain requires a specific network (step 0 of F6): the bar does not say "Todas las redes"
+    // and the panel shows the same network used for the calculation
     const networks = await api<Array<{ id: number; code: string; name: string }>>(page, "/networks/");
     const bar = page.getByRole("button", { name: "Seleccionar red hidráulica" });
     await expect(bar).not.toContainText("Todas las redes");
@@ -347,7 +347,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(bar).toContainText(target.name);
     await expect(page.getByTestId("cierre-red")).toContainText(target.name);
 
-    // Todas las tuberías de esa red (sin el límite de 1000 del análisis WASM retirado en F4)
+    // Every pipe of that network (without the limit of 1000 of the WASM analysis removed in F4)
     const network = await api<{ count: number; features: Array<{ properties: { id: string } }> }>(
       page,
       `/scenarios/shutdown/pipes?network_id=${target.id}`
@@ -356,51 +356,50 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const selector = page.getByTestId("shutdown-selector");
     await expect(selector.locator("option:not([disabled])")).toHaveCount(network.count);
 
-    // El caso de la verificación de F4: P_MATRIZ_02 en Cereté
+    // The case of the F4 verification: P_MATRIZ_02 in Cereté
     const ids = network.features.map((f) => f.properties.id);
     const pipe = ids.includes("P_MATRIZ_02") ? "P_MATRIZ_02" : ids[0];
     await selector.selectOption(pipe);
 
-    // Resultado real del worker (cola simulacion_interactiva) o error explícito
+    // Real result of the worker (simulation_interactive queue) or explicit error
     const result = page.getByTestId("cierre-resultado");
     const error = page.getByRole("alert").filter({ hasText: "No se pudo analizar el cierre" });
     await expect(result.or(error)).toBeVisible({ timeout: 90_000 });
     await expect(error).toHaveCount(0);
 
-    // Cobertura: N de N nodos del modelo
+    // Coverage: N of N nodes of the model
     const coverage = await page.getByTestId("cierre-cobertura").innerText();
     const m = coverage.match(/([\d.]+) de ([\d.]+) nodos analizados/);
     expect(m, coverage).not.toBeNull();
     expect(m![1]).toBe(m![2]);
 
-    // Qué se cerró en realidad: la tubería sola (rotulado) o válvulas del modelo
+    // What was really closed: the pipe alone (labelled) or valves of the model
     await expect(page.getByTestId("cierre-aislamiento")).toContainText(
       new RegExp(`${pipe}|válvula|Sin válvulas del modelo`)
     );
     await expect(page.getByTestId("cierre-elementos").getByRole("checkbox").first()).toBeVisible();
     await expect(page.getByTestId("affected-nodes")).toBeVisible();
     if (pipe === "P_MATRIZ_02") {
-      // Nodos que ya estaban bajo la mínima: con presión ≤ 0 son ■ sin servicio,
-      // y los que empeoran más que el umbral se muestran (antes: "0 y 0")
+      // Nodes that were already below the minimum: with pressure ≤ 0 they are ■ without service,
+      // and those that worsen more than the threshold are shown (before: "0 y 0")
       await expect(page.getByTestId("affected-nodes")).toContainText("Presión ≤ 0 mca con el cierre");
       await expect(page.getByTestId("affected-nodes")).toContainText("Ya bajo la mínima antes del cierre; empeora");
       await expect(page.getByTestId("cierre-empeoran")).toContainText("▲");
       await expect(page.getByTestId("cierre-aislamiento")).not.toContainText("TORRE_DIST");
     }
-    // Sin restos del motor del navegador ni datos supuestos
+    // Without leftovers of the browser engine or assumed data
     await expect(page.locator("body")).not.toContainText(/WASM|PVC \(Simulado\)|Válvula Aisl\. Extremo/);
   });
 
   test("15. calibración → subir CSV de prueba → seguir la tarea → comparar → aprobar con confirmación explícita", async ({ page }) => {
-    // La aprobación reemplaza el red_activa.inp del servidor: solo se completa
-    // si la API corre sobre una COPIA aislada de los modelos
-    // (E2E_APROBAR_CALIBRACION=1). Sin esa variable se llega a la
-    // confirmación, se comprueba la frase obligatoria y se cancela.
+    // The approval replaces the red_activa.inp of the server: it is only completed if the API runs
+    // over an isolated COPY of the models (E2E_APROBAR_CALIBRACION=1). Without that variable the
+    // test reaches the confirmation, checks the mandatory phrase and cancels.
     test.setTimeout(180_000);
     const approveForReal = process.env.E2E_APROBAR_CALIBRACION === "1";
     await login(page, "/calibrations");
 
-    // Módulo propio en el lanzador y la red concreta (sin "Todas las redes")
+    // Its own module in the launcher and the specific network (without "Todas las redes")
     await expect((await openLauncher(page)).getByRole("menuitem", { name: "Calibración" }))
       .toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
@@ -412,7 +411,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.getByRole("menuitem", { name: cerete!.name, exact: true }).click();
     await expect(page.getByTestId("calibracion-red")).toContainText(cerete!.name);
 
-    // 1. Subir el CSV y seguir la tarea hasta el final
+    // 1. Upload the CSV and follow the task to the end
     await page.getByTestId("calibracion-csv").setInputFiles(path.join(__dirname, "fixtures", "billing_test.csv"));
     await page.getByRole("button", { name: "Subir y calibrar" }).click();
     const end = page.getByTestId("calibracion-tarea-fin");
@@ -423,10 +422,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(idTxt, await end.innerText()).not.toBeNull();
     const id = Number(idTxt![1]);
 
-    // 2. Comparación con el modelo activo. El estado depende de los datos reales
-    // de la red: sin mediciones de campo en 30 días el MAE es "Sin datos" (nunca
-    // 0) y el candidato queda "solo facturación"; con mediciones (p. ej. la del
-    // E2E 5) se valida contra ellas y puede quedar rechazado por el criterio.
+    // 2. Comparison with the active model. The status depends on the real data of the network:
+    //    without field measurements in 30 days the MAE is "Sin datos" (never 0) and the candidate
+    //    stays "solo facturación"; with measurements (e.g. that of E2E 5) it is validated against
+    //    them and may be rejected by the criterion.
     const cmp = page.getByTestId("calibracion-comparacion");
     await expect(cmp).toContainText(`Calibración ${id}`);
     await expect(page.getByTestId("calibracion-factores")).toContainText("Limitados al rango");
@@ -445,14 +444,14 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     test.info().annotations.push({ type: "estado de la calibración", description: detail.status });
 
     if (!detail.can_approve) {
-      // Rechazado por el criterio (MAE): no se ofrece aprobar
+      // Rejected by the criterion (MAE): approval is not offered
       expect(detail.status).toBe("pechoso");
       await expect(cmp).toContainText("■ Rechazado por el criterio");
       await expect(page.getByTestId("calibracion-aprobar")).toHaveCount(0);
       return;
     }
 
-    // 3. Aprobación con confirmación explícita (y frase obligatoria sin validación de campo)
+    // 3. Approval with explicit confirmation (and a mandatory phrase without field validation)
     await page.getByTestId("calibracion-aprobar").click();
     const confirm = page.getByTestId("calibracion-confirmar");
     await expect(page.getByTestId("calibracion-confirmacion")).toContainText("reemplaza el modelo activo");
@@ -471,7 +470,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect(cmp).toContainText("Aprobada por", { timeout: 30_000 });
-    // 4. Historial de versiones: el candidato es el modelo activo
+    // 4. Version history: the candidate is the active model
     await expect(page.getByTestId("calibracion-versiones")).toContainText(`Calibración ${id}`);
     await expect(page.getByTestId("calibracion-versiones")).toContainText("activa");
     const versions = await api<{ active_since_calibration: number | null }>(page, `/calibrations/versions?network_id=${cerete!.id}`);
@@ -485,8 +484,8 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       .toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
 
-    // Visita prevista hace 3 h (hora de Colombia): la simulación horaria guardada
-    // cubre esa hora, así las lecturas se comparan y pueden subir a N3.
+    // Visit planned 3 h ago (Colombia time): the stored hourly simulation covers that hour, so the
+    // readings are compared and can rise to N3.
     const threeHoursAgo = new Date(Date.now() - 3 * 3600e3);
     const enColombia = threeHoursAgo.toLocaleString("sv-SE", { timeZone: "America/Bogota" }).slice(0, 16).replace(" ", "T");
     const name = `E2E visita ${Date.now()}`;
@@ -496,9 +495,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.fill("#plan-fecha", enColombia);
     const suggestions = page.getByTestId("sugerencias");
     await expect(suggestions.locator("li").first()).toBeVisible();
-    // Cada sugerencia explica por qué se mide
+    // Each suggestion explains why it is measured
     await expect(suggestions.locator("li").first()).toContainText(/Confianza|Auditoría|Alerta|Cierre/);
-    // Dejar solo 3 puntos: desmarcar el resto
+    // Leave only 3 points: untick the rest
     const checkboxes = suggestions.locator('input[type="checkbox"]');
     const n = await checkboxes.count();
     for (let i = 3; i < n; i++) {
@@ -509,10 +508,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const detail = page.getByTestId("detalle-plan");
     await expect(detail).toContainText(name);
     await expect(detail.getByTestId("punto-plan")).toHaveCount(3);
-    // Presión esperada simulada a la hora de la visita (o el aviso honesto si no la hay)
+    // Expected pressure simulated at the visit time (or the honest notice if there is none)
     await expect(detail.getByTestId("estado-simulacion")).toContainText(/Presión esperada: modelo activo a las|Sin simulación para esa hora/, { timeout: 120_000 });
 
-    // Hoja imprimible con QR: crea el enlace de solo lectura
+    // Printable sheet with QR: it creates the read-only link
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Imprimir hoja (PDF)" }).click(),
@@ -525,7 +524,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(url).toMatch(/\/visit#t=[\w-]{40,}$/);
     await expect(page.getByTestId("enlaces")).toContainText(/vence/);
 
-    // El enlace en un navegador SIN sesión: solo ese plan, solo lectura, sin otras pantallas
+    // The link in a browser WITHOUT a session: only that plan, read-only, without other screens
     const anonymous = await browser.newContext();
     const cel = await anonymous.newPage();
     await cel.goto(`/visit${new URL(url).hash}`);
@@ -536,9 +535,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(noSession.status()).toBe(401);
     await anonymous.close();
 
-    // Lecturas contra el plan en /campo (dos de tres puntos)
+    // Readings against the plan in /field (two of three points)
     await page.getByTestId("ir-a-campo").click();
-    await page.waitForURL(/\/field\?red=\d+&plan=\d+/);
+    await page.waitForURL(/\/field\?network=\d+&plan=\d+/);
     const points = page.getByTestId("campo-plan-punto");
     await expect(points).toHaveCount(3);
     const d = new Date(Date.now() - 3 * 3600e3);
@@ -554,7 +553,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       await expect(page.getByTestId("campo-plan-cobertura")).toContainText(`Cubiertos ${i + 1} de 3`);
     }
 
-    // Cierre: lo cubierto, lo pendiente y el cambio de confianza
+    // Closing: what was covered, what is pending and the change in confidence
     await page.goto("/visits");
     const value = await page.locator("#plan-elegido option", { hasText: name }).getAttribute("value");
     await page.locator("#plan-elegido").selectOption(value!);
@@ -589,14 +588,14 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       "Sin datos de sensores: la detección requiere telemetría real",
       { timeout: 20_000 }
     );
-    // Ninguna alerta de IA ni el falso "Red Hidráulica Estable"
+    // No AI alert nor the false "Red Hidráulica Estable"
     const alerts = await api<{ total: number }>(page, "/alerts/?network_id=1&origin=ia_telemetria&is_active=true");
     expect(alerts.total).toBe(0);
     await expect(page.locator("body")).not.toContainText(/Red Hidráulica Estable|N-101|advertencia sobre 3,0/);
   });
 
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
-    // Solo /api: con frontend y API en el mismo origen (Caddy) la página sigue cargando
+    // Only /api: with frontend and API on the same origin (Caddy) the page keeps loading
     await page.route(`${API}/api/**`, (route) => route.abort("connectionrefused"));
     await page.goto("/remote-control");
     const alert = page.getByRole("alert").filter({ hasText: "No fue posible verificar la sesión" });

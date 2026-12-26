@@ -5,17 +5,18 @@ import { API, fakeCertificate, createFakeEngineer, date, fakePng } from "./suppo
 import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F27 · flujo completo de firma contra el backend real (sin mocks):
-//   perfil profesional → validación del admin → firma con reautenticación →
-//   PDF firmado con QR verificable → intento de modificar rechazado → anular y reemplazar.
+// F27 · full signature flow against the real backend (without mocks):
+//   professional profile → admin validation → signature with reauthentication → signed PDF with a
+//   verifiable QR → attempt to modify rejected → void and replace.
 //
-// Repetible sobre la misma base (F24b): cada corrida crea su propio ingeniero
-// ficticio con matrícula única (e2e/support/engineer.ts); lo firmado y lo anulado
-// quedan como historia inmutable de ese ingeniero, sin limpiar nada.
-// Cuenta LOCAL de prueba (nunca en el repositorio, solo en variables de entorno):
-//   E2E_ADMIN_USER / E2E_ADMIN_PASSWORD  rol admin (crea al ingeniero y valida su perfil)
-// Requiere el worker Celery de la cola auditoria (el dictamen nace "pendiente de firma").
-// Todos los datos del perfil son claramente ficticios.
+// Repeatable over the same database (F24b): each run creates its own fictitious engineer with a
+// unique licence (e2e/support/engineer.ts); what was signed and voided stays as immutable history
+// of that engineer, without cleaning anything.
+// LOCAL test account (never in the repository, only in environment variables):
+//   E2E_ADMIN_USER / E2E_ADMIN_PASSWORD  admin role (creates the engineer and validates the
+//   profile)
+// It requires the Celery worker of the audit queue (the opinion is born "pendiente de firma"). All
+// the data of the profile is clearly fictitious.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ADMIN = { user: process.env.E2E_ADMIN_USER ?? "", key: process.env.E2E_ADMIN_PASSWORD ?? "" };
@@ -36,7 +37,7 @@ async function enter(browser: Browser, account: { user: string; key: string }, d
 test("F27 · perfil → validación del admin → firma con reautenticación → PDF con QR → modificación rechazada → anular y reemplazar", async ({ browser }) => {
   test.setTimeout(240_000);
 
-  // 1. Un ingeniero ficticio de esta corrida registra su perfil profesional.
+  // 1. A fictitious engineer of this run registers their professional profile.
   const ING = await createFakeEngineer(ADMIN);
   const ing = await enter(browser, ING, "/signatures");
   const profile = ing.getByTestId("perfil-profesional");
@@ -54,14 +55,14 @@ test("F27 · perfil → validación del admin → firma con reautenticación →
   await expect(ing.getByTestId("estado-perfil")).toContainText(/pendiente de validación/i);
   const profileId = (await (await ing.request.get(`${API}/api/v1/professional-profile`)).json()).profile.id as number;
 
-  // 2. El admin valida el perfil (otra persona: nadie valida su propio perfil).
+  // 2. The admin validates the profile (another person: nobody validates their own profile).
   const adm = await enter(browser, ADMIN, "/signatures");
   const row = adm.getByTestId(`perfil-${profileId}`);
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Validar perfil" }).click();
   await expect(row).toContainText(/validado/i);
 
-  // 3. Un dictamen de auditoría nace "pendiente de firma".
+  // 3. An audit opinion is born "pendiente de firma".
   const inp = path.join(__dirname, "..", "..", "..", "epanet", "ejemplos", "proyecto_nuevo_epsg9377.inp");
   const create = await ing.request.post(`${API}/api/v1/audits/projects`, {
     multipart: {
@@ -83,7 +84,7 @@ test("F27 · perfil → validación del admin → firma con reautenticación →
     return d?.signature?.status ?? "";
   }, { timeout: 150_000, intervals: [2_000] }).toBe("pendiente_firma");
 
-  // 4. Firma con declaración y reautenticación (primero, contraseña errada: no firma).
+  // 4. Signature with statement and reauthentication (first, a wrong password: it does not sign).
   await ing.reload();
   const doc = ing.getByTestId(`documento-${docId}`);
   await expect(doc.getByTestId("estado-documento")).toContainText("Pendiente de firma");
@@ -97,21 +98,24 @@ test("F27 · perfil → validación del admin → firma con reautenticación →
   const fingerprint = (await doc.getByTestId("huella-firma").textContent())!.trim();
   expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
 
-  // 5. PDF firmado: íntegro, y su QR apunta a la verificación pública con nombre y matrícula.
+  // 5. Signed PDF: intact, and its QR points to the public verification with name and licence.
   const pdf = await ing.request.get(`${API}/api/v1/signatures/${docId}/pdf`);
   expect(pdf.ok()).toBeTruthy();
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
   const det = await (await ing.request.get(`${API}/api/v1/signatures/${docId}`)).json();
   expect(pdf.headers()["x-content-sha256"]).toBe(det.signed_pdf_sha256);
   const view = await (await ing.request.get(`${API}/api/v1/audits/verify/${fingerprint}`)).json();
+  // The address printed in the QR codes kept its Spanish name (E0i4): both say the same
+  const printed = await (await ing.request.get(`${API}/api/v1/auditoria/verificar/${fingerprint}`)).json();
+  expect(printed).toEqual(view);
   expect(view.is_valid).toBe(true);
   expect(view.signer).toMatchObject({ name: ING.name, license_number: ING.license_number });
 
-  // 6. Un documento firmado es inmutable.
+  // 6. A signed document is immutable.
   const mod = await ing.request.patch(`${API}/api/v1/signatures/${docId}`, { data: { title: "Título cambiado tras firmar" } });
   expect(mod.status()).toBe(409);
 
-  // 7. Anular con motivo y reemplazar: el reemplazo nace pendiente de firma.
+  // 7. Void with a reason and replace: the replacement is born pending signature.
   await doc.getByLabel("Motivo de la anulación").fill("Prueba E2E: corrección ficticia del dictamen");
   await doc.getByRole("button", { name: "Anular y reemplazar" }).click();
   await expect(doc.getByTestId("estado-documento")).toContainText("Anulado");

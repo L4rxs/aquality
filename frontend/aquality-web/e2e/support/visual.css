@@ -1,5 +1,6 @@
-/* F24b · Solo durante las capturas de la regresión visual (stylePath). La lista de reportes
-   depende de cuántos haya en la base: alto fijo y contenido oculto para que no cambie la captura. */
+/* F24b · Only during the captures of the visual regression (stylePath). The list of reports depends
+   on how many there are in the database: fixed height and hidden content so the capture does not
+   change. */
 [data-testid="lista-reportes"] {
   visibility: hidden !important;
   height: 320px !important;

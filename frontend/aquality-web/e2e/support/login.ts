@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, type Page } from "@playwright/test";
 
-// F24c (D-M2-3): un solo ayudante para entrar. Espera la URL de /login y el formulario
-// hidratado (`form[data-hydrated="true"]`) antes de escribir, y comprueba que lo escrito
-// sigue ahí antes de enviar: en un PC lento, escribir apenas aparecía #login-usuario
-// perdía la contraseña con la navegación o la hidratación siguientes.
+// F24c (D-M2-3): a single helper to log in. It waits for the /login URL and the hydrated form
+// (`form[data-hydrated="true"]`) before typing, and checks that what was typed is still there
+// before submitting: on a slow PC, typing as soon as #login-usuario appeared lost the password with
+// the next navigation or hydration.
 
-/** Espera a que /login esté listo para escribir. */
+/** Waits for /login to be ready for typing. */
 export async function waitLoginForm(page: Page, timeout = 30_000) {
   await page.waitForURL(/\/login/, { timeout });
   await page.locator('form[data-hydrated="true"]').waitFor({ timeout });
 }
 
-/** Escribe usuario y contraseña en el login ya abierto y envía. */
+/** Types username and password in the already open login and submits. */
 export async function fillLogin(page: Page, user: string, key: string) {
   await waitLoginForm(page);
   await page.fill("#login-usuario", user);
@@ -22,7 +22,7 @@ export async function fillLogin(page: Page, user: string, key: string) {
   await page.click('button[type="submit"]');
 }
 
-/** Abre `destino` sin sesión, entra y espera volver a `destino`. */
+/** Opens `destination` without a session, logs in and waits to come back to `destination`. */
 export async function enterAt(page: Page, user: string, key: string, destination = "/overview") {
   await page.goto(destination);
   await fillLogin(page, user, key);

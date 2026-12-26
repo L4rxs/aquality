@@ -2,21 +2,20 @@ import { test, expect, type Page } from "@playwright/test";
 import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 19. Cartografía de la red (F24a)
-//   19a. Memoria de /mapa (D-F11-5): JSHeapUsedSize por CDP (tras recolectar
-//        basura) antes y después de zoom y desplazamiento repetidos. No debe
-//        crecer sin límite: el crecimiento total queda bajo E2E_MEMORIA_MAX_MB y
-//        la última parte de la serie es plana (caché de teselas acotada, sin
-//        GeoJSON completo de la red, capas de flujo sin fuentes duplicadas).
-//   19b. Flujo animado o, si el equipo no lo sostiene a ≥ 50 fps, flechas fijas;
-//        con prefers-reduced-motion, siempre flechas fijas.
-//   19c. Leyenda automática de 8 líneas como máximo, con las familias plegadas.
-//   19d. Atribución © OpenStreetMap © CARTO visible en todas las pantallas con mapa.
+// 19. Network cartography (F24a)
+//   19a. Memory of /map (D-F11-5): JSHeapUsedSize through CDP (after collecting garbage) before and
+//        after repeated zoom and pan. It must not grow without limit: the total growth stays below
+//        E2E_MEMORIA_MAX_MB and the last part of the series is flat (bounded tile cache, without
+//        the full GeoJSON of the network, flow layers without duplicated sources).
+//   19b. Animated flow or, if the machine does not sustain it at ≥ 50 fps, fixed arrows; with
+//        prefers-reduced-motion, always fixed arrows.
+//   19c. Automatic legend of 8 lines at most, with the families folded.
+//   19d. © OpenStreetMap © CARTO attribution visible in every screen with a map.
 //
-// Requisitos: los del resto de la suite (frontend, API, Martin y una cuenta en
-// E2E_USER/E2E_PASSWORD). E2E_RED_DEMO elige la red por su nombre (por defecto,
-// la que diga "demostración"). E2E_MAPA_BASE_LOCAL=1 sirve un mapa base vacío
-// si CARTO no es accesible. Solo Chromium (CDP).
+// Requirements: those of the rest of the suite (frontend, API, Martin and an account in
+// E2E_USER/E2E_PASSWORD). E2E_RED_DEMO chooses the network by its name (by default, the one that
+// says "demostración"). E2E_MAPA_BASE_LOCAL=1 serves an empty base map if CARTO is not reachable.
+// Chromium only (CDP).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const API = process.env.E2E_API_URL ?? "http://localhost:8000";
@@ -24,7 +23,7 @@ const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
 const CYCLES = Number(process.env.E2E_CICLOS_MEMORIA ?? "20");
 const MAX_GROWTH_MB = Number(process.env.E2E_MEMORIA_MAX_MB ?? "10");
-/** Variación máxima entre las dos últimas muestras: la serie ya es plana. */
+/** Maximum variation between the last two samples: the series is already flat. */
 const MAX_FINAL_MB = Number(process.env.E2E_MEMORIA_MAX_FINAL_MB ?? "2.5");
 
 type Network = { id: number; code: string; name: string; center?: [number, number] | null };
@@ -93,10 +92,10 @@ const tile = (page: Page) =>
     .catch(() => undefined);
 
 /**
- * Lleva la cámara a un punto con red a un zoom. Antes espera a que termine el
- * vuelo de la selección y elige un vértice de una tubería ya cargada: el centro
- * del encuadre (o el `centro` de la API, centro de la bbox) puede caer en un
- * hueco sin red y entonces la leyenda queda vacía, con razón (19c fallaba así).
+ * Takes the camera to a point with network at a zoom. First it waits for the flight of the
+ * selection to end and chooses a vertex of an already loaded pipe: the centre of the framing (or
+ * the `center` of the API, centre of the bbox) may fall in a gap without network and then the
+ * legend is empty, rightly so (19c used to fail like that).
  */
 async function goToNetwork(page: Page, network: Network, zoom: number) {
   await page.waitForFunction(() => !(window as unknown as { __aqMap: TestMap }).__aqMap.isMoving(), null, { timeout: 30_000 });
@@ -153,7 +152,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
       await page.waitForTimeout(250);
       await tile(page);
     };
-    // Calentamiento: primera carga de teselas, iconos y glifos
+    // Warm-up: first load of tiles, icons and glyphs
     for (let i = 0; i < 3; i++) await cycle(i);
     const start = await heap();
     const series: number[] = [];
@@ -173,7 +172,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
     expect(Math.abs(lastOne - penultimate), "La memoria sigue creciendo al final de la serie").toBeLessThan(MAX_FINAL_MB);
   });
 
-  /** Espera a que el mapa publique `dataset.aqFlow` y a que las capas coincidan con ese estado. */
+  /** Waits for the map to publish `dataset.aqFlow` and for the layers to match that state. */
   async function waitFlow(page: Page) {
     await page.waitForFunction(
       () => {
@@ -200,15 +199,15 @@ test.describe("19. cartografía de la red (F24a)", () => {
       await chooseNetwork(page, network);
       await goToNetwork(page, network, 16);
       await tile(page);
-      // F24d (D-M2b-5): el mapa publica dataset.aqFlow al montar el efecto del flujo, que en un
-      // equipo lento llega después de la primera tesela. Se espera a que lo publique y a que las
-      // capas ya estén en el estado que dice (sin tiempos fijos).
+      // F24d (D-M2b-5): the map publishes dataset.aqFlow when the flow effect mounts, which on a
+      // slow machine comes after the first tile. It waits for the map to publish it and for the
+      // layers to be in the state it says (without fixed times).
       await waitFlow(page);
       const status = await page.evaluate(() => document.documentElement.dataset.aqFlow);
       if (reducedMotion === "reduce") {
         expect(status).toBe("flechas-movimiento-reducido");
       } else {
-        // Si el equipo no llega a 50 fps, el vigilante pasa a flechas fijas
+        // If the machine does not reach 50 fps, the watcher switches to fixed arrows
         expect(["animado", "flechas-equipo-lento"]).toContain(status);
       }
       const vis = await page.evaluate(() => {
@@ -241,7 +240,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
     await expect(legend).toBeVisible({ timeout: 15_000 });
     const lines = legend.locator(":scope > ul > li");
     expect(await lines.count()).toBeLessThanOrEqual(8);
-    // Una familia plegada se despliega y se vuelve a plegar
+    // A folded family unfolds and folds again
     const group = legend.locator(":scope > ul > li > button[aria-expanded]").first();
     if (await group.count()) {
       await group.click();
@@ -249,7 +248,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
       await group.click();
       await expect(group).toHaveAttribute("aria-expanded", "false");
     }
-    // La leyenda se puede plegar entera
+    // The whole legend can be folded
     await legend.getByRole("button", { name: "Leyenda" }).click();
     await expect(lines).toHaveCount(0);
   });

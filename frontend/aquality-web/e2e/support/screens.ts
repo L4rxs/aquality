@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { Account } from "./engineer";
 import { enterAt } from "./login";
 
-// Ayudas comunes de las E2E de F24b (accesibilidad, regresión visual, lanzador y telemetría).
+// Common helpers of the F24b E2E (accessibility, visual regression, launcher and telemetry).
 
 export const ADMIN: Account = { user: process.env.E2E_ADMIN_USER ?? "", key: process.env.E2E_ADMIN_PASSWORD ?? "" };
 
@@ -13,9 +13,9 @@ export function requireAdmin() {
 }
 
 /**
- * Mapa base vacío en lugar de CARTO: es un servicio externo (bloqueado en algunos
- * entornos de prueba) y cambia con el tiempo; la red de Aquality se dibuja encima igual.
- * Para axe y la regresión visual se usa siempre, así el resultado es determinista.
+ * Empty base map instead of CARTO: it is an external service (blocked in some test environments)
+ * and changes over time; the Aquality network is drawn on top all the same. For axe and the visual
+ * regression it is always used, so the result is deterministic.
  */
 export async function emptyBaseMap(page: Page) {
   await page.route("https://basemaps.cartocdn.com/**", (route) =>
@@ -36,7 +36,7 @@ export async function enterAs(page: Page, account: Account, destination: string)
   await expect(page.getByTestId("status-bar")).toBeVisible({ timeout: 30_000 }).catch(() => {});
 }
 
-/** Fija la red elegida del mapa (sessionStorage) antes de cargar la página. */
+/** Sets the chosen network of the map (sessionStorage) before loading the page. */
 export async function setNetwork(page: Page, networkId: number) {
   await page.addInitScript(
     (id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })),

@@ -3,14 +3,14 @@ import { test, expect, type Page } from "@playwright/test";
 import { fillLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F25 · "Añadir red" en dos pasos con un .inp en MAGNA-SIRGAS (metros):
-//   subir → informe previo (EPSG:9377 detectado, codificación, elementos)
-//   → nombre, población y "red de demostración" → confirmar → carga en Celery
-//   → la red aparece seleccionada en el mapa, en Cereté (lon −75,79, lat 8,88).
+// F25 · "Añadir red" in two steps with a .inp in MAGNA-SIRGAS (metres):
+//   upload → preliminary report (EPSG:9377 detected, encoding, elements)
+//   → name, population and "red de demostración" → confirm → load in Celery
+//   → the network appears selected on the map, in Cereté (lon −75.79, lat 8.88).
 //
-// Requisitos: los del resto de la suite (frontend, API, worker Celery y una
-// cuenta ingeniero o admin en E2E_USER / E2E_PASSWORD, nunca en el repositorio).
-// Cada ejecución crea una red nueva con nombre único (no reemplaza ninguna).
+// Requirements: those of the rest of the suite (frontend, API, Celery worker and an engineer or
+// admin account in E2E_USER / E2E_PASSWORD, never in the repository). Each run creates a new
+// network with a unique name (it replaces none).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const API = process.env.E2E_API_URL ?? "http://localhost:8000";
@@ -26,7 +26,7 @@ type Network = {
   tiles_version?: string;
 };
 
-/** Tesela XYZ que contiene un punto (lon, lat). */
+/** XYZ tile that contains a point (lon, lat). */
 function tile(lon: number, lat: number, z: number): [number, number, number] {
   const n = 2 ** z;
   const x = Math.floor(((lon + 180) / 360) * n);
@@ -39,7 +39,10 @@ test.beforeAll(() => {
   if (!USER || !PASS) throw new Error("Defina E2E_USER y E2E_PASSWORD (usuario admin/ingeniero real).");
 });
 
-/** Sin salida a CARTO (E2E_MAPA_BASE_LOCAL=1), un estilo vacío: sin estilo el mapa no crea las fuentes de la red. */
+/**
+ * Without access to CARTO (E2E_MAPA_BASE_LOCAL=1), an empty style: without a style the map does not
+ * create the sources of the network.
+ */
 async function prepareBaseMap(page: Page) {
   if (process.env.E2E_MAPA_BASE_LOCAL !== "1") return;
   await page.route("https://basemaps.cartocdn.com/**", (route) =>
@@ -68,7 +71,7 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await prepareBaseMap(page);
   await login(page, "/add-network");
 
-  // Paso 1: subir. El informe previo llega sin crear ninguna red.
+  // Step 1: upload. The preliminary report arrives without creating any network.
   await page.getByTestId("archivo-inp").setInputFiles(MODEL);
   const report = page.getByTestId("informe-previo");
   await expect(report).toBeVisible({ timeout: 30_000 });
@@ -76,7 +79,7 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await expect(report).toContainText("Hazen-Williams");
   await expect(page.getByTestId("coordenadas")).toContainText("EPSG:9377");
 
-  // Paso 2: decidir. Sin población no se puede confirmar (Art. 61).
+  // Step 2: decide. Without population it cannot be confirmed (Art. 61).
   const confirm = page.getByRole("button", { name: "Confirmar y crear la red" });
   await page.fill("#nombreRed", name);
   await expect(confirm).toBeDisabled();
@@ -86,13 +89,13 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  // Carga en Celery; al terminar la app lleva al mapa con la red seleccionada.
+  // Load in Celery; when it ends the app goes to the map with the network selected.
   await expect(page.getByTestId("estado-carga")).toBeVisible();
   await page.waitForURL(/\/map(?![a-z])/, { timeout: 150_000 });
   await expect(page.getByRole("button", { name: "Seleccionar red hidráulica" })).toContainText(name.slice(0, 12));
   await expect(page.getByTestId("insignia-demostracion").first()).toBeVisible();
 
-  // La red quedó reproyectada a WGS84 en Cereté, no en (0, 0) ni en metros.
+  // The network was reprojected to WGS84 in Cereté, not at (0, 0) nor in metres.
   const res = await page.request.get(`${API}/api/v1/networks/`);
   expect(res.ok()).toBeTruthy();
   const network = ((await res.json()) as Network[]).find((r) => r.name === name);
@@ -102,9 +105,9 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   expect(network!.center![1]).toBeCloseTo(8.885, 1);
   await expect(page.locator("canvas.maplibregl-canvas").first()).toBeVisible();
 
-  // Paso 0A de F27: el mapa pide las teselas de ESTA red con la versión de su
-  // importación (Martin no puede devolver una tesela vieja de su caché) y esas
-  // teselas traen datos sin reiniciar nada.
+  // Step 0A of F27: the map asks for the tiles of THIS network with the version of its import
+  // (Martin cannot return an old tile from its cache) and those tiles bring data without restarting
+  // anything.
   expect(network!.tiles_version, "la API entrega la versión de las teselas").toBeTruthy();
   const sourceUrl = await page.waitForFunction(
     (id) => {

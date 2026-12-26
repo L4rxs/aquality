@@ -4,12 +4,12 @@ import { API } from "./support/engineer";
 import { ADMIN, enterAs, emptyBaseMap } from "./support/screens";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F24b · lanzador de módulos y módulo de Telemetría contra el backend real.
+// F24b · module launcher and Telemetry module against the real backend.
 //
-// Telemetría: necesita la telemetría de PRUEBA sembrada en la red de Cereté
-//   (python -m scripts.sembrar_telemetria_prueba --red <id>; nunca en producción).
-//   Una red sin lecturas dice "Sin datos de sensores" y no dibuja series.
-// Cuenta LOCAL de prueba: E2E_ADMIN_USER / E2E_ADMIN_PASSWORD.
+// Telemetry: it needs the TEST telemetry seeded in the Cereté network
+//   (python -m scripts.seed_test_telemetry --red <id>; never in production).
+//   A network without readings says "Sin datos de sensores" and draws no series.
+// LOCAL test account: E2E_ADMIN_USER / E2E_ADMIN_PASSWORD.
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Network = { id: number; code: string; name: string };
@@ -25,7 +25,8 @@ test.describe("Lanzador de módulos (F24b)", () => {
     await expect(pill).toHaveAttribute("aria-expanded", "false");
     await expect(pill).toHaveAttribute("aria-haspopup", "dialog");
 
-    // Ctrl+K abre: el foco va al módulo activo, el reloj y la cuenta se apartan, las alarmas no
+    // Ctrl+K opens: the focus goes to the active module, the clock and the account move away, the
+    // alarms do not
     await page.keyboard.press("Control+k");
     const menu = page.getByRole("menu", { name: "Módulos" });
     await expect(menu).toBeVisible();
@@ -35,27 +36,28 @@ test.describe("Lanzador de módulos (F24b)", () => {
     await expect(page.getByTestId("status-bar")).toBeVisible();
     for (const group of ["Operación", "Campo", "Modelo", "Gestión", "Administración"])
       await expect(menu.getByRole("group", { name: group })).toBeVisible();
-    // Atajo discreto dentro del lanzador abierto (no en la pastilla)
+    // Discreet shortcut inside the open launcher (not in the pill)
     const dashboard = page.getByRole("dialog", { name: "Tablero de turno" });
     await expect(dashboard.getByText("abre y cierra · escriba para buscar · flechas · Esc")).toBeVisible();
 
-    // Ocupa toda la pantalla bajo la barra y no necesita desplazamiento
+    // It takes the whole screen below the bar and needs no scrolling
     const box = (await dashboard.boundingBox())!;
     const window = page.viewportSize()!;
     expect([box.x, box.y + box.height, box.width]).toEqual([0, window.height, window.width]);
-    // …tampoco en un portátil de 1366×768 con las barras del navegador (unos 650 px útiles) ni en un monitor grande
+    // …neither on a 1366×768 laptop with the browser bars (about 650 usable px) nor on a large
+    // monitor
     for (const size of [{ width: 1366, height: 650 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, window]) {
       await page.setViewportSize(size);
       expect(await dashboard.evaluate((t) => t.scrollHeight - t.clientHeight), `${size.width}×${size.height}`).toBeLessThanOrEqual(0);
     }
 
-    // Las columnas vecinas quedan a la misma altura aunque un texto parta en dos líneas
+    // The neighbouring columns stay at the same height even if a text breaks into two lines
     for (const [a, b] of [["Visitas", "Calibración"], ["Campo", "Auditoría"], ["Reportes", "Accesos"]]) {
       const [y1, y2] = await Promise.all([a, b].map(async (n) => (await menu.getByRole("menuitem", { name: n }).boundingBox())!.y));
       expect(Math.abs(y1 - y2), `${a} y ${b}`).toBeLessThan(2);
     }
 
-    // Lo que requiere atención sale del backend, con lo más grave primero
+    // What requires attention comes from the backend, with the most serious first
     const network = await page.evaluate(() => JSON.parse(sessionStorage.getItem("aq-map-store") ?? "{}").state?.selectedNetworkId ?? null);
     const status = (await (await page.request.get(`${API}/api/v1/modules/attention${network ? `?network_id=${network}` : ""}`)).json()) as {
       items: { module: string; message: string; details: { title: string }[] }[];
@@ -66,7 +68,7 @@ test.describe("Lanzador de módulos (F24b)", () => {
     await expect(pending).toHaveCount(status.items.length);
     for (const [i, item] of status.items.entries()) await expect(pending.nth(i)).toContainText(item.message);
 
-    // Cada tarjeta es breve; desplegada dice qué pasa, y el tablero sigue cabiendo en la pantalla
+    // Each card is brief; unfolded it says what happens, and the board still fits on the screen
     const withDetail = status.items.findIndex((i) => i.details.length > 0);
     expect(withDetail, "la red de prueba tiene alertas").toBeGreaterThanOrEqual(0);
     const detail = pending.nth(withDetail).getByText(status.items[withDetail].details[0].title).first();
@@ -76,7 +78,7 @@ test.describe("Lanzador de módulos (F24b)", () => {
     expect(await dashboard.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
     await menu.getByRole("menuitem", { name: "Telemetría" }).focus();
 
-    // Flechas: a la derecha el siguiente; abajo, la ficha de la misma columna
+    // Arrows: right, the next one; down, the card of the same column
     await page.keyboard.press("ArrowRight");
     await expect(menu.getByRole("menuitem", { name: "Anomalías" })).toBeFocused();
     const before = (await menu.getByRole("menuitem", { name: "Anomalías" }).boundingBox())!;
@@ -85,7 +87,8 @@ test.describe("Lanzador de módulos (F24b)", () => {
     expect(after.y).toBeGreaterThan(before.y);
     expect(Math.abs(after.x - before.x)).toBeLessThan(5);
 
-    // Foco atrapado: Tab desde el catálogo vuelve al buscador; escribir filtra y Enter elige
+    // Trapped focus: Tab from the catalogue goes back to the search box; typing filters and Enter
+    // chooses
     await page.keyboard.press("Tab");
     const finder = page.getByRole("textbox", { name: "Buscar módulo" });
     await expect(finder).toBeFocused();
@@ -93,12 +96,12 @@ test.describe("Lanzador de módulos (F24b)", () => {
     await expect(menu.getByRole("menuitem")).toHaveCount(1);
     await finder.fill("");
 
-    // Esc cierra y devuelve el foco a la pastilla
+    // Esc closes and returns the focus to the pill
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(pill).toBeFocused();
 
-    // Elegir un módulo navega y la pastilla lo nombra
+    // Choosing a module navigates and the pill names it
     await pill.click();
     await menu.getByRole("menuitem", { name: "Balance" }).click();
     await page.waitForURL(/\/water-balance$/);
@@ -111,10 +114,10 @@ test.describe("Lanzador de módulos (F24b)", () => {
     const page = await ctx.newPage();
     await emptyBaseMap(page);
     await enterAs(page, ADMIN, "/reports");
-    // F24d: la inestabilidad venía de dos sitios. (1) Ctrl+K antes de que el atajo escuchara
-    // (antes de hidratar) se perdía; ahora se espera la marca del botón. (2) Con movimiento
-    // reducido el lanzador pintaba un primer cuadro con opacidad 0 y la prueba leía tras 40 ms
-    // fijos; ahora el primer cuadro ya es el final, así que se lee en cuanto aparece, sin esperas.
+    // F24d: the instability came from two places. (1) Ctrl+K before the shortcut was listening
+    // (before hydration) was lost; now the mark of the button is awaited. (2) With reduced motion
+    // the launcher painted a first frame with opacity 0 and the test read after a fixed 40 ms; now
+    // the first frame is already the final one, so it is read as soon as it appears, without waits.
     await expect(page.locator('button[data-shortcut="ready"]')).toHaveCount(1);
     await page.keyboard.press("Control+k");
     const menu = page.getByRole("menu", { name: "Módulos" });
@@ -150,12 +153,12 @@ test.describe("Telemetría (F24b)", () => {
     await page.goto("/telemetry");
     const cards = page.locator("article[aria-label]");
     await expect(cards).toHaveCount(data.sensors.length);
-    // ■ bajo la banda (relleno rojo) y "Sin conexión" se dicen con texto, no solo con color
+    // ■ below the band (red fill) and "Sin conexión" are said with text, not only with colour
     await expect(page.getByText(/fuera de banda/)).toBeVisible();
     await expect(page.getByText(/sin conexión/).first()).toBeVisible();
     await expect(page.getByText("Sin datos de sensores")).toHaveCount(0);
 
-    // Una red sin lecturas no dibuja series simuladas
+    // A network without readings draws no simulated series
     for (const r of networks) {
       const d = await (await page.request.get(`${API}/api/v1/telemetry/sensors?network_id=${r.id}`)).json();
       if (!d.no_data) continue;

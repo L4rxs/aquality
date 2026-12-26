@@ -5,14 +5,13 @@ import { API } from "./support/engineer";
 import { ADMIN, enterAs, emptyBaseMap } from "./support/screens";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F24b · regresión visual de las pantallas clave (toHaveScreenshot), en el CI.
+// F24b · visual regression of the key screens (toHaveScreenshot), in the CI.
 //
-// Determinismo: mapa base vacío (CARTO es externo), movimiento reducido, reloj y
-// fechas enmascarados, red de Cereté con la telemetría de PRUEBA sembrada justo
-// antes (scripts.sembrar_telemetria_prueba). Las referencias viven junto a esta
-// especificación (visual.spec.ts-snapshots/) y se regeneran con
-// `npx playwright test e2e/visual.spec.ts --update-snapshots` cuando un cambio
-// visual es intencional (y se revisan en el diff del PR).
+// Determinism: empty base map (CARTO is external), reduced motion, masked clock and dates, Cereté
+// network with the TEST telemetry seeded right before (scripts.seed_test_telemetry). The references
+// live next to this specification (visual.spec.ts-snapshots/) and are regenerated with `npx
+// playwright test e2e/visual.spec.ts --update-snapshots` when a visual change is intentional (and
+// they are reviewed in the diff of the PR).
 // ─────────────────────────────────────────────────────────────────────────────
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1440, height: 900 } });
@@ -37,18 +36,18 @@ async function ready(page: Page) {
   await page.waitForTimeout(800);
 }
 
-/** Lo que cambia con la hora o los datos del día (no es regresión visual). */
+/** What changes with the time or the data of the day (it is not a visual regression). */
 const variable = (page: Page) => [
   page.getByTestId("reloj"),
   page.locator("time"),
   page.locator("[data-variable-visual]"),
-  // La línea de tiempo del mapa abre en la hora actual
+  // The timeline of the map opens at the current time
   page.getByRole("region", { name: "Línea de tiempo" }).or(page.locator('[aria-label="Línea de tiempo"]')),
 ];
 
 const OPTIONS = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };
 
-/** Espera a que el mapa (MapLibre) termine de cargar su estilo y sus teselas. */
+/** Waits for the map (MapLibre) to finish loading its style and its tiles. */
 async function mapReady(page: Page) {
   await page.waitForFunction(() => {
     const m = (window as unknown as { __aqMap?: { isMoving: () => boolean; areTilesLoaded: () => boolean } }).__aqMap;
@@ -57,7 +56,7 @@ async function mapReady(page: Page) {
   await page.waitForTimeout(1500);
 }
 
-// Estado fijo del tablero de turno: aquí se compara el aspecto; los datos reales los prueba modules.spec.ts.
+// Fixed state of the shift board: the look is compared here; modules.spec.ts tests the real data.
 const ATTENTION = {
   network_id: null,
   items: [
@@ -96,11 +95,11 @@ for (const theme of ["dark", "light"] as const) {
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
       await page.waitForTimeout(300);
       await expect(page.getByTestId("attention-panel").getByRole("listitem")).toHaveCount(ATTENTION.items.length);
-      // La primera tarjeta se captura desplegada: se comparan los dos estados a la vez
+      // The first card is captured unfolded: both states are compared at once
       await page.getByRole("button", { name: /2 alertas sin atender/ }).click();
       await expect(page).toHaveScreenshot(`lanzador-${theme}.png`, {
         ...OPTIONS,
-        // Solo lo que se ve: lo variable de la pantalla de atrás taparía fichas del tablero
+        // Only what is seen: the variable parts of the screen behind would cover cards of the board
         mask: [page.getByTestId("reloj"), page.getByTestId("shift-heading")],
       });
       await page.keyboard.press("Escape");
@@ -110,14 +109,14 @@ for (const theme of ["dark", "light"] as const) {
       await mapReady(page);
       await expect(page).toHaveScreenshot(`mapa-${theme}.png`, { ...OPTIONS, mask: variable(page) });
 
-      // Reportes también muestra el mapa a la derecha: se espera igual a sus teselas
+      // Reports also shows the map on the right: its tiles are awaited all the same
       await page.goto("/reports");
       await ready(page);
       await mapReady(page);
       await expect(page).toHaveScreenshot(`reportes-${theme}.png`, {
         ...OPTIONS,
         mask: variable(page),
-        // La lista depende de cuántos reportes tenga la base: alto fijo y contenido oculto
+        // The list depends on how many reports the database has: fixed height and hidden content
         stylePath: path.join(__dirname, "apoyo", "visual.css"),
 
       });
