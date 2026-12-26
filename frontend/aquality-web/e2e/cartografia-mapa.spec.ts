@@ -104,7 +104,7 @@ async function irARed(page: Page, red: Red, zoom: number) {
   await page.evaluate(
     ([centro, z]) => {
       const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
-      const tubos = m.querySourceFeatures("tuberias", { sourceLayer: "mvt_tuberias" });
+      const tubos = m.querySourceFeatures("tuberias", { sourceLayer: "mvt_pipes" });
       const linea = tubos.find((f) => f.geometry.type === "LineString")?.geometry as GeoJSON.LineString | undefined;
       const punto = linea?.coordinates[Math.floor(linea.coordinates.length / 2)];
       const c = punto ?? centro ?? [m.getCenter().lng, m.getCenter().lat];

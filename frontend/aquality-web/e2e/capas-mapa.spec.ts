@@ -88,7 +88,7 @@ function vigilarPeticiones(page: Page) {
     total,
     fallidas,
     canceladas,
-    teselas: () => total.filter((u) => /\/mvt_(nodos|tuberias)\//.test(u)).length,
+    teselas: () => total.filter((u) => /\/mvt_network_(nodes|pipes)\//.test(u)).length,
     parar: () => {
       page.off("request", onReq);
       page.off("requestfailed", onFail);
@@ -228,13 +228,13 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       test.info().annotations.push({ type: `/watermain carga ${i}`, description: `${v.total.length} peticiones, ${v.teselas()} teselas, ${v.canceladas.length} canceladas` });
       expect(v.fallidas, v.fallidas.join("\n")).toEqual([]);
       // Pendiente de F24a (F24b): sin la geometría de toda la red; hasta la z13 la red
-      // se dibuja con teselas `todas=1` y la geometría solo viaja para lo que se dibuja.
+      // se dibuja con teselas `all=1` y la geometría solo viaja para lo que se dibuja.
       const cierre = v.total.filter((u) => u.includes("/escenarios/cierre/tuberias"));
       expect(cierre.filter((u) => u.includes("geometria=true") && !u.includes("ids=")), cierre.join("\n")).toEqual([]);
       const fuenteRed = await page.evaluate(() =>
         (window as unknown as { __aqMapa: { getSource: (id: string) => { tiles?: string[] } | undefined } }).__aqMapa
           .getSource("cierre-red-completa")?.tiles?.[0] ?? "");
-      expect(fuenteRed).toMatch(/mvt_red_tuberias\/.*[?&]red=\d+.*&todas=1/);
+      expect(fuenteRed).toMatch(/mvt_network_pipes\/.*[?&]network=\d+.*&all=1/);
     }
   });
 

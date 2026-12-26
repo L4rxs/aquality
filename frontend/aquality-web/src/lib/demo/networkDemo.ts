@@ -127,9 +127,9 @@ function buildNetwork(red: DemoRed): DemoNetwork {
     if (esJunta) presiones.push(p);
     n.props = {
       id: n.id,
-      red_id: red.id,
-      tipo: n.tipo,
-      elevacion: round(14 + rand() * 9 + (n.tipo === "tank" ? 22 : 0)),
+      network_id: red.id,
+      type: n.tipo,
+      elevation: round(14 + rand() * 9 + (n.tipo === "tank" ? 22 : 0)),
       demanda_base: esJunta ? round(0.15 + rand() * 0.9) : 0,
       presion_actual: round(p),
       presion_prom: round(p + (rand() - 0.5) * 1.6),
@@ -147,14 +147,14 @@ function buildNetwork(red: DemoRed): DemoNetwork {
       geometry: { type: "LineString", coordinates: [toLngLat(a.x, a.y), toLngLat(b.x, b.y)] },
       properties: {
         id: `${pref}-P${pseq++}`,
-        red_id: red.id,
-        tipo: "pipe",
+        network_id: red.id,
+        type: "pipe",
         nodo_inicio: a.id,
         nodo_fin: b.id,
-        diametro_mm: diametro,
+        diameter_mm: diametro,
         longitud_m: round(largo, 1),
         material: diametro >= 250 ? "Hierro dúctil" : MATERIALES[Math.floor(rand() * MATERIALES.length)],
-        ano_instalacion: antigua ? 1984 + Math.floor(rand() * 16) : 2004 + Math.floor(rand() * 20),
+        installation_year: antigua ? 1984 + Math.floor(rand() * 16) : 2004 + Math.floor(rand() * 20),
         roturas_historicas: antigua ? Math.floor(rand() * 5) : rand() < 0.15 ? 1 : 0,
         presion_prom: round(
           (Number(a.props.presion_actual) + Number(b.props.presion_actual)) / 2

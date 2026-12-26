@@ -5,7 +5,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { useUIStore } from "@/store/uiStore";
 
-/** Zoom desde el que las teselas traen todas las tuberías (funciones mvt_red_* de la base). */
+/** Zoom desde el que las teselas traen todas las tuberías (funciones mvt_network_* de la base). */
 export const ZOOM_TODAS_LAS_TUBERIAS = 13;
 
 // Lectura de posición del cursor y zoom, anclada a la esquina inferior del mapa.

@@ -89,7 +89,7 @@ export default function PropertiesPanel() {
 
   const { id, type, properties } = selectedElement;
   const esNodo = type === "nodo";
-  const tipoRaw = String(properties.tipo ?? properties.type ?? "junction").toLowerCase();
+  const tipoRaw = String(properties.type ?? "junction").toLowerCase();
   const esConsumo = esNodo && tipoRaw === "junction";
   const subtitulo = esNodo ? TIPO_NODO[tipoRaw] ?? "Nodo de red" : "Tubería de distribución";
 
@@ -183,7 +183,7 @@ export default function PropertiesPanel() {
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
           {esNodo ? (
             <>
-              <DataRow label="Elevación" value={num(properties.elevacion) !== null ? `${fmtNum(num(properties.elevacion)!, 2)} m` : null} />
+              <DataRow label="Elevación" value={num(properties.elevation) !== null ? `${fmtNum(num(properties.elevation)!, 2)} m` : null} />
               <DataRow label="Demanda base" value={num(properties.demanda_base) !== null ? `${fmtNum(num(properties.demanda_base)!, 2)} L/s` : null} />
               {!esConsumo && (
                 <DataRow label="Presión" value={presion !== null ? `${fmtNum(presion)} mca` : null} />
@@ -191,13 +191,13 @@ export default function PropertiesPanel() {
             </>
           ) : (
             <>
-              <DataRow label="Diámetro" value={num(properties.diametro_mm) !== null ? `${fmtNum(num(properties.diametro_mm)!, 0)} mm` : null} />
+              <DataRow label="Diámetro" value={num(properties.diameter_mm) !== null ? `${fmtNum(num(properties.diameter_mm)!, 0)} mm` : null} />
               <DataRow
                 label="Longitud"
                 value={num(properties.longitud_m ?? properties.length) !== null ? `${fmtNum(num(properties.longitud_m ?? properties.length)!)} m` : null}
               />
               <DataRow label="Material" value={properties.material ? String(properties.material) : null} />
-              <DataRow label="Año de instalación" value={properties.ano_instalacion ? String(properties.ano_instalacion) : null} />
+              <DataRow label="Año de instalación" value={properties.installation_year ? String(properties.installation_year) : null} />
               <DataRow
                 label="Roturas históricas"
                 value={num(properties.roturas_historicas) !== null ? fmtNum(num(properties.roturas_historicas)!, 0) : null}

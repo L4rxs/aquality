@@ -117,17 +117,17 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
 
   for (const e of entidades) {
     const p = e.propiedades;
-    const tipo = String(p.tipo ?? "").toLowerCase();
+    const tipo = String(p.type ?? "").toLowerCase();
     if (e.capa === "tuberias-core-layer" && tipo !== "valve") {
-      const d = num(p.diametro_mm);
+      const d = num(p.diameter_mm);
       if (d != null && d > 0) {
         dmin = Math.min(dmin, d);
         dmax = Math.max(dmax, d);
       } else sinDiametro = true;
-      if (p.estado_inicial === "cerrada" && tipo === "pipe") cerrada = true;
+      if (p.initial_status === "cerrada" && tipo === "pipe") cerrada = true;
     } else if (e.capa.startsWith("flujo-") && e.capa !== "flujo-flechas") {
-      const q = num(p.caudal_lps);
-      const v = num(p.velocidad_ms) ?? 0;
+      const q = num(p.flow_lps);
+      const v = num(p.velocity_ms) ?? 0;
       if (q != null && Math.abs(q) > CAUDAL_MINIMO_FLUJO) {
         const c = CLASES_VELOCIDAD.find((k) => v >= k.desde && v < k.hasta);
         if (c) clasesFlujo.add(c.clase);
@@ -135,9 +135,9 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
     } else if (e.capa === "flujo-flechas") {
       clasesFlujo.add(0);
     } else if (e.capa.startsWith("valvulas-")) {
-      const icono = iconoValvula(p.tipo_valvula as string | null, num(p.consigna));
+      const icono = iconoValvula(p.valve_type as string | null, num(p.setpoint));
       const v = valvulas.get(icono) ?? { abierta: false, cerrada: false };
-      if (p.estado_inicial === "cerrada") v.cerrada = true;
+      if (p.initial_status === "cerrada") v.cerrada = true;
       else v.abierta = true;
       valvulas.set(icono, v);
     } else if (e.capa === "bombas-icono-layer") {
@@ -154,9 +154,9 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
       const img = e.imagen ?? "";
       if (img === "square-sdf") alarma = true;
       else if (img === "triangle-sdf") advertencia = true;
-      else if (p.elemento === "hidrante") activos.add("hidrante");
-      else if (p.elemento === "sensor") activos.add("sensor");
-      else if (p.elemento === "medidor") activos.add("medidor");
+      else if (p.element === "hidrante") activos.add("hidrante");
+      else if (p.element === "sensor") activos.add("sensor");
+      else if (p.element === "medidor") activos.add("medidor");
       else hayUnion = true;
     }
   }

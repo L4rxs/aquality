@@ -5,15 +5,15 @@ import { agruparLeyenda, entradasLeyenda, MAX_LINEAS_LEYENDA, type EntidadVisibl
 
 const tubo = (d: unknown, extra: Record<string, unknown> = {}): EntidadVisible => ({
   capa: "tuberias-core-layer",
-  propiedades: { tipo: "pipe", diametro_mm: d, ...extra },
+  propiedades: { type: "pipe", diameter_mm: d, ...extra },
 });
 const valvula = (tipo: string | null, consigna: unknown = null, estado = "activa"): EntidadVisible => ({
   capa: "valvulas-regulacion",
-  propiedades: { tipo: "valve", tipo_valvula: tipo, consigna, estado_inicial: estado },
+  propiedades: { type: "valve", valve_type: tipo, setpoint: consigna, initial_status: estado },
 });
 const union = (imagen: string, elemento?: string): EntidadVisible => ({
   capa: "nodos-junction-layer",
-  propiedades: { tipo: "junction", ...(elemento ? { elemento } : {}) },
+  propiedades: { type: "junction", ...(elemento ? { element: elemento } : {}) },
   imagen,
 });
 
@@ -58,7 +58,7 @@ describe("entradasLeyenda", () => {
   });
 
   it("flujo: una entrada por clase de velocidad visible y flechas con movimiento reducido", () => {
-    const f = (q: number, v: number): EntidadVisible => ({ capa: "flujo-pos-1-f0", propiedades: { caudal_lps: q, velocidad_ms: v } });
+    const f = (q: number, v: number): EntidadVisible => ({ capa: "flujo-pos-1-f0", propiedades: { flow_lps: q, velocity_ms: v } });
     const e = entradasLeyenda([f(2, 0.1), f(-3, 1.5), f(0.001, 2), { capa: "flujo-flechas", propiedades: {} }]);
     expect(e.filter((x) => x.grupo === "flujo").map((x) => x.clave)).toEqual(["flujo-0", "flujo-1", "flujo-3"]);
   });
@@ -78,17 +78,17 @@ describe("agruparLeyenda", () => {
       union("aqh-hidrante", "hidrante"),
       union("aqh-sensor", "sensor"),
       union("aqh-medidor", "medidor"),
-      { capa: "nodos-icon-layer", propiedades: { tipo: "tank" } },
-      { capa: "nodos-icon-layer", propiedades: { tipo: "reservoir" } },
+      { capa: "nodos-icon-layer", propiedades: { type: "tank" } },
+      { capa: "nodos-icon-layer", propiedades: { type: "reservoir" } },
       { capa: "bombas-icono-layer", propiedades: {} },
       ...["PRV", "PSV", "PBV", "FCV", "GPV"].map((t) => valvula(t, 1)),
       valvula("TCV", 0),
       valvula(null),
       tubo(100),
       tubo(null),
-      tubo(200, { estado_inicial: "cerrada" }),
-      { capa: "flujo-pos-1-f0", propiedades: { caudal_lps: 1, velocidad_ms: 0.1 } },
-      { capa: "flujo-pos-1-f0", propiedades: { caudal_lps: 1, velocidad_ms: 0.5 } },
+      tubo(200, { initial_status: "cerrada" }),
+      { capa: "flujo-pos-1-f0", propiedades: { flow_lps: 1, velocity_ms: 0.1 } },
+      { capa: "flujo-pos-1-f0", propiedades: { flow_lps: 1, velocity_ms: 0.5 } },
     ];
     const lineas = agruparLeyenda(entradasLeyenda(todo));
     expect(lineas.length).toBeLessThanOrEqual(MAX_LINEAS_LEYENDA);

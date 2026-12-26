@@ -7,15 +7,15 @@
 # (sql/legacy/011_tiles_views.sql, hoy en la revisión base de Alembic), con sus atributos estáticos.
 #
 # Además, en producción Caddy exige una sesión válida antes de entregar
-# cualquier tesela (forward_auth contra /api/v1/auth/sesion).
+# cualquier tesela (forward_auth contra /api/v1/auth/session).
 #
-# F13 (ADR 0016): las vistas mvt_nodos/mvt_tuberias (todas las redes de todas las
-# organizaciones) ya no se publican. Solo quedan las funciones, con `?red=<id>` o
+# F13 (ADR 0016): las vistas mvt_nodes/mvt_pipes (todas las redes de todas las
+# organizaciones) ya no se publican. Solo quedan las funciones, con `?network=<id>` o
 # `?org=<id>` (todas las redes de esa organización); Caddy pregunta antes a la API
-# (/api/v1/auth/teselas) si la red u organización es visible para el usuario.
+# (/api/v1/auth/tiles) si la red u organización es visible para el usuario.
 #
-# Paso 0A de F27: el mapa usa las funciones por red `mvt_red_nodos` y
-# `mvt_red_tuberias` con `?red=<id>&v=<teselas_version>`. La caché en memoria de
+# Paso 0A de F27: el mapa usa las funciones por red `mvt_network_nodes` y
+# `mvt_network_pipes` con `?network=<id>&v=<tiles_version>`. La caché en memoria de
 # Martin distingue la cadena de consulta de las fuentes de función, y la
 # versión cambia en cada importación: una red recién importada se ve sin
 # reiniciar Martin. Las vistas siguen publicadas para la vista "todas las redes".
@@ -26,12 +26,12 @@ postgres:
   connection_string: ${DATABASE_URL}
   auto_publish: false
   functions:
-    mvt_red_nodos:
+    mvt_network_nodes:
       schema: public
       function: mvt_network_nodes
       minzoom: 0
       maxzoom: 14
-    mvt_red_tuberias:
+    mvt_network_pipes:
       schema: public
       function: mvt_network_pipes
       minzoom: 0

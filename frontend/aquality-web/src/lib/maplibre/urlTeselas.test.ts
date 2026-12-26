@@ -7,7 +7,7 @@ import { urlTeselas } from "./styles";
 describe("urlTeselas", () => {
   it("con red elegida pide sus teselas con la versión", () => {
     expect(urlTeselas("https://x.co/tiles", "nodos", { id: 7, version: "abc123" })).toBe(
-      "https://x.co/tiles/mvt_red_nodos/{z}/{x}/{y}?red=7&v=abc123"
+      "https://x.co/tiles/mvt_network_nodes/{z}/{x}/{y}?network=7&v=abc123"
     );
   });
 
@@ -20,8 +20,8 @@ describe("urlTeselas", () => {
   it("sin red elegida pide las redes de la organización del usuario", () => {
     // F13: sin red, todas las de la organización del usuario (ya no las vistas globales)
     expect(urlTeselas("https://x.co/tiles", "tuberias", { organizacionId: 3, version: "a-b" })).toBe(
-      "https://x.co/tiles/mvt_red_tuberias/{z}/{x}/{y}?org=3&v=a-b"
+      "https://x.co/tiles/mvt_network_pipes/{z}/{x}/{y}?org=3&v=a-b"
     );
-    expect(urlTeselas("https://x.co/tiles", "nodos", null)).toBe("https://x.co/tiles/mvt_red_nodos/{z}/{x}/{y}?org=0&v=0");
+    expect(urlTeselas("https://x.co/tiles", "nodos", null)).toBe("https://x.co/tiles/mvt_network_nodes/{z}/{x}/{y}?org=0&v=0");
   });
 });

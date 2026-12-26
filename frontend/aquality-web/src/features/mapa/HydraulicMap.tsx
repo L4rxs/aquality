@@ -163,7 +163,7 @@ export default function HydraulicMap() {
       // Filtro de la red elegida desde el nacimiento de la capa
       const initialNetworkId = useMapStore.getState().selectedNetworkId;
       const initialNetworkFilter: NetworkFilter | null = initialNetworkId !== null
-        ? ["==", ["to-number", ["get", "red_id"]], initialNetworkId]
+        ? ["==", ["to-number", ["get", "network_id"]], initialNetworkId]
         : null;
 
       const addLayerWithFilter = (layerSpec: maplibregl.LayerSpecification, baseFilter?: NetworkFilter) => {
@@ -185,13 +185,13 @@ export default function HydraulicMap() {
       addLayerWithFilter(bombasIconoLayerSpec, filtroDe(bombasIconoLayerSpec));
       addLayerWithFilter(nodosHaloLayerSpec);
       addLayerWithFilter(nodosJunctionLayerSpec, [
-        "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
       addLayerWithFilter(nodosSymbolLayerSpec, [
-        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
       addLayerWithFilter(nodosIconLayerSpec, [
-        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
       addLayerWithFilter(etiquetasActivosLayerSpec, filtroDe(etiquetasActivosLayerSpec));
       addLayerWithFilter(etiquetasEnlacesLayerSpec, filtroDe(etiquetasEnlacesLayerSpec));
@@ -369,7 +369,7 @@ export default function HydraulicMap() {
           mapInstance.setFilter(layerId, baseFilter || null);
         } else {
           // Combinar filtro base con el filtro de red asegurando casteo a número
-          const networkFilter: NetworkFilter = ["==", ["to-number", ["get", "red_id"]], selectedNetworkId];
+          const networkFilter: NetworkFilter = ["==", ["to-number", ["get", "network_id"]], selectedNetworkId];
           if (baseFilter) {
             mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter]);
           } else {
@@ -405,13 +405,13 @@ export default function HydraulicMap() {
       }
       applyNetworkFilter("nodos-halo-layer");
       applyNetworkFilter("nodos-junction-layer", [
-        "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
       applyNetworkFilter("nodos-symbol-layer", [
-        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
       applyNetworkFilter("nodos-icon-layer", [
-        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        "!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"
       ]);
 
       // Mover la cámara dinámicamente según la configuración de la red actual (Multi-tenancy)

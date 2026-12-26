@@ -111,18 +111,18 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mapa = (window as any).__aqMapa;
       const url: string | undefined = mapa?.getSource("nodos")?.tiles?.[0];
-      return url && url.includes(`red=${id}&`) ? url : null;
+      return url && url.includes(`network=${id}&`) ? url : null;
     },
     red!.id,
     { timeout: 30_000 }
   );
   const plantilla = (await urlFuente.jsonValue()) as string;
-  expect(plantilla).toContain("/mvt_red_nodos/");
+  expect(plantilla).toContain("/mvt_network_nodes/");
   expect(plantilla).toContain(`v=${red!.teselas_version}`);
   const [z, x, y] = tesela(red!.centro![0], red!.centro![1], 14);
-  for (const capa of ["nodos", "tuberias"]) {
+  for (const capa of ["nodes", "pipes"]) {
     const url = plantilla
-      .replace("mvt_red_nodos", `mvt_red_${capa}`)
+      .replace("mvt_network_nodes", `mvt_network_${capa}`)
       .replace("{z}", String(z))
       .replace("{x}", String(x))
       .replace("{y}", String(y));

@@ -25,11 +25,14 @@ export type RedTeselas = { id: number; version?: string | null };
 /** Sin red elegida (F13): todas las redes de la organización del usuario. */
 export type OrganizacionTeselas = { organizacionId: number | null; version?: string | null };
 
+/** Nombre de cada capa en Martin (0020c). */
+const MVT_NAMES = { nodos: "nodes", tuberias: "pipes" } as const;
+
 /**
  * URL de las teselas de una capa (paso 0A de F27).
  *
- * Con una red elegida se piden SOLO sus teselas (funciones `mvt_red_*` de
- * Martin) con `?red=<id>&v=<versión>`: Martin guarda en su caché cada URL por
+ * Con una red elegida se piden SOLO sus teselas (funciones `mvt_network_*` de
+ * Martin) con `?network=<id>&v=<versión>`: Martin guarda en su caché cada URL por
  * separado y la versión cambia en cada importación, así que una red recién
  * importada se ve sin reiniciar Martin. Además la tesela trae una sola red y,
  * por debajo de la z13, solo lo troncal (menos memoria en el navegador con
@@ -45,13 +48,13 @@ export function urlTeselas(
   capa: "nodos" | "tuberias",
   fuente: RedTeselas | OrganizacionTeselas | null,
 ): string {
-  if (DEMO_MODE) return `${baseTeselas(martinUrl)}/mvt_${capa}/{z}/{x}/{y}`;
+  if (DEMO_MODE) return `${baseTeselas(martinUrl)}/mvt_${MVT_NAMES[capa]}/{z}/{x}/{y}`;
   const v = encodeURIComponent(fuente?.version || "0");
   if (fuente != null && "id" in fuente) {
-    return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?red=${fuente.id}&v=${v}`;
+    return `${baseTeselas(martinUrl)}/mvt_network_${MVT_NAMES[capa]}/{z}/{x}/{y}?network=${fuente.id}&v=${v}`;
   }
   const org = fuente?.organizacionId ?? 0;
-  return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?org=${org}&v=${v}`;
+  return `${baseTeselas(martinUrl)}/mvt_network_${MVT_NAMES[capa]}/{z}/{x}/{y}?org=${org}&v=${v}`;
 }
 
 type FuenteTeselas = RedTeselas | OrganizacionTeselas | null;
@@ -144,7 +147,7 @@ export function estadoDePresion(valor: number | null | undefined, u: UmbralesPre
 }
 
 /** Elemento con símbolo propio de la unión (F24a: hidrante, sensor o medidor de `[TAGS]`); "" si no tiene. */
-const elemento: Expr = ["coalesce", ["get", "elemento"], ""];
+const elemento: Expr = ["coalesce", ["get", "element"], ""];
 const esElemento: Expr = ["!=", elemento, ""];
 
 /** Símbolo de una unión en estado normal: punto, o el de su elemento (F24a). */
@@ -195,7 +198,7 @@ export const tamanoNodo = (u: UmbralesPresion): Expr => {
   ];
 };
 
-const diametroDato: Expr = ["to-number", ["get", "diametro_mm"], 0];
+const diametroDato: Expr = ["to-number", ["get", "diameter_mm"], 0];
 const tieneDiametro: Expr = [">", diametroDato, 0];
 
 /** Ancho (px) por diámetro a un zoom: continuo, las matrices se leen antes que la distribución. */
@@ -225,7 +228,7 @@ export const tuberiasCasingLayerSpec: maplibregl.LayerSpecification = {
   id: "tuberias-casing-layer",
   type: "line",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   paint: {
     "line-width": grosorTuberia(6),
     "line-color": [
@@ -254,7 +257,7 @@ export const tuberiasCoreLayerSpec: maplibregl.LayerSpecification = {
   id: "tuberias-core-layer",
   type: "line",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   paint: {
     "line-width": grosorTuberia(0),
     "line-color": [
@@ -277,7 +280,7 @@ export const nodosHaloLayerSpec: maplibregl.LayerSpecification = {
   id: "nodos-halo-layer",
   type: "circle",
   source: "nodos",
-  "source-layer": "mvt_nodos",
+  "source-layer": "mvt_nodes",
   paint: {
     "circle-radius": [
       "interpolate", ["linear"], ["zoom"],
@@ -313,8 +316,8 @@ export const nodosJunctionLayerSpec: maplibregl.LayerSpecification = {
   id: "nodos-junction-layer",
   type: "symbol",
   source: "nodos",
-  "source-layer": "mvt_nodos",
-  filter: ["==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"],
+  "source-layer": "mvt_nodes",
+  filter: ["==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"],
   layout: {
     // Hasta que llegan los umbrales de la red (useAnomaliesLayer) nada se marca
     "icon-image": formaPorEstado(SIN_UMBRALES),
@@ -347,8 +350,8 @@ export const nodosSymbolLayerSpec: maplibregl.LayerSpecification = {
   id: "nodos-symbol-layer",
   type: "symbol",
   source: "nodos",
-  "source-layer": "mvt_nodos",
-  filter: ["!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"],
+  "source-layer": "mvt_nodes",
+  filter: ["!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"],
   layout: {
     "icon-image": "asset-sdf",
     "icon-size": tamanoActivo,
@@ -368,12 +371,12 @@ export const nodosIconLayerSpec: maplibregl.LayerSpecification = {
   id: "nodos-icon-layer",
   type: "symbol",
   source: "nodos",
-  "source-layer": "mvt_nodos",
-  filter: ["!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"],
+  "source-layer": "mvt_nodes",
+  filter: ["!=", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"],
   layout: {
     "icon-image": [
       "match",
-      ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]],
+      ["downcase", ["coalesce", ["get", "type"], "junction"]],
       "reservoir", `${PREFIJO_ICONO}embalse`,
       "tank", `${PREFIJO_ICONO}tanque`,
       `${PREFIJO_ICONO}union`,
@@ -404,26 +407,26 @@ export const FUENTES_MAPA = {
   id: ["AtkinsonMono-Regular"],
 } as const;
 
-const tipoEnlace: Expr = ["coalesce", ["get", "tipo"], "pipe"];
-const caudal: Expr = ["to-number", ["get", "caudal_lps"], 0];
-const velocidad: Expr = ["to-number", ["get", "velocidad_ms"], 0];
+const tipoEnlace: Expr = ["coalesce", ["get", "type"], "pipe"];
+const caudal: Expr = ["to-number", ["get", "flow_lps"], 0];
+const velocidad: Expr = ["to-number", ["get", "velocity_ms"], 0];
 
 /** Imagen de la válvula según tipo y consigna, con la variante rellena si está cerrada. */
 const imagenValvula: Expr = [
   "concat",
   PREFIJO_ICONO,
   [
-    "match", ["upcase", ["coalesce", ["get", "tipo_valvula"], ""]],
+    "match", ["upcase", ["coalesce", ["get", "valve_type"], ""]],
     "PRV", "valvula-prv",
     "PSV", "valvula-psv",
     "PBV", "valvula-pbv",
     "FCV", "valvula-fcv",
     "GPV", "valvula-gpv",
     // TCV con consigna 0 = compuerta abierta: válvula de aislamiento (ver iconoValvula)
-    "TCV", ["case", [">", ["to-number", ["get", "consigna"], 0], 0], "valvula-tcv", "valvula-cierre"],
+    "TCV", ["case", [">", ["to-number", ["get", "setpoint"], 0], 0], "valvula-tcv", "valvula-cierre"],
     "valvula-generica",
   ],
-  ["case", ["==", ["get", "estado_inicial"], "cerrada"], "-cerrada", ""],
+  ["case", ["==", ["get", "initial_status"], "cerrada"], "-cerrada", ""],
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -433,8 +436,8 @@ export const tuberiasCerradasLayerSpec: maplibregl.LayerSpecification = {
   id: "tuberias-cerradas-layer",
   type: "line",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
-  filter: ["all", ["==", tipoEnlace, "pipe"], ["==", ["get", "estado_inicial"], "cerrada"]],
+  "source-layer": "mvt_pipes",
+  filter: ["all", ["==", tipoEnlace, "pipe"], ["==", ["get", "initial_status"], "cerrada"]],
   paint: { "line-color": MAP_COLORS.base, "line-width": grosorTuberia(0.5), "line-dasharray": [1.2, 1.2] },
   layout: { "line-cap": "butt" },
 };
@@ -488,7 +491,7 @@ export const capasFlujo: maplibregl.LayerSpecification[] = (["pos", "neg"] as co
       id: idFlujo(sentido, clase, fase),
       type: "line" as const,
       source: "tuberias",
-      "source-layer": "mvt_tuberias",
+      "source-layer": "mvt_pipes",
       minzoom: ZOOM_MINIMO_FLUJO,
       filter: [
         "all",
@@ -513,7 +516,7 @@ export const flujoFlechasLayerSpec: maplibregl.LayerSpecification = {
   id: "flujo-flechas",
   type: "symbol",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   minzoom: 15,
   filter: ["all", ["!=", tipoEnlace, "valve"], [">", ["abs", caudal], CAUDAL_MINIMO_FLUJO]],
   layout: {
@@ -539,9 +542,9 @@ export const flujoFlechasLayerSpec: maplibregl.LayerSpecification = {
  * solo aíslan: desde la z17.
  */
 export const esValvulaRegulacion: Expr = [
-  "match", ["upcase", ["coalesce", ["get", "tipo_valvula"], ""]],
+  "match", ["upcase", ["coalesce", ["get", "valve_type"], ""]],
   ["PRV", "PSV", "PBV", "FCV", "GPV"], true,
-  "TCV", [">", ["to-number", ["get", "consigna"], 0], 0],
+  "TCV", [">", ["to-number", ["get", "setpoint"], 0], 0],
   false,
 ];
 
@@ -553,7 +556,7 @@ const capaValvulas = (id: string, minzoom: number, regulacion: boolean): maplibr
   id,
   type: "symbol",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   minzoom,
   filter: ["all", ["==", tipoEnlace, "valve"], regulacion ? esValvulaRegulacion : ["!", esValvulaRegulacion]],
   layout: {
@@ -575,7 +578,7 @@ export const bombasFichaLayerSpec: maplibregl.LayerSpecification = {
   id: "bombas-ficha-layer",
   type: "symbol",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   minzoom: ZOOM_BOMBAS,
   filter: ["==", tipoEnlace, "pump"],
   layout: {
@@ -593,7 +596,7 @@ export const bombasIconoLayerSpec: maplibregl.LayerSpecification = {
   id: "bombas-icono-layer",
   type: "symbol",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   minzoom: ZOOM_BOMBAS,
   filter: ["==", tipoEnlace, "pump"],
   layout: {
@@ -623,9 +626,9 @@ export const etiquetasActivosLayerSpec: maplibregl.LayerSpecification = {
   id: "etiquetas-activos",
   type: "symbol",
   source: "nodos",
-  "source-layer": "mvt_nodos",
+  "source-layer": "mvt_nodes",
   minzoom: 13,
-  filter: ["in", ["downcase", ["coalesce", ["get", "tipo"], ""]], ["literal", ["tank", "reservoir"]]],
+  filter: ["in", ["downcase", ["coalesce", ["get", "type"], ""]], ["literal", ["tank", "reservoir"]]],
   layout: {
     "text-field": ["get", "id"],
     "text-font": FUENTES_MAPA.id as unknown as string[],
@@ -641,7 +644,7 @@ export const etiquetasEnlacesLayerSpec: maplibregl.LayerSpecification = {
   id: "etiquetas-enlaces",
   type: "symbol",
   source: "tuberias",
-  "source-layer": "mvt_tuberias",
+  "source-layer": "mvt_pipes",
   minzoom: 16,
   filter: [
     "any",
@@ -655,7 +658,7 @@ export const etiquetasEnlacesLayerSpec: maplibregl.LayerSpecification = {
     "symbol-spacing": 260,
     "text-field": [
       "case",
-      ["==", tipoEnlace, "valve"], ["concat", ["coalesce", ["get", "tipo_valvula"], "Válvula"], " · ", ["get", "id"]],
+      ["==", tipoEnlace, "valve"], ["concat", ["coalesce", ["get", "valve_type"], "Válvula"], " · ", ["get", "id"]],
       ["==", tipoEnlace, "pump"], ["get", "id"],
       ["concat", "Ø ", ["to-string", ["round", diametroDato]], " mm"],
     ],
@@ -673,9 +676,9 @@ export const etiquetasUnionesLayerSpec: maplibregl.LayerSpecification = {
   id: "etiquetas-uniones",
   type: "symbol",
   source: "nodos",
-  "source-layer": "mvt_nodos",
+  "source-layer": "mvt_nodes",
   minzoom: 17.5,
-  filter: ["==", ["downcase", ["coalesce", ["get", "tipo"], "junction"]], "junction"],
+  filter: ["==", ["downcase", ["coalesce", ["get", "type"], "junction"]], "junction"],
   layout: {
     "text-field": ["get", "id"],
     "text-font": FUENTES_MAPA.id as unknown as string[],

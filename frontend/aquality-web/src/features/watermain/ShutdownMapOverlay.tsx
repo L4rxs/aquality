@@ -128,8 +128,8 @@ const CAPAS_RED: CapaEnGrupo[] = [
   {
     grupo: "red",
     spec: {
-      id: "cierre-red-completa", type: "line", source: SRC_RED, "source-layer": "mvt_tuberias", maxzoom: 13,
-      filter: ["!=", ["get", "tipo"], "pump"],
+      id: "cierre-red-completa", type: "line", source: SRC_RED, "source-layer": "mvt_pipes", maxzoom: 13,
+      filter: ["!=", ["get", "type"], "pump"],
       paint: { "line-color": MAP_COLORS.pipe, "line-width": 1.2, "line-opacity": 0.9 },
     },
   },
@@ -147,7 +147,7 @@ function useUrlTodasLasTuberias(redId: number | null | undefined): string | null
     };
   }, []);
   if (redId == null || martinUrl == null) return null;
-  return `${urlTeselas(martinUrl, "tuberias", { id: redId, version })}&todas=1`;
+  return `${urlTeselas(martinUrl, "tuberias", { id: redId, version })}&all=1`;
 }
 
 type Props = {
