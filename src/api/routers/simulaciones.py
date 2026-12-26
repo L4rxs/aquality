@@ -1,13 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import text
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.simulation import SimulationLaunched, SimulationOut
 from api.services import simulations
-from core.tracked_task import enqueue
 
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
 
@@ -24,19 +22,7 @@ def api_lanzar_simulacion(
 
     El avance se consulta en `GET /tareas/{task_id}` y el resultado en `/redes/{red_id}/simulations`.
     """
-    # F13: solo redes visibles para el usuario (la tarea también corre en su organización)
-    if not db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": red_id}).first():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Red no encontrada")
-    # Simulación pedida por un usuario: cola interactiva (la decide task_routes). S0 (P1-02):
-    # `encolar` la registra en async_tasks; sin registro, su consulta quedaba en PENDING.
-    task_id = enqueue(
-        db,
-        "tasks.simulation_tasks.simulate_network_interactive",
-        kind="simulacion",
-        reference_id=red_id,
-        network_id=red_id,
-        args=[red_id],
-    )
+    task_id = simulations.enqueue_interactive(db, red_id)
     return SimulationLaunched(message=f"Simulación de la red {red_id} en curso. Tarea: {task_id}.", task_id=task_id)
 
 

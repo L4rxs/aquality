@@ -79,6 +79,8 @@ module = [
   "scripts.compat_respaldo",
   "api.core.errors",
   "api.services.scenarios",
+  "api.services.reports",
+  "api.services.async_tasks",
   "api.services.calibration",
   "api.services.remote_control",
   "api.services.hydraulic_network",

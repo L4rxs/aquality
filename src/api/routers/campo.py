@@ -12,7 +12,6 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.security import require_role
@@ -134,46 +133,7 @@ def listar_mediciones(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
-    filtro = " AND m.node_id = :n" if nodo_id else ""
-    rows = db.execute(
-        text(f"""
-            SELECT m.id, m.node_id AS nodo_id, m.measured_at AS fecha_hora, m.pressure_mwc AS presion_mca, m.capture_type AS tipo_captura,
-                   m.instrument_code AS instrumento_codigo, m.remarks AS observaciones, m.node_distance_m AS distancia_nodo_m,
-                   m.simulated_pressure_mwc AS presion_simulada_mca, m.delta_mwc AS delta_mca, m.error_pct AS error_porcentual,
-                   m.batch_id AS lote_id, u.username, m.created_at AS creado_en, m.visit_plan_id AS plan_visita_id
-            FROM field_measurements m
-            LEFT JOIN users u ON u.id = m.field_worker_id
-            WHERE m.network_id = :m {filtro}
-            ORDER BY m.measured_at DESC
-            LIMIT :lim
-        """),
-        {"m": red_id, "n": nodo_id, "lim": limit},
-    ).fetchall()
-    f = lambda v: float(v) if v is not None else None  # noqa: E731
-    return {
-        "red_id": red_id,
-        "total": len(rows),
-        "mediciones": [
-            {
-                "id": r[0],
-                "nodo_id": r[1],
-                "fecha_hora": r[2].isoformat(),
-                "presion_mca": f(r[3]),
-                "tipo_captura": r[4],
-                "instrumento_codigo": r[5],
-                "observaciones": r[6],
-                "distancia_nodo_m": f(r[7]),
-                "presion_simulada_mca": f(r[8]),
-                "delta_mca": f(r[9]),
-                "error_porcentual": f(r[10]),
-                "lote_id": str(r[11]) if r[11] else None,
-                "operario": r[12],
-                "registrada_en": r[13].isoformat(),
-                "plan_visita_id": r[14],
-            }
-            for r in rows
-        ],
-    }
+    return svc.list_measurements(db, red_id, nodo_id, limit)
 
 
 @router.get("/metricas")

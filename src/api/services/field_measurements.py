@@ -19,6 +19,7 @@ import logging
 import math
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pandas as pd
 from sqlalchemy import text
@@ -398,6 +399,49 @@ def record_datalogger(
         "confianza_antes": before,
         "confianza_despues": node_level(db, network_id, node),
         "plan_visita_id": visit_plan_id,
+    }
+
+
+def list_measurements(db: Session, network_id: int, node_id: str | None, limit: int) -> dict[str, Any]:
+    """Measurements of the network (or of one node), most recent first."""
+    node_filter = " AND m.node_id = :n" if node_id else ""
+    rows = db.execute(
+        text(f"""
+            SELECT m.id, m.node_id, m.measured_at, m.pressure_mwc, m.capture_type, m.instrument_code, m.remarks,
+                   m.node_distance_m, m.simulated_pressure_mwc, m.delta_mwc, m.error_pct, m.batch_id, u.username,
+                   m.created_at, m.visit_plan_id
+            FROM field_measurements m
+            LEFT JOIN users u ON u.id = m.field_worker_id
+            WHERE m.network_id = :m {node_filter}
+            ORDER BY m.measured_at DESC
+            LIMIT :lim
+        """),
+        {"m": network_id, "n": node_id, "lim": limit},
+    ).fetchall()
+    f = lambda v: float(v) if v is not None else None  # noqa: E731
+    return {
+        "red_id": network_id,
+        "total": len(rows),
+        "mediciones": [
+            {
+                "id": r[0],
+                "nodo_id": r[1],
+                "fecha_hora": r[2].isoformat(),
+                "presion_mca": f(r[3]),
+                "tipo_captura": r[4],
+                "instrumento_codigo": r[5],
+                "observaciones": r[6],
+                "distancia_nodo_m": f(r[7]),
+                "presion_simulada_mca": f(r[8]),
+                "delta_mca": f(r[9]),
+                "error_porcentual": f(r[10]),
+                "lote_id": str(r[11]) if r[11] else None,
+                "operario": r[12],
+                "registrada_en": r[13].isoformat(),
+                "plan_visita_id": r[14],
+            }
+            for r in rows
+        ],
     }
 
 

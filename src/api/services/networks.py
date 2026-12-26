@@ -20,6 +20,11 @@ def id_by_code(db: Session, code: str) -> int:
     return int(mid)
 
 
+def exists(db: Session, network_id: int) -> bool:
+    """Whether the network exists and is visible to the user (RLS)."""
+    return db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": network_id}).first() is not None
+
+
 def list_active(db: Session) -> list[dict[str, Any]]:
     """Lists every active network with counts and geographic extent.
 

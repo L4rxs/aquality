@@ -3,10 +3,10 @@ import logging
 
 from celery.result import AsyncResult
 from fastapi import APIRouter, Depends
-from sqlalchemy import text
 
 from api.core.security import require_role
 from api.deps import get_db
+from api.services import async_tasks
 from core.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -24,12 +24,7 @@ def get_task_status(
     Consulta estado de una tarea asíncrona por su task_id.
     Retorna información fusionada desde Celery y PostgreSQL.
     """
-    row = db.execute(
-        text(
-            "SELECT status AS estado, result AS resultado, error, created_at AS creado_en, attempts AS intentos FROM async_tasks WHERE id=:id"
-        ),
-        {"id": task_id},
-    ).fetchone()
+    row = async_tasks.get_record(db, task_id)
 
     estado_db = row[0] if row else None
     if row is None:

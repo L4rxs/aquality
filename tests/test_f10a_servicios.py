@@ -10,8 +10,8 @@ ejecuta SQL propio.
 
 from __future__ import annotations
 
+import ast
 import hashlib
-import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -42,7 +42,6 @@ from api.services.audit import projects
 
 RAIZ = Path(__file__).resolve().parents[1]
 ROUTERS = RAIZ / "src" / "api" / "routers"
-CINCO_GRANDES = ["scenarios.py", "calibration.py", "scada_control.py", "red.py", "auth.py"]
 
 
 def _peticion(ip: str = "10.9.8.7") -> Request:
@@ -102,11 +101,25 @@ class TestRoutersDelgados:
         lineas = len((ROUTERS / archivo).read_text(encoding="utf-8").splitlines())
         assert lineas <= 330, f"{archivo} tiene {lineas} líneas: su lógica va en api/services/"
 
-    @pytest.mark.parametrize("archivo", CINCO_GRANDES + ["overview.py", "alertas.py", "auditoria.py", "visitas.py"])
-    def test_sin_sql_en_los_routers_refactorizados(self, archivo: str) -> None:
-        fuente = (ROUTERS / archivo).read_text(encoding="utf-8")
-        assert not re.search(r"\btext\(", fuente), f"{archivo} ejecuta SQL: va en su servicio"
-        assert not re.search(r"from sqlalchemy import text", fuente)
+    @pytest.mark.parametrize("archivo", sorted(p.name for p in ROUTERS.glob("*.py")))
+    def test_ningun_router_tiene_sql(self, archivo: str) -> None:
+        """E0i3: el SQL va en ``api/services/``; ningún router llama a ``text()`` ni ejecuta consultas."""
+        arbol = ast.parse((ROUTERS / archivo).read_text(encoding="utf-8"))
+        importados = {
+            alias.name
+            for n in ast.walk(arbol)
+            if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "sqlalchemy"
+            for alias in n.names
+        }
+        assert "text" not in importados, f"{archivo} importa sqlalchemy.text: su SQL va en un servicio"
+        llamadas = [
+            f"{archivo}:{n.lineno}"
+            for n in ast.walk(arbol)
+            if isinstance(n, ast.Call)
+            and (n.func.id if isinstance(n.func, ast.Name) else getattr(n.func, "attr", ""))
+            in {"text", "execute", "exec_driver_sql"}
+        ]
+        assert llamadas == [], f"SQL en routers: {llamadas}"
 
     def test_servicios_no_dependen_de_fastapi(self) -> None:
         nuevos = [
@@ -119,6 +132,10 @@ class TestRoutersDelgados:
             "overview",
             "visit_workflow",
             "audit/projects",
+            "reports",
+            "async_tasks",
+            "simulations",
+            "networks",
         ]
         for nombre in nuevos:
             fuente = (RAIZ / "src" / "api" / "services" / f"{nombre}.py").read_text(encoding="utf-8")

@@ -9,12 +9,11 @@ detección requiere telemetría real" y no hay alertas de IA.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import ai_telemetry
+from api.services import ai_telemetry, networks
 
 router = APIRouter(prefix="/ia", tags=["IA"])
 
@@ -25,6 +24,6 @@ def estado_ia(
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ):
-    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
+    if not networks.exists(db, red_id):
         raise HTTPException(status_code=404, detail="Red no encontrada")
     return ai_telemetry.telemetry_status(db, red_id)

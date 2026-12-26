@@ -7,6 +7,28 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
+from api.core.errors import DomainError
+from api.services import networks
+from core.tracked_task import enqueue
+
+
+def enqueue_interactive(db: Session, network_id: int) -> str:
+    """Enqueues the simulation requested by a user; returns the ``task_id``. 404 if the network is not visible.
+
+    It goes to the interactive queue (task_routes decides it). S0 (P1-02): ``enqueue`` records it in async_tasks;
+    without a record, its query stayed as PENDING.
+    """
+    # F13: only networks visible to the user (the task also runs in their organization)
+    if not networks.exists(db, network_id):
+        raise DomainError(404, "Red no encontrada")
+    return enqueue(
+        db,
+        "tasks.simulation_tasks.simulate_network_interactive",
+        kind="simulacion",
+        reference_id=network_id,
+        network_id=network_id,
+        args=[network_id],
+    )
 
 
 def list_latest(db: Session, network_id: int, limit: int = 10) -> list[dict[str, Any]]:
