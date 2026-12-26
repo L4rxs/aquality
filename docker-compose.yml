@@ -62,7 +62,7 @@ services:
     <<: *backend-base
     container_name: aq_migraciones
     restart: "no"
-    command: ["python", "-m", "scripts.migraciones", "migrar"]
+    command: ["python", "-m", "scripts.migrations", "migrar"]
     volumes:
       - ./src:/app/src:cached
       - ./alembic:/app/alembic:cached

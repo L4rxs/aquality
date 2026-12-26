@@ -170,7 +170,7 @@ jobs:
       - name: Comparación de esquemas (Alembic vs. cadena legada)
         env:
           PYTHONPATH: src:.
-        run: python -m scripts.comparar_esquemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
+        run: python -m scripts.compare_schemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
 
       - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
         env:
@@ -178,7 +178,7 @@ jobs:
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
-        run: python -m scripts.inicializar_plataforma
+        run: python -m scripts.initialize_platform
 
       - name: Worker Celery para /health y tareas
         env:
@@ -415,7 +415,7 @@ jobs:
             --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Inicializar la plataforma (esquema, admin inicial, redes importadas y simuladas)
-        run: python -m scripts.inicializar_plataforma
+        run: python -m scripts.initialize_platform
 
       # Telemetría de PRUEBA (muestras = -1) en Cereté, para el módulo de
       # Telemetría y la regresión visual. Nunca en producción.
@@ -423,7 +423,7 @@ jobs:
         run: |
           red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM networks WHERE code = 'cerete'\")).scalar() or '')")
           test -n "$red"
-          python -m scripts.sembrar_telemetria_prueba --red "$red"
+          python -m scripts.seed_test_telemetry --red "$red"
 
       - name: Martin (teselas), API y worker Celery
         run: |

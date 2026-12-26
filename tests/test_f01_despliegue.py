@@ -128,24 +128,24 @@ class TestCaddyMismoDominio:
 
 class TestInitIdempotente:
     def test_todos_los_sql_legados_existen(self):
-        from scripts.esquema_legado import ORDEN_SQL
+        from scripts.legacy_schema import SQL_ORDER
 
-        faltan = [f for f in ORDEN_SQL if not (RAIZ / "sql" / "legacy" / f).exists()]
+        faltan = [f for f in SQL_ORDER if not (RAIZ / "sql" / "legacy" / f).exists()]
         assert not faltan
 
     def test_segunda_ejecucion_no_reaplica_nada(self):
         # F9: el init migra con Alembic; la segunda vez la base ya está versionada
         from api.core.database import engine
-        from scripts.inicializar_plataforma import aplicar_esquema
-        from scripts.migraciones import revision_head, version_actual
+        from scripts.initialize_platform import apply_schema
+        from scripts.migrations import current_version, revision_head
 
-        aplicar_esquema()  # la base de pruebas puede venir de antes de F9: se estampa
-        assert aplicar_esquema() == "versionada"
-        assert version_actual(engine) == revision_head()
+        apply_schema()  # la base de pruebas puede venir de antes de F9: se estampa
+        assert apply_schema() == "versionada"
+        assert current_version(engine) == revision_head()
 
     def test_admin_inicial_no_se_crea_sin_variables(self, monkeypatch):
-        from scripts.inicializar_plataforma import crear_admin_inicial
+        from scripts.initialize_platform import create_initial_admin
 
         monkeypatch.delenv("ADMIN_INICIAL_USUARIO", raising=False)
         monkeypatch.delenv("ADMIN_INICIAL_PASSWORD", raising=False)
-        assert crear_admin_inicial() is False
+        assert create_initial_admin() is False

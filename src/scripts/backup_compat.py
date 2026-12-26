@@ -1,17 +1,17 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Compatibilidad de un respaldo con este código (F9). Lo usa `scripts/restore.sh`
-en el host, antes de tocar nada; solo usa la biblioteca estándar.
+Compatibility of a backup with this code (F9). `scripts/restore.sh` uses it on the
+host, before touching anything; it only uses the standard library.
 
-- Respaldo con Alembic (`alembic_version` en el manifiesto): la revisión debe
-  existir en alembic/versions de este código.
-- Respaldo anterior a F9 (sin `alembic_version`): los archivos de la cadena
-  legada registrados (`migraciones`) deben estar en sql/legacy/. Al arrancar,
-  el `init` completa lo que falte, estampa la base y la lleva a head.
+- Backup with Alembic (`alembic_version` in the manifest): the revision must exist in
+  alembic/versions of this code.
+- Backup from before F9 (no `alembic_version`): the recorded files of the legacy chain
+  (`migraciones`) must be in sql/legacy/. On start-up, the `init` completes what is
+  missing, stamps the database and takes it to head.
 
-Uso: python3 compat_respaldo.py <manifiesto.json> <raíz del repositorio>
-Imprime lo desconocido separado por espacios (vacío si es compatible) y, en la
-segunda línea, "alembic" o "legado" según el tipo de respaldo.
+Usage: python3 backup_compat.py <manifiesto.json> <repository root>
+It prints the unknown ones separated by spaces (empty if it is compatible) and, on the
+second line, "alembic" or "legado" depending on the kind of backup.
 """
 
 from __future__ import annotations
@@ -23,32 +23,32 @@ from pathlib import Path
 from typing import Any
 
 
-def revisiones(raiz: Path) -> set[str]:
-    """Revisiones declaradas en alembic/versions (`revision = "..."`)."""
-    salida: set[str] = set()
-    for archivo in (raiz / "alembic" / "versions").glob("*.py"):
-        salida.update(re.findall(r'^revision\s*=\s*["\']([^"\']+)["\']', archivo.read_text(encoding="utf-8"), re.M))
-    return salida
+def revisions(root: Path) -> set[str]:
+    """Revisions declared in alembic/versions (`revision = "..."`)."""
+    output: set[str] = set()
+    for file in (root / "alembic" / "versions").glob("*.py"):
+        output.update(re.findall(r'^revision\s*=\s*["\']([^"\']+)["\']', file.read_text(encoding="utf-8"), re.M))
+    return output
 
 
-def desconocidas(manifiesto: dict[str, Any], raiz: Path) -> tuple[list[str], str]:
-    faltan: list[str] = []
-    version = manifiesto.get("alembic_version")
-    if version and version not in revisiones(raiz):
-        faltan.append(f"alembic:{version}")
-    legado = {p.name for p in (raiz / "sql" / "legacy").glob("*.sql")}
-    faltan += sorted(set(manifiesto.get("migraciones") or []) - legado)
-    return faltan, ("alembic" if version else "legado")
+def unknown_items(manifest: dict[str, Any], root: Path) -> tuple[list[str], str]:
+    missing: list[str] = []
+    version = manifest.get("alembic_version")
+    if version and version not in revisions(root):
+        missing.append(f"alembic:{version}")
+    legacy = {p.name for p in (root / "sql" / "legacy").glob("*.sql")}
+    missing += sorted(set(manifest.get("migraciones") or []) - legacy)
+    return missing, ("alembic" if version else "legado")
 
 
 def main() -> int:
     if len(sys.argv) != 3:
-        print(__doc__, file=sys.stderr)
+        print("Uso: python3 backup_compat.py <manifiesto.json> <raíz del repositorio>", file=sys.stderr)
         return 2
-    manifiesto = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    faltan, tipo = desconocidas(manifiesto, Path(sys.argv[2]))
-    print(" ".join(faltan))
-    print(tipo)
+    manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    missing, kind = unknown_items(manifest, Path(sys.argv[2]))
+    print(" ".join(missing))
+    print(kind)
     return 0
 
 

@@ -1,35 +1,35 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Compara los resultados de simulación antes y después de cambiar versiones (F26).
+Compares the simulation results before and after changing versions (F26).
 
-Simula cada red con el mismo camino que la plataforma (lector único de F25 y
-``epanet.simulator.correr_epanet``) y la edad del agua activada, y guarda
-presiones, caudales y edad por elemento y por paso de reporte.
+It simulates each network along the same path as the platform (the single F25 reader and
+``epanet.simulator.run_epanet``) with water age on, and stores pressures, flows and
+age per element and per report step.
 
-1. Antes del cambio (imágenes y dependencias viejas)::
+1. Before the change (old images and dependencies)::
 
-       python scripts/comparar_simulaciones.py capturar /ruta/antes
+       python scripts/compare_simulations.py capturar /ruta/antes
 
-2. Después del cambio::
+2. After the change::
 
-       python scripts/comparar_simulaciones.py capturar /ruta/despues
-       python scripts/comparar_simulaciones.py comparar /ruta/antes /ruta/despues
+       python scripts/compare_simulations.py capturar /ruta/despues
+       python scripts/compare_simulations.py comparar /ruta/antes /ruta/despues
 
-Redes: las 5 de ``epanet/modelos/*/red_activa.inp`` (demostración y piloto),
-los 13 casos sintéticos de ``tests/corpus/sinteticos`` y las 28 públicas de
+Networks: the 5 of ``epanet/modelos/*/red_activa.inp`` (demo and pilot), the 13
+synthetic cases of ``tests/corpus/sinteticos`` and the 28 public ones of
 ``tests/corpus/descargas`` (``python tests/corpus/descargar.py``).
 
-**Tolerancia** (``TOLERANCIAS``): un valor coincide si
-``|después − antes| ≤ atol + rtol·|antes|``, con ``rtol = 1e-6`` y
+**Tolerance** (``TOLERANCES``): a value matches if
+``|after − before| ≤ atol + rtol·|before|``, with ``rtol = 1e-6`` and
 
-- presión: ``atol = 0,001 m`` (1 mm de columna de agua);
-- caudal: ``atol = 0,001 L/s``;
-- edad del agua: ``atol = 0,001 h`` (3,6 s).
+- pressure: ``atol = 0.001 m`` (1 mm of water column);
+- flow: ``atol = 0.001 L/s``;
+- water age: ``atol = 0.001 h`` (3.6 s).
 
-Son tolerancias de redondeo: EPANET 2.2 es la misma biblioteca en C (la trae
-WNTR) y es determinista; una diferencia mayor indica un cambio de
-comportamiento que hay que explicar. Una red que EPANET detiene (p. ej.
-``UNBALANCED STOP``) debe detenerse igual antes y después.
+They are rounding tolerances: EPANET 2.2 is the same C library (shipped by WNTR) and
+deterministic; a larger difference shows a change of behaviour that must be explained. A
+network that EPANET halts (e.g. ``UNBALANCED STOP``) must halt the same way before and
+after.
 """
 
 from __future__ import annotations
@@ -44,150 +44,151 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-RAIZ = Path(__file__).resolve().parent.parent
-TOLERANCIAS: dict[str, dict[str, float]] = {
+ROOT = Path(__file__).resolve().parent.parent
+TOLERANCES: dict[str, dict[str, float]] = {
     "presion_m": {"atol": 1e-3, "rtol": 1e-6},
     "caudal_lps": {"atol": 1e-3, "rtol": 1e-6},
     "edad_h": {"atol": 1e-3, "rtol": 1e-6},
 }
-MAX_HORAS = 72
+MAX_HOURS = 72
 
 logger = logging.getLogger("comparar_simulaciones")
 
 
-def redes() -> dict[str, Path]:
-    """Nombre → ruta de cada red disponible."""
+def networks() -> dict[str, Path]:
+    """Name → path of each available network."""
     out: dict[str, Path] = {}
-    for p in sorted((RAIZ / "epanet" / "modelos").glob("*/red_activa.inp")):
+    for p in sorted((ROOT / "epanet" / "modelos").glob("*/red_activa.inp")):
         out[f"modelos/{p.parent.name}"] = p
-    for carpeta in ("sinteticos", "descargas"):
-        for p in sorted((RAIZ / "tests" / "corpus" / carpeta).glob("*.inp")):
-            out[f"{carpeta}/{p.stem}"] = p
+    for folder in ("sinteticos", "descargas"):
+        for p in sorted((ROOT / "tests" / "corpus" / folder).glob("*.inp")):
+            out[f"{folder}/{p.stem}"] = p
     return out
 
 
-def simular(ruta: Path) -> dict[str, Any]:
-    """Resultados de una red (o el error de EPANET si se detiene)."""
+def simulate(path: Path) -> dict[str, Any]:
+    """Results of a network (or the EPANET error if it halts)."""
     from api.services.ingestion.reader import ReadError, read_inp
     from epanet.simulator import run_epanet
 
     try:
-        leido = read_inp(ruta.read_bytes())
+        parsed = read_inp(path.read_bytes())
     except ReadError as exc:
         return {"error": f"lectura: {exc}"}
-    wn = leido.wn
-    if wn.options.time.duration > MAX_HORAS * 3600:
-        wn.options.time.duration = MAX_HORAS * 3600
+    wn = parsed.wn
+    if wn.options.time.duration > MAX_HOURS * 3600:
+        wn.options.time.duration = MAX_HOURS * 3600
     wn.options.quality.parameter = "AGE"
     with tempfile.TemporaryDirectory(prefix="aq_cmp_") as d:
         try:
-            r, sin_convergencia = run_epanet(wn, d)
-        except Exception as exc:  # noqa: BLE001 - se compara el motivo, no se oculta
+            r, not_converged = run_epanet(wn, d)
+        except Exception as exc:  # noqa: BLE001 - the reason is compared, not hidden
             return {"error": f"simulación: {str(exc).splitlines()[0]}"}
     return {
         "presion_m": r.node["pressure"],
         "caudal_lps": r.link["flowrate"] * 1000.0,
         "edad_h": r.node["quality"] / 3600.0,
-        "sin_convergencia": sin_convergencia,
+        "sin_convergencia": not_converged,
     }
 
 
-def capturar(destino: Path) -> None:
-    """Simula todas las redes y guarda los resultados en ``destino``."""
+def capture(destination: Path) -> None:
+    """Simulates every network and stores the results in ``target``."""
     import numpy as np
     import pandas as pd
     import wntr
 
-    destino.mkdir(parents=True, exist_ok=True)
-    resumen: dict[str, Any] = {
+    destination.mkdir(parents=True, exist_ok=True)
+    summary: dict[str, Any] = {
         "python": platform.python_version(),
         "wntr": wntr.__version__,
         "pandas": pd.__version__,
         "numpy": np.__version__,
         "redes": {},
     }
-    for nombre, ruta in redes().items():
-        res = simular(ruta)
-        archivo = destino / (nombre.replace("/", "__") + ".npz")
+    for name, path in networks().items():
+        res = simulate(path)
+        file = destination / (name.replace("/", "__") + ".npz")
         if "error" in res:
-            resumen["redes"][nombre] = {"error": res["error"]}
+            summary["redes"][name] = {"error": res["error"]}
         else:
-            datos: dict[str, Any] = {}
-            for k in TOLERANCIAS:
+            data: dict[str, Any] = {}
+            for k in TOLERANCES:
                 df = res[k]
-                datos[f"{k}__valores"] = df.to_numpy(dtype="float64")
-                datos[f"{k}__filas"] = np.asarray(df.index, dtype="float64")
-                datos[f"{k}__columnas"] = np.asarray([str(c) for c in df.columns])
-            np.savez_compressed(archivo, **datos)
-            resumen["redes"][nombre] = {
+                data[f"{k}__valores"] = df.to_numpy(dtype="float64")
+                data[f"{k}__filas"] = np.asarray(df.index, dtype="float64")
+                data[f"{k}__columnas"] = np.asarray([str(c) for c in df.columns])
+            np.savez_compressed(file, **data)
+            summary["redes"][name] = {
                 "pasos": int(res["presion_m"].shape[0]),
                 "nudos": int(res["presion_m"].shape[1]),
                 "enlaces": int(res["caudal_lps"].shape[1]),
                 "sin_convergencia": len(res["sin_convergencia"]),
             }
-        print(f"{nombre}: {resumen['redes'][nombre]}")
-    (destino / "resumen.json").write_text(json.dumps(resumen, indent=2, ensure_ascii=False))
+        print(f"{name}: {summary['redes'][name]}")
+    (destination / "resumen.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
 
 
-def comparar(antes: Path, despues: Path) -> int:
-    """Compara dos capturas; devuelve 0 si todo coincide dentro de la tolerancia."""
+def compare(before: Path, after: Path) -> int:
+    """Compares two captures; returns 0 if everything matches within the tolerance."""
     import numpy as np
 
-    ra = json.loads((antes / "resumen.json").read_text())
-    rd = json.loads((despues / "resumen.json").read_text())
+    ra = json.loads((before / "resumen.json").read_text())
+    rd = json.loads((after / "resumen.json").read_text())
     print(f"Antes:   Python {ra['python']}, WNTR {ra['wntr']}, pandas {ra['pandas']}, NumPy {ra['numpy']}")
     print(f"Después: Python {rd['python']}, WNTR {rd['wntr']}, pandas {rd['pandas']}, NumPy {rd['numpy']}")
-    fallas = 0
-    maximos = {k: 0.0 for k in TOLERANCIAS}
-    for nombre, info in ra["redes"].items():
-        otra = rd["redes"].get(nombre)
-        if otra is None:
-            print(f"FALTA   {nombre}: no está en la captura de después")
-            fallas += 1
+    failures = 0
+    maximums = {k: 0.0 for k in TOLERANCES}
+    for name, info in ra["redes"].items():
+        other = rd["redes"].get(name)
+        if other is None:
+            print(f"FALTA   {name}: no está en la captura de después")
+            failures += 1
             continue
-        if "error" in info or "error" in otra:
-            igual = info.get("error") == otra.get("error")
-            print(f"{'OK' if igual else 'DIFIERE'}      {nombre}: {info.get('error')} | {otra.get('error')}")
-            fallas += 0 if igual else 1
+        if "error" in info or "error" in other:
+            equal = info.get("error") == other.get("error")
+            print(f"{'OK' if equal else 'DIFIERE'}      {name}: {info.get('error')} | {other.get('error')}")
+            failures += 0 if equal else 1
             continue
-        archivo = nombre.replace("/", "__") + ".npz"
-        a, d = np.load(antes / archivo), np.load(despues / archivo)
-        linea = []
+        file = name.replace("/", "__") + ".npz"
+        a, d = np.load(before / file), np.load(after / file)
+        line = []
         ok = True
-        for k, tol in TOLERANCIAS.items():
+        for k, tol in TOLERANCES.items():
             if not (
                 np.array_equal(a[f"{k}__columnas"], d[f"{k}__columnas"])
                 and np.array_equal(a[f"{k}__filas"], d[f"{k}__filas"])
             ):
                 ok = False
-                linea.append(f"{k}: elementos o pasos distintos")
+                line.append(f"{k}: elementos o pasos distintos")
                 continue
-            va, vd = a[f"{k}__valores"], d[f"{k}__valores"]
-            dif = np.abs(vd - va)
-            dif = np.where(np.isnan(va) & np.isnan(vd), 0.0, dif)
-            limite = tol["atol"] + tol["rtol"] * np.abs(va)
-            peor = float(np.nanmax(dif)) if dif.size else 0.0
-            maximos[k] = max(maximos[k], peor)
-            if not bool(np.all(dif <= limite)):
+            goes, vd = a[f"{k}__valores"], d[f"{k}__valores"]
+            diff = np.abs(vd - goes)
+            diff = np.where(np.isnan(goes) & np.isnan(vd), 0.0, diff)
+            limit = tol["atol"] + tol["rtol"] * np.abs(goes)
+            worst = float(np.nanmax(diff)) if diff.size else 0.0
+            maximums[k] = max(maximums[k], worst)
+            if not bool(np.all(diff <= limit)):
                 ok = False
-            linea.append(f"{k} máx {peor:.2e}")
-        print(f"{'OK' if ok else 'DIFIERE'}      {nombre}: " + ", ".join(linea))
-        fallas += 0 if ok else 1
+            line.append(f"{k} máx {worst:.2e}")
+        print(f"{'OK' if ok else 'DIFIERE'}      {name}: " + ", ".join(line))
+        failures += 0 if ok else 1
     print(
-        f"\n{len(ra['redes']) - fallas} de {len(ra['redes'])} redes coinciden. Diferencia máxima: "
-        + ", ".join(f"{k} {v:.2e}" for k, v in maximos.items())
+        f"\n{len(ra['redes']) - failures} de {len(ra['redes'])} redes coinciden. Diferencia máxima: "
+        + ", ".join(f"{k} {v:.2e}" for k, v in maximums.items())
     )
-    return 1 if fallas else 0
+    return 1 if failures else 0
 
 
 def main() -> int:
-    """Punto de entrada de la línea de comandos."""
+    """Command line entry point."""
     logging.basicConfig(level=logging.ERROR)
-    # El simulador importa la configuración de la plataforma, que exige una URL
-    # de base de datos; aquí no se conecta a ninguna.
+    # The simulator imports the platform configuration, which requires a database URL; it does not connect to any here.
     os.environ.setdefault("DATABASE_URL", "postgresql://sin-base@localhost/sin-base")
-    sys.path[:0] = [str(RAIZ / "src"), str(RAIZ)]
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+    ap = argparse.ArgumentParser(
+        description="Compara los resultados de simulación antes y después de cambiar versiones (F26)."
+    )
     sub = ap.add_subparsers(dest="orden", required=True)
     c = sub.add_parser("capturar", help="simula todas las redes y guarda los resultados")
     c.add_argument("destino", type=Path)
@@ -196,9 +197,9 @@ def main() -> int:
     k.add_argument("despues", type=Path)
     args = ap.parse_args()
     if args.orden == "capturar":
-        capturar(args.destino)
+        capture(args.destino)
         return 0
-    return comparar(args.antes, args.despues)
+    return compare(args.antes, args.despues)
 
 
 if __name__ == "__main__":

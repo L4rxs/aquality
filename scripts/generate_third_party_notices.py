@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Genera THIRD_PARTY_NOTICES.md con las licencias de las dependencias.
+"""Generates THIRD_PARTY_NOTICES.md with the licences of the dependencies.
 
-Uso (desde la raíz, con el entorno de Python y los node_modules instalados):
-
-    # Desde F26, dentro de la imagen `worker-ml` (= `api` + IA: todo lo que se distribuye):
-    docker run --rm -u root aquality/worker-ml:VERSION sh -c \
-      'pip install -q pip-licenses==6.0.1 >/dev/null && pip-licenses --format=json --with-urls' > /tmp/py.json
-    (cd frontend/aquality-web && npx license-checker-rseidelsohn@4 --production --json) > /tmp/web.json
-    (cd frontend/aquality-landing && npx license-checker-rseidelsohn@4 --production --json) > /tmp/landing.json
-    python scripts/generar_avisos_terceros.py /tmp/py.json /tmp/web.json /tmp/landing.json
-
-Falla (código 1) si encuentra una licencia de copyleft fuerte (GPL o AGPL) en
-una dependencia que se distribuye enlazada con el código de Aquality.
+Usage (from the root, with the Python environment and the node_modules installed): see
+``USAGE``. It fails (code 1) if it finds a strong copyleft licence (GPL or AGPL) in a
+dependency that is distributed linked with Aquality's code.
 """
 
 from __future__ import annotations
@@ -21,13 +13,13 @@ import re
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
-# Paquetes que solo existen en un entorno local con PyTorch de CUDA; las imágenes
-# instalan PyTorch de CPU (TORCH_INDEX_URL en Dockerfile.prod) y no los llevan.
-EXCLUIR_PY = re.compile(r"^(nvidia-.*|cuda-.*|triton|pip-licenses|prettytable|wcwidth)$", re.I)
-# Herramientas de desarrollo y pruebas: no van en ninguna imagen.
-DESARROLLO_PY = {
+# Packages that only exist in a local environment with CUDA PyTorch; the images install CPU PyTorch (TORCH_INDEX_URL in
+# Dockerfile.prod) and do not carry them.
+EXCLUDED_PY = re.compile(r"^(nvidia-.*|cuda-.*|triton|pip-licenses|prettytable|wcwidth)$", re.I)
+# Development and test tools: they are in no image.
+PY_DEV = {
     "pytest",
     "pluggy",
     "iniconfig",
@@ -52,52 +44,61 @@ DESARROLLO_PY = {
     "pathspec",
     "librt",
 }
-COPYLEFT_FUERTE = re.compile(r"\b(A?GPL)(?!.*LGPL)|GNU General Public|Affero", re.I)
+STRONG_COPYLEFT = re.compile(r"\b(A?GPL)(?!.*LGPL)|GNU General Public|Affero", re.I)
+
+USAGE = """Uso (desde la raíz, con el entorno de Python y los node_modules instalados):
+
+    # Desde F26, dentro de la imagen `worker-ml` (= `api` + IA: todo lo que se distribuye):
+    docker run --rm -u root aquality/worker-ml:VERSION sh -c \\
+      'pip install -q pip-licenses==6.0.1 >/dev/null && pip-licenses --format=json --with-urls' > /tmp/py.json
+    (cd frontend/aquality-web && npx license-checker-rseidelsohn@4 --production --json) > /tmp/web.json
+    (cd frontend/aquality-landing && npx license-checker-rseidelsohn@4 --production --json) > /tmp/landing.json
+    python scripts/generate_third_party_notices.py /tmp/py.json /tmp/web.json /tmp/landing.json"""
 
 
-def fila(nombre: str, version: str, licencia: str, url: str) -> str:
+def row(name: str, version: str, license_text: str, url: str) -> str:
     url = url if url and url != "UNKNOWN" else ""
-    return f"| {nombre} | {version} | {licencia} | {url} |"
+    return f"| {name} | {version} | {license_text} | {url} |"
 
 
-def python(ruta: str) -> tuple[list[str], list[str]]:
-    filas, alertas = [], []
-    for p in sorted(json.loads(Path(ruta).read_text()), key=lambda p: p["Name"].lower()):
-        if EXCLUIR_PY.match(p["Name"]):
+def python(path: str) -> tuple[list[str], list[str]]:
+    rows, alerts = [], []
+    for p in sorted(json.loads(Path(path).read_text()), key=lambda p: p["Name"].lower()):
+        if EXCLUDED_PY.match(p["Name"]):
             continue
-        # Algunos paquetes (pandas 2.3) ponen el texto completo de la licencia en
-        # los metadatos: basta su primera línea ("BSD 3-Clause License").
+        # Some packages (pandas 2.3) put the full licence text in the metadata: its first line is enough ("BSD 3-Clause
+        # License").
         lic = p["License"].strip().splitlines()[0].strip() if p["License"].strip() else "UNKNOWN"
         if p["Name"].lower() == "wntr" and lic == "UNKNOWN":
             lic = "Revised BSD"
-        ambito = " (desarrollo)" if p["Name"].lower() in DESARROLLO_PY else ""
-        filas.append(fila(p["Name"] + ambito, p["Version"], lic, p.get("URL", "")))
-        if COPYLEFT_FUERTE.search(lic) and not ambito:
-            alertas.append(f"{p['Name']}: {lic}")
-    return filas, alertas
+        scope = " (desarrollo)" if p["Name"].lower() in PY_DEV else ""
+        rows.append(row(p["Name"] + scope, p["Version"], lic, p.get("URL", "")))
+        if STRONG_COPYLEFT.search(lic) and not scope:
+            alerts.append(f"{p['Name']}: {lic}")
+    return rows, alerts
 
 
-def npm(ruta: str, propio: str) -> tuple[list[str], list[str]]:
-    filas, alertas = [], []
-    for clave, v in sorted(json.loads(Path(ruta).read_text()).items()):
-        nombre, _, version = clave.rpartition("@")
-        if nombre == propio:
+def npm(path: str, own: str) -> tuple[list[str], list[str]]:
+    rows, alerts = [], []
+    for key, v in sorted(json.loads(Path(path).read_text()).items()):
+        name, _, version = key.rpartition("@")
+        if name == own:
             continue
         lic = v.get("licenses", "UNKNOWN")
         lic = " / ".join(lic) if isinstance(lic, list) else str(lic)
-        if nombre == "@mapbox/jsonlint-lines-primitives" and lic == "UNKNOWN":
+        if name == "@mapbox/jsonlint-lines-primitives" and lic == "UNKNOWN":
             lic = "MIT"
-        filas.append(fila(nombre, version, lic, v.get("repository", "")))
-        if COPYLEFT_FUERTE.search(lic):
-            alertas.append(f"{nombre}: {lic}")
-    return filas, alertas
+        rows.append(row(name, version, lic, v.get("repository", "")))
+        if STRONG_COPYLEFT.search(lic):
+            alerts.append(f"{name}: {lic}")
+    return rows, alerts
 
 
-CABECERA = """# Avisos de terceros
+HEADER = """# Avisos de terceros
 
 Aquality es software propietario (ver `LICENSE`). Usa los componentes de terceros
 listados aquí, cada uno bajo su propia licencia, que esta lista no modifica. El
-archivo se genera con `scripts/generar_avisos_terceros.py` (instrucciones en el
+archivo se genera con `scripts/generate_third_party_notices.py` (instrucciones en el
 script); regenérelo al cambiar dependencias.
 
 ## Conclusión de la revisión de licencias (F10a)
@@ -149,36 +150,36 @@ ante la Dirección Nacional de Derecho de Autor (DNDA).
 
 def main() -> int:
     if len(sys.argv) != 4:
-        print(__doc__)
+        print(USAGE)
         return 2
     py, a1 = python(sys.argv[1])
     web, a2 = npm(sys.argv[2], "aquality-web")
     landing, a3 = npm(sys.argv[3], "aquality-landing")
-    tabla = "| Paquete | Versión | Licencia | Fuente |\n|---|---|---|---|"
-    texto = (
-        CABECERA
+    table = "| Paquete | Versión | Licencia | Fuente |\n|---|---|---|---|"
+    text_value = (
+        HEADER
         + "\n## Python (API, workers y simulación)\n\n"
         + "Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ninguna imagen.\n\n"
-        + tabla
+        + table
         + "\n"
         + "\n".join(py)
         + "\n"
         + "\n## Frontend de la plataforma (`frontend/aquality-web`, producción)\n\n"
-        + tabla
+        + table
         + "\n"
         + "\n".join(web)
         + "\n"
         + "\n## Página de presentación (`frontend/aquality-landing`, producción)\n\n"
-        + tabla
+        + table
         + "\n"
         + "\n".join(landing)
         + "\n"
     )
-    (RAIZ / "THIRD_PARTY_NOTICES.md").write_text(texto, encoding="utf-8")
-    alertas = a1 + a2 + a3
-    for a in alertas:
+    (ROOT / "THIRD_PARTY_NOTICES.md").write_text(text_value, encoding="utf-8")
+    alerts = a1 + a2 + a3
+    for a in alerts:
         print(f"Copyleft fuerte: {a}", file=sys.stderr)
-    return 1 if alertas else 0
+    return 1 if alerts else 0
 
 
 if __name__ == "__main__":

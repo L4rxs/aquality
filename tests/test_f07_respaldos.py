@@ -4,7 +4,7 @@ F7 — Respaldos y restauración.
 Cubre lo que se puede probar sin Docker:
 - los scripts de host (sintaxis, sin usuarios escritos a mano, validación de
   la configuración, retención por nombre, lectura segura del .env);
-- `scripts.respaldo` sobre la base de pruebas: el manifiesto lleva la huella
+- `scripts.backup` sobre la base de pruebas: el manifiesto lleva la huella
   y el SHA-256 de cada dictamen; la verificación detecta un PDF alterado, un
   dictamen que falta y una verificación pública que no coincide, y tolera los
   problemas que ya existían en el origen; la post-restauración cierra con
@@ -31,7 +31,7 @@ from sqlalchemy import text
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
-from scripts import respaldo  # noqa: E402
+from scripts import backup  # noqa: E402
 
 SCRIPTS = ["respaldo.sh", "restore.sh", "prueba_restauracion.sh", "lib_respaldo.sh"]
 
@@ -67,12 +67,12 @@ class TestScripts:
     def test_carpetas_iguales_en_bash_y_python(self):
         s = (RAIZ / "scripts" / "lib_respaldo.sh").read_text(encoding="utf-8")
         linea = next(x for x in s.splitlines() if x.startswith("CARPETAS=("))
-        assert tuple(linea[len("CARPETAS=(") : -1].split()) == respaldo.CARPETAS_RESPALDADAS
+        assert tuple(linea[len("CARPETAS=(") : -1].split()) == backup.BACKED_UP_FOLDERS
 
     def test_carpetas_respaldadas_son_los_volumenes_del_compose(self):
         compose = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
         montajes = {v.split(":")[1]: v.split(":")[0] for v in compose["services"]["api"]["volumes"]}
-        assert {montajes[f"/app/{c}"] for c in respaldo.CARPETAS_RESPALDADAS} == {
+        assert {montajes[f"/app/{c}"] for c in backup.BACKED_UP_FOLDERS} == {
             "epanet_modelos",
             "epanet_calibrados",
             "epanet_auditoria",
@@ -142,7 +142,7 @@ class TestLibreria:
         assert not marca.exists()  # el .env no se ejecuta como código
 
 
-# ───────────────────────────── scripts.respaldo sobre la base ─────────────────────────────
+# ───────────────────────────── scripts.backup sobre la base ─────────────────────────────
 
 
 def _sha(b: bytes) -> str:
@@ -180,66 +180,66 @@ def dictamen(db, tmp_path):
 
 class TestManifiestoYVerificacion:
     def test_manifiesto_lleva_huella_y_sha_del_pdf(self, dictamen):
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         d = next(x for x in m["dictamenes"] if x["run_id"] == dictamen["run_id"])
         assert (d["huella_sha256"], d["pdf_sha256"]) == (dictamen["huella"], dictamen["pdf_sha256"])
         assert m["conteos"]["audit_runs"] >= 1
         # F9: la revisión de Alembic; `migraciones` solo en bases de antes de F9
-        from scripts.migraciones import revision_head
+        from scripts.migrations import revision_head
 
         assert m["alembic_version"] == revision_head()
         assert isinstance(m["migraciones"], list)
         json.dumps(m, default=str)  # serializable
 
     def test_restauracion_fiel_verifica(self, dictamen, tmp_path):
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         (tmp_path / "app" / "reportes").mkdir(parents=True)
         (tmp_path / "app" / "reportes" / "r.pdf").write_bytes(b"reporte")
         m["archivos"] = {"reportes/r.pdf": _sha(b"reporte")}
-        v = respaldo.verificar(m, raiz_app=str(tmp_path / "app"))
+        v = backup.verify(m, app_root=str(tmp_path / "app"))
         assert v["ok"], v["fallos"]
         assert v["revisados"]["archivos"] == 1 and v["revisados"]["dictamenes"] >= 1
 
     def test_detecta_pdf_alterado(self, dictamen):
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         dictamen["pdf"].write_bytes(b"%PDF alterado")
-        v = respaldo.verificar(m)
+        v = backup.verify(m)
         assert not v["ok"]
         assert any(f"run {dictamen['run_id']}: SHA-256 distinto" in f for f in v["fallos"])
 
     def test_detecta_dictamen_que_falta_en_la_base(self, dictamen, db):
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         db.execute(text("DELETE FROM audit_runs WHERE id = :r"), {"r": dictamen["run_id"]})
         db.commit()
-        v = respaldo.verificar(m)
+        v = backup.verify(m)
         assert any(f"run {dictamen['run_id']}: no está en la base restaurada" in f for f in v["fallos"])
         assert any(f.startswith("tabla audit_runs") for f in v["fallos"])
 
     def test_detecta_archivo_que_falta(self, tmp_path):
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         m["archivos"] = {"epanet/modelos/x/red_activa.inp": _sha(b"x")}
-        v = respaldo.verificar(m, raiz_app=str(tmp_path))
+        v = backup.verify(m, app_root=str(tmp_path))
         assert "archivo epanet/modelos/x/red_activa.inp: falta" in v["fallos"]
 
     def test_problema_que_ya_estaba_en_el_origen_no_es_un_fallo(self, dictamen):
         dictamen["pdf"].unlink()
-        m = respaldo.manifiesto()
+        m = backup.build_manifest()
         assert any(f"run {dictamen['run_id']}: falta" in p for p in m["problemas_origen"])
-        assert respaldo.verificar(m)["ok"]
+        assert backup.verify(m)["ok"]
 
     def test_verificacion_publica(self, dictamen, client, monkeypatch):
         def publica(url_api, huella):
             r = client.get(f"/api/v1/auditoria/verificar/{huella}")
             return {"status": r.status_code, **(r.json() if r.status_code == 200 else {})}
 
-        monkeypatch.setattr(respaldo, "_verificar_publica", publica)
-        m = respaldo.manifiesto()
+        monkeypatch.setattr(backup, "_verify_public", publica)
+        m = backup.build_manifest()
         m["dictamenes"] = [d for d in m["dictamenes"] if d["run_id"] == dictamen["run_id"]]
-        assert respaldo.verificar(m, url_api="http://api")["revisados"]["verificacion_publica"] == 1
-        assert respaldo.verificar(m, url_api="http://api")["ok"]
+        assert backup.verify(m, url_api="http://api")["revisados"]["verificacion_publica"] == 1
+        assert backup.verify(m, url_api="http://api")["ok"]
 
         m["dictamenes"][0]["pdf_sha256"] = "0" * 64
-        v = respaldo.verificar(m, url_api="http://api")
+        v = backup.verify(m, url_api="http://api")
         assert any("verificación pública" in f for f in v["fallos"])
 
 
@@ -262,7 +262,7 @@ class TestPostRestauracion:
         tracked_task.register(db, ajena, "api.tasks.calibration.run_calibration_pipeline", "calibracion", 0, mid)
         db.commit()
         try:
-            conteo = respaldo.post_restauracion("aquality_20261123T020000Z", ids=[mia])
+            conteo = backup.after_restore("aquality_20261123T020000Z", ids=[mia])
             assert conteo["tareas_async"] == 1
             db.rollback()
             fila = db.execute(
@@ -317,24 +317,24 @@ class TestAlmacenEnElRespaldo:
         a.save("auditoria/firmados/d.pdf", b"%PDF firmado", immutable=True)
         a.save("reportes/r.pdf", b"%PDF reporte")
         buf = io.BytesIO()
-        indice = respaldo.exportar_almacen(buf)
+        indice = backup.export_storage(buf)
         assert indice["auditoria/firmados/d.pdf"]["inmutable"] is True
         assert indice["reportes/r.pdf"] == {"sha256": _sha(b"%PDF reporte"), "inmutable": False, "tamano": 12}
 
         self._con_almacen(monkeypatch, tmp_path / "destino")
         buf.seek(0)
-        assert respaldo.importar_almacen(buf) == {"subidos": 2, "iguales": 0, "conflictos": 0}
+        assert backup.import_storage(buf) == {"subidos": 2, "iguales": 0, "conflictos": 0}
         b = storage()
         assert b.read("auditoria/firmados/d.pdf") == b"%PDF firmado" and b.is_immutable("auditoria/firmados/d.pdf")
         assert not b.is_immutable("reportes/r.pdf")
         # Repetir la importación no cambia nada (un objeto bloqueado igual no se toca)
         buf.seek(0)
-        assert respaldo.importar_almacen(buf)["iguales"] == 2
+        assert backup.import_storage(buf)["iguales"] == 2
 
         m = {"objetos": indice}
-        assert respaldo.verificar(m)["revisados"]["objetos"] == 2
+        assert backup.verify(m)["revisados"]["objetos"] == 2
         b.delete("reportes/r.pdf")
-        fallos = respaldo.verificar(m)["fallos"]
+        fallos = backup.verify(m)["fallos"]
         assert "objeto reportes/r.pdf: falta" in fallos
 
     def test_objeto_bloqueado_con_otro_contenido_es_conflicto(self, monkeypatch, tmp_path):
@@ -345,11 +345,11 @@ class TestAlmacenEnElRespaldo:
         self._con_almacen(monkeypatch, tmp_path / "origen")
         storage().save("auditoria/firmados/d.pdf", b"v1", immutable=True)
         buf = io.BytesIO()
-        respaldo.exportar_almacen(buf)
+        backup.export_storage(buf)
         self._con_almacen(monkeypatch, tmp_path / "destino")
         storage().save("auditoria/firmados/d.pdf", b"v2", immutable=True)
         buf.seek(0)
-        assert respaldo.importar_almacen(buf)["conflictos"] == 1
+        assert backup.import_storage(buf)["conflictos"] == 1
         assert storage().read("auditoria/firmados/d.pdf") == b"v2"
 
 
@@ -359,7 +359,7 @@ class TestRestauradoDesde:
         db.execute(text("SELECT setval('public.f11_prueba_seq', 10)"))
         db.commit()
         try:
-            antes = respaldo.secuencias()
+            antes = backup.sequences()
             assert antes["secuencias"]["public.f11_prueba_seq"] == 10
             assert "audit_runs" in antes["ultimo_id"]
             # La restauración devuelve la secuencia a un valor anterior…
@@ -368,7 +368,7 @@ class TestRestauradoDesde:
             from api.core.database import engine
 
             with engine.begin() as conn:
-                avanzadas = respaldo.avanzar_secuencias(conn, antes)
+                avanzadas = backup.advance_sequences(conn, antes)
             # …y se avanza: el próximo número no repite ninguno ya entregado
             assert avanzadas.get("public.f11_prueba_seq") == 10
             assert db.execute(text("SELECT nextval('public.f11_prueba_seq')")).scalar() == 11
@@ -381,10 +381,10 @@ class TestRestauradoDesde:
     def test_post_restauracion_registra_restaurado_desde(self, db):
         nombre = "aquality_20261201T030000Z"
         try:
-            conteo = respaldo.post_restauracion(
+            conteo = backup.after_restore(
                 nombre,
                 ids=[],
-                antes={"secuencias": {}, "ultimo_id": {"auditoria_corridas": 77, "reportes_generados": 12}},
+                before={"secuencias": {}, "ultimo_id": {"auditoria_corridas": 77, "reportes_generados": 12}},
             )
             assert conteo["secuencias_avanzadas"] == 0
             db.rollback()
@@ -422,7 +422,7 @@ class TestRevisarAlmacenF27b:
         if v is None:
             pytest.skip("La base de prueba no tiene versiones de modelo")
         almacen_mod.storage().save("reportes/x.pdf", b"%PDF reporte")
-        r = respaldo.revisar_almacen()
+        r = backup.review_storage()
         assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
         # Anteriores a F13 bajo modelos/; desde F13 bajo org/<id>/modelos/
         pre_modelos = str(v.clave_objeto).rsplit("/", 1)[0]
@@ -433,7 +433,7 @@ class TestRevisarAlmacenF27b:
         # Un almacén vacío (otro bucket, una restauración incompleta): faltan los modelos y lo dice
         monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "vacio"))
         almacen_mod.reset()
-        vacio = respaldo.revisar_almacen()
+        vacio = backup.review_storage()
         assert vacio["objetos"] == 0 and not vacio["ok"]
         assert any(f"falta {v.clave_objeto}" in p for p in vacio["problemas"])
-        assert respaldo.main(["revisar-almacen"]) == 1
+        assert backup.main(["revisar-almacen"]) == 1

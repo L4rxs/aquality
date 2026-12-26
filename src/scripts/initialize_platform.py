@@ -1,38 +1,35 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Aquality — Paso de arranque (init job) de producción.
+Aquality — Production start-up step (init job).
 
-Lo ejecuta el servicio `init` de docker-compose.prod.yml antes de que arranquen
-la API y los workers. Es idempotente: se puede correr en cada despliegue.
+The `init` service of docker-compose.prod.yml runs it before the API and the workers
+start. It is idempotent: it can run on every deployment.
 
-1. Migra el esquema con Alembic (F9), el único camino para crearlo o
-   actualizarlo. Detecta el caso solo:
-   - base vacía → `alembic upgrade head`;
-   - base anterior a F9, sin tabla de Alembic → completa la cadena legada si
-     le faltaba algún archivo, `alembic stamp 0001_esquema_base` y
-     `upgrade head`;
-   - base ya versionada → `alembic upgrade head`.
-   Después asegura las particiones mensuales de los próximos meses y aplica
-   la retención configurada (F8; lo mismo que la tarea diaria), por si la
-   plataforma estuvo apagada.
-2. Crea el usuario administrador inicial si se definieron
-   ADMIN_INICIAL_USUARIO y ADMIN_INICIAL_PASSWORD (nunca se escriben en el
-   repositorio) y ese usuario no existe todavía.
-3. F11: prepara el almacén de objetos, registra el ``red_activa.inp`` de cada
-   red sin versión como su primera versión (mismo SHA-256) y sube al almacén
-   los archivos de los volúmenes anteriores (los PDF firmados con bloqueo de
-   objeto). Ver ``api.services.storage_migration``. F27b: si los volúmenes
-   no cambiaron desde el arranque anterior (marca en el almacén), no se
-   vuelven a leer; ``INIT_FORZAR_MIGRACION=1`` lo fuerza.
-4. Importa las redes activas que tengan modelo y que aún no tengan nodos, y
-   las simula 24 h para que el mapa y la confianza tengan datos reales del
-   modelo. Una red ya importada no se toca. Nunca escribe en los `.inp`.
+1. Migrates the schema with Alembic (F9), the only way to create or update it. It detects
+   the case by itself:
+   - empty database → `alembic upgrade head`;
+   - database from before F9, without the Alembic table → completes the legacy chain if
+     some file was missing, `alembic stamp 0001_esquema_base` and `upgrade head`;
+   - already versioned database → `alembic upgrade head`.
+   Then it ensures the monthly partitions of the coming months and applies the configured
+   retention (F8; the same as the daily task), in case the platform was off.
+2. Creates the initial administrator if ADMIN_INICIAL_USUARIO and
+   ADMIN_INICIAL_PASSWORD were set (they are never written in the repository) and that
+   user does not exist yet.
+3. F11: prepares the object storage, records the ``red_activa.inp`` of each network with
+   no version as its first version (same SHA-256) and uploads to the storage the files of
+   the earlier volumes (the signed PDFs, locked). See ``api.services.storage_migration``.
+   F27b: if the volumes did not change since the previous start-up (mark in the storage),
+   they are not read again; ``INIT_FORZAR_MIGRACION=1`` forces it.
+4. Imports the active networks that have a model and no nodes yet, and simulates them for
+   24 h so the map and the confidence have real data from the model. An already imported
+   network is not touched. It never writes to the `.inp` files.
 
-Uso (dentro de la imagen):
-    python -m scripts.inicializar_plataforma            # todo
-    python -m scripts.inicializar_plataforma --solo-esquema   # solo migraciones
-    python -m scripts.migraciones estado                      # qué tiene la base
+Usage (inside the image):
+    python -m scripts.initialize_platform                  # everything
+    python -m scripts.initialize_platform --solo-esquema   # migrations only
+    python -m scripts.migrations estado                    # what the database has
 """
 
 from __future__ import annotations
@@ -48,9 +45,9 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-# Raíz del proyecto (la carpeta que contiene sql/ y src/)
-RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / "src"))
+# Project root (the folder that holds sql/ and src/)
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 
 from api.core.database import engine  # noqa: E402
 
@@ -58,74 +55,72 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [init] %(message)s")
 log = logging.getLogger("inicializar_plataforma")
 
 
-def aplicar_esquema() -> str:
+def apply_schema() -> str:
     """
-    Lleva el esquema a la última revisión de Alembic (F9) y devuelve el camino:
-    "nueva" (base vacía: upgrade head), "estampada" (base anterior a F9: se
-    completa la cadena legada si faltaba algo, se estampa y upgrade head) o
-    "versionada" (ya tenía Alembic: upgrade head). Ver scripts/migraciones.py.
+    Takes the schema to the last Alembic revision (F9) and returns the path taken:
+    "nueva" (empty database: upgrade head), "estampada" (database from before F9: the legacy
+    chain is completed if something was missing, it is stamped and upgrade head) or
+    "versionada" (it already had Alembic: upgrade head). See scripts/migrations.py.
     """
-    from scripts.migraciones import migrar_esquema
+    from scripts.migrations import migrate_schema
 
-    return migrar_esquema(os.environ["DATABASE_URL"])
+    return migrate_schema(os.environ["DATABASE_URL"])
 
 
-def mantener_particiones() -> dict:
-    """Particiones mensuales futuras y retención (F8), como la tarea diaria del beat."""
+def maintain_partitions() -> dict:
+    """Coming monthly partitions and retention (F8), like the daily beat task."""
     from api.core.database import task_session
     from api.services import partitioning
 
     with task_session() as db:
-        resultado = partitioning.keep_items(db)
-    creadas = sum(len(v) for v in resultado["creadas"].values())
-    log.info(
-        "Particiones mensuales: %d creadas, %d borradas por retención", creadas, sum(resultado["borradas"].values())
-    )
-    return resultado
+        result = partitioning.keep_items(db)
+    created = sum(len(v) for v in result["creadas"].values())
+    log.info("Particiones mensuales: %d creadas, %d borradas por retención", created, sum(result["borradas"].values()))
+    return result
 
 
-def crear_admin_inicial() -> bool:
-    """Crea el admin inicial desde variables de entorno. True si lo creó."""
-    usuario = os.getenv("ADMIN_INICIAL_USUARIO", "").strip()
-    clave = os.getenv("ADMIN_INICIAL_PASSWORD", "")
-    if not usuario or not clave:
+def create_initial_admin() -> bool:
+    """Creates the initial admin from environment variables. True if it created it."""
+    user = os.getenv("ADMIN_INICIAL_USUARIO", "").strip()
+    key = os.getenv("ADMIN_INICIAL_PASSWORD", "")
+    if not user or not key:
         log.info("Admin inicial: ADMIN_INICIAL_USUARIO/ADMIN_INICIAL_PASSWORD sin definir; se omite")
         return False
-    if len(clave) < 12:
+    if len(key) < 12:
         raise SystemExit("ADMIN_INICIAL_PASSWORD debe tener al menos 12 caracteres")
 
     from api.core.security import hash_password
 
-    email = os.getenv("ADMIN_INICIAL_EMAIL", f"{usuario}@localhost")
+    email = os.getenv("ADMIN_INICIAL_EMAIL", f"{user}@localhost")
     with engine.begin() as conn:
-        existe = conn.execute(text("SELECT 1 FROM users WHERE username = :u"), {"u": usuario}).first()
-        if existe:
-            log.info("Admin inicial: '%s' ya existe; no se modifica", usuario)
+        exists = conn.execute(text("SELECT 1 FROM users WHERE username = :u"), {"u": user}).first()
+        if exists:
+            log.info("Admin inicial: '%s' ya existe; no se modifica", user)
             return False
         conn.execute(
             text("""
                 INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
                 SELECT r.id, :u, :e, :n, :h, TRUE FROM roles r WHERE r.name = 'admin'
             """),
-            {"u": usuario, "e": email, "n": "Administrador inicial", "h": hash_password(clave)},
+            {"u": user, "e": email, "n": "Administrador inicial", "h": hash_password(key)},
         )
-    log.info("Admin inicial: creado '%s'", usuario)
+    log.info("Admin inicial: creado '%s'", user)
     return True
 
 
-def migrar_almacen() -> dict:
-    """F11: almacén de objetos, primera versión de cada modelo y archivos de los volúmenes.
+def migrate_storage() -> dict:
+    """F11: object storage, first version of each model and files of the volumes.
 
-    En producción no se acepta el almacén ``local`` (una carpeta del contenedor:
-    se perdería y no la ven otros servidores), salvo ``ALMACEN_LOCAL_PRODUCCION=1``
-    con ``ALMACEN_DIR`` en un volumen.
+    In production the ``local`` storage is not accepted (a folder of the container: it would be
+    lost and other servers do not see it), except with ``ALMACEN_LOCAL_PRODUCCION=1`` and
+    ``ALMACEN_DIR`` in a volume.
     """
     import os
 
     from api.services.storage_migration import migrate
 
-    tipo = (os.getenv("ALMACEN_TIPO") or "local").strip().lower()
-    if os.getenv("APP_ENV") == "production" and tipo == "local" and os.getenv("ALMACEN_LOCAL_PRODUCCION") != "1":
+    kind = (os.getenv("ALMACEN_TIPO") or "local").strip().lower()
+    if os.getenv("APP_ENV") == "production" and kind == "local" and os.getenv("ALMACEN_LOCAL_PRODUCCION") != "1":
         raise RuntimeError(
             "ALMACEN_TIPO=local no sirve en producción: use s3 (SeaweedFS propio o Amazon S3) o azure "
             "(ver .env.example y docs/adr/0015)"
@@ -133,12 +128,12 @@ def migrar_almacen() -> dict:
     return migrate(engine)
 
 
-def sembrar_redes(simular: bool = True) -> list[str]:
-    """Importa y simula las redes activas que tengan .inp y aún no tengan nodos."""
+def seed_networks(simulate: bool = True) -> list[str]:
+    """Imports and simulates the active networks that have an .inp and no nodes yet."""
     from epanet.importer import get_default_inp_path, import_network
 
     with engine.connect() as conn:
-        filas = conn.execute(
+        rows = conn.execute(
             text("""
             SELECT m.id, m.code AS codigo
             FROM networks m
@@ -148,64 +143,63 @@ def sembrar_redes(simular: bool = True) -> list[str]:
         """)
         ).fetchall()
 
-    importadas: list[str] = []
-    for _red_id, codigo in filas:
-        ruta = get_default_inp_path(codigo)
-        if not ruta.exists():
-            log.info("Red %s: sin .inp en %s; queda sin datos", codigo, ruta)
+    imported: list[str] = []
+    for _network_id, code in rows:
+        path = get_default_inp_path(code)
+        if not path.exists():
+            log.info("Red %s: sin .inp en %s; queda sin datos", code, path)
             continue
-        huella = hashlib.sha256(ruta.read_bytes()).hexdigest()
-        import_network(str(ruta), codigo)
-        assert hashlib.sha256(ruta.read_bytes()).hexdigest() == huella, "el .inp no debe cambiar"
-        importadas.append(codigo)
-        log.info("Red %s: importada", codigo)
+        fingerprint = hashlib.sha256(path.read_bytes()).hexdigest()
+        import_network(str(path), code)
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == fingerprint, "el .inp no debe cambiar"
+        imported.append(code)
+        log.info("Red %s: importada", code)
 
-    if importadas and simular:
+    if imported and simulate:
         from epanet.simulator import simulate_all
 
         simulate_all(duration_hours=24)
         log.info("Simulación inicial de 24 h terminada")
-        _recalcular_confianza()
-    return importadas
+        _recompute_confidence()
+    return imported
 
 
-def _recalcular_confianza() -> None:
+def _recompute_confidence() -> None:
     from api.core.database import task_session
     from api.services.confidence import recompute_levels
 
     with task_session() as db:
         ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes ORDER BY 1"))]
-        for red_id in ids:
-            recompute_levels(db, red_id)
+        for network_id in ids:
+            recompute_levels(db, network_id)
     log.info("Confianza recalculada en %d redes", len(ids))
 
 
-def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> None:
+def wait_for_database(attempts: int | None = None, pause_s: float | None = None) -> None:
     """
-    Espera a que la base acepte conexiones por TCP, con un límite.
+    Waits for the database to accept TCP connections, with a limit.
 
-    Con un volumen nuevo, la imagen de Postgres inicializa la base con un
-    servidor temporal que solo escucha en el socket y después lo reinicia. Si
-    el healthcheck pasara en ese momento, la primera conexión por TCP fallaría
-    con "Connection refused" (F0.5). El healthcheck del compose ya comprueba
-    por TCP; este reintento acotado cubre el resto de carreras de arranque.
+    With a new volume, the Postgres image initializes the database with a temporary server
+    that only listens on the socket and then restarts it. If the healthcheck passed at that
+    moment, the first TCP connection would fail with "Connection refused" (F0.5). The compose
+    healthcheck already checks by TCP; this bounded retry covers the remaining start-up races.
     """
-    intentos = intentos or int(os.getenv("INIT_DB_INTENTOS", "30"))
-    pausa_s = pausa_s if pausa_s is not None else float(os.getenv("INIT_DB_PAUSA_S", "2"))
-    ultimo: Exception | None = None
-    for n in range(1, intentos + 1):
+    attempts = attempts or int(os.getenv("INIT_DB_INTENTOS", "30"))
+    pause_s = pause_s if pause_s is not None else float(os.getenv("INIT_DB_PAUSA_S", "2"))
+    last: Exception | None = None
+    for n in range(1, attempts + 1):
         try:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             if n > 1:
                 log.info("Base disponible después de %d intentos", n)
             return
-        except (OperationalError, OSError) as exc:  # error del driver envuelto por SQLAlchemy, o el socket
-            ultimo = exc
+        except (OperationalError, OSError) as exc:  # driver error wrapped by SQLAlchemy, or the socket
+            last = exc
             if "does not exist" in str(exc) and "database" in str(exc):
-                # F10a: el servidor responde pero la base no existe. Lo típico es una
-                # instalación anterior a F10a (con el nombre anterior de la base) cuyo .env no fija
-                # POSTGRES_DB: el valor por defecto pasó a `aquality`. Esperar no sirve.
+                # F10a: the server answers but the database does not exist. The typical case is an installation from
+                # before F10a (with the earlier database name) whose .env does not set POSTGRES_DB: the default became
+                # `aquality`. Waiting does not help.
                 raise RuntimeError(
                     f"La base indicada en DATABASE_URL no existe ({str(exc).strip().splitlines()[0]}). "
                     "Si la instalación es anterior a F10a, ejecute `scripts/compat_nombres.sh --aplicar` "
@@ -215,34 +209,34 @@ def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> N
             log.warning(
                 "Base no disponible (intento %d/%d): %s",
                 n,
-                intentos,
+                attempts,
                 str(exc).strip().splitlines()[0] if str(exc).strip() else exc,
             )
             engine.dispose()
-            time.sleep(pausa_s)
-    raise RuntimeError(f"La base no respondió después de {intentos} intentos: {ultimo}")
+            time.sleep(pause_s)
+    raise RuntimeError(f"La base no respondió después de {attempts} intentos: {last}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    parser = argparse.ArgumentParser(description="Aquality — Paso de arranque (init job) de producción.")
     parser.add_argument("--solo-esquema", action="store_true", help="Solo migra el esquema (Alembic)")
     parser.add_argument("--sin-simular", action="store_true", help="Importa redes sin simular")
     args = parser.parse_args()
 
-    # F13: el init trabaja sobre toda la instalación (sin RLS); las redes de ejemplo
-    # se cargan en la organización inicial (ver sembrar_redes).
+    # F13: the init works on the whole installation (without RLS); the sample networks are loaded in the initial
+    # organization (see seed_networks).
     from api.core import rls
 
     rls.use_defaults(rls.SYSTEM)
-    esperar_base()
-    aplicar_esquema()
-    mantener_particiones()
+    wait_for_database()
+    apply_schema()
+    maintain_partitions()
     if args.solo_esquema:
         return 0
-    crear_admin_inicial()
-    migrar_almacen()
+    create_initial_admin()
+    migrate_storage()
     if os.getenv("INICIALIZAR_REDES", "true").lower() in ("1", "true", "si", "sí"):
-        sembrar_redes(simular=not args.sin_simular)
+        seed_networks(simulate=not args.sin_simular)
     log.info("Inicialización terminada")
     return 0
 

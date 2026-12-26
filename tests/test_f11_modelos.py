@@ -355,10 +355,10 @@ class TestRevision0012:
     def test_base_f27_con_datos_llega_a_head_y_migra(self, base_temporal, tmp_path, monkeypatch, almacen_aislado):
         from alembic import command
         from api.core.connection import build_engine
-        from scripts import migraciones as mig
+        from scripts import migrations as mig
 
         url = base_temporal()
-        command.upgrade(mig.configuracion(url), "0011_aval_reglas")
+        command.upgrade(mig.configuration(url), "0011_aval_reglas")
         modelos = tmp_path / "f27_modelos"
         for codigo in ("f11_con_cal", "f11_sin_cal"):
             (modelos / codigo).mkdir(parents=True)
@@ -371,7 +371,7 @@ class TestRevision0012:
             for s in [x.strip() for x in DATOS_F27.split(";\n") if x.strip()]:
                 conn.execute(text(s), {"sha": sha_cal} if ":sha" in s else {})
 
-        command.upgrade(mig.configuracion(url), "head")
+        command.upgrade(mig.configuration(url), "head")
         with eng.connect() as conn:
             runs = conn.execute(
                 text(

@@ -34,7 +34,7 @@ class TestArranqueDesdeCero:
         assert "pg_isready" in prueba and "-h 127.0.0.1" in prueba
 
     def test_init_reintenta_la_conexion_con_limite(self, monkeypatch):
-        from scripts import inicializar_plataforma as init
+        from scripts import initialize_platform as init
 
         intentos = []
 
@@ -49,18 +49,18 @@ class TestArranqueDesdeCero:
         monkeypatch.setattr(init.engine, "connect", lambda: Falla())
         monkeypatch.setattr(init.time, "sleep", lambda s: None)
         with pytest.raises(RuntimeError, match="3 intentos"):
-            init.esperar_base(intentos=3, pausa_s=0)
+            init.wait_for_database(attempts=3, pause_s=0)
         assert len(intentos) == 3
 
     def test_init_espera_la_base_antes_del_esquema(self):
-        fuente = (RAIZ / "src" / "scripts" / "inicializar_plataforma.py").read_text(encoding="utf-8")
+        fuente = (RAIZ / "src" / "scripts" / "initialize_platform.py").read_text(encoding="utf-8")
         main = fuente[fuente.index("def main()") :]
         assert main.index("esperar_base()") < main.index("aplicar_esquema()")
 
     def test_init_conecta_con_la_base_real(self):
-        from scripts import inicializar_plataforma as init
+        from scripts import initialize_platform as init
 
-        init.esperar_base(intentos=1, pausa_s=0)
+        init.wait_for_database(attempts=1, pause_s=0)
 
 
 class TestPuertos:

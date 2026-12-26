@@ -1,21 +1,19 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Migraciones del esquema con Alembic (F9): el único camino para crear o
-actualizar la base.
+Schema migrations with Alembic (F9): the only way to create or update the database.
 
-El `init` de producción llama a `migrar_esquema()`, que decide solo:
-- base vacía → `alembic upgrade head`;
-- base con el esquema anterior a F9 y sin tabla de Alembic → se completa la
-  cadena legada si le falta algún archivo registrado (instalaciones con el
-  `init` anterior), se estampa la revisión base (`alembic stamp`) y luego
-  `upgrade head`;
-- base ya versionada → `upgrade head`.
+The production `init` calls `migrate_schema()`, which decides by itself:
+- empty database → `alembic upgrade head`;
+- database with the schema from before F9 and no Alembic table → the legacy chain is
+  completed if some recorded file is missing (installations with the earlier `init`), the
+  base revision is stamped (`alembic stamp`) and then `upgrade head`;
+- already versioned database → `upgrade head`.
 
-Comando manual (dentro de la imagen, en /app):
-    python -m scripts.migraciones estado
-    python -m scripts.migraciones migrar          # lo mismo que hace el init
-    alembic upgrade head                          # base vacía o ya versionada
-    alembic stamp 0001_esquema_base               # solo para una base legada completa
+Manual command (inside the image, in /app):
+    python -m scripts.migrations estado
+    python -m scripts.migrations migrar          # the same the init does
+    alembic upgrade head                          # empty or already versioned database
+    alembic stamp 0001_esquema_base               # only for a complete legacy database
 """
 
 from __future__ import annotations
@@ -33,106 +31,105 @@ from sqlalchemy.engine import Engine
 
 from alembic import command
 from api.core.connection import build_engine
-from scripts import esquema_legado
+from scripts import legacy_schema
 
 log = logging.getLogger("migraciones")
-# Alembic anuncia en INFO cada complemento que carga: ruido en el log del init
+# Alembic announces in INFO each plugin it loads: noise in the init log
 logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
 
-RAIZ = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 REVISION_BASE = "0001_esquema_base"
 
 
-class BaseNoReconocida(RuntimeError):
-    """La base tiene tablas de Aquality pero no el esquema completo anterior a F9 ni Alembic."""
+class UnrecognizedDatabase(RuntimeError):
+    """The database has Aquality tables, but neither the full schema from before F9 nor Alembic."""
 
 
-def configuracion(url: str | None = None) -> Config:
-    """Configuración de Alembic con la URL de la base (por defecto, DATABASE_URL)."""
-    cfg = Config(str(RAIZ / "alembic.ini"))
-    # Desde Python manda el logging del proceso (init, tests): alembic/env.py no lo reconfigura
+def configuration(url: str | None = None) -> Config:
+    """Alembic configuration with the database URL (DATABASE_URL by default)."""
+    cfg = Config(str(ROOT / "alembic.ini"))
+    # From Python the logging of the process rules (init, tests): alembic/env.py does not reconfigure it
     cfg.attributes["sin_logging"] = True
-    cfg.set_main_option("script_location", str(RAIZ / "alembic"))
+    cfg.set_main_option("script_location", str(ROOT / "alembic"))
     url = url or os.environ["DATABASE_URL"]
-    # ConfigParser interpreta '%': se escapa para URLs con contraseñas codificadas
+    # ConfigParser interprets '%': it is escaped for URLs with encoded passwords
     cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return cfg
 
 
 def revision_head() -> str:
-    """Revisión más reciente del repositorio."""
-    head = ScriptDirectory.from_config(configuracion("postgresql://x@localhost/x")).get_current_head()
+    """Latest revision of the repository."""
+    head = ScriptDirectory.from_config(configuration("postgresql://x@localhost/x")).get_current_head()
     if head is None:
         raise RuntimeError("No hay revisiones de Alembic en alembic/versions")
     return head
 
 
-def revisiones_conocidas() -> list[str]:
-    """Todas las revisiones del repositorio (para validar respaldos)."""
-    script = ScriptDirectory.from_config(configuracion("postgresql://x@localhost/x"))
+def known_revisions() -> list[str]:
+    """Every revision of the repository (to validate backups)."""
+    script = ScriptDirectory.from_config(configuration("postgresql://x@localhost/x"))
     return [r.revision for r in script.walk_revisions()]
 
 
-def version_actual(engine: Engine) -> str | None:
+def current_version(engine: Engine) -> str | None:
     with engine.connect() as conn:
         if not conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
             return None
         return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
 
-def actualizar(url: str | None = None) -> None:
+def update(url: str | None = None) -> None:
     """`alembic upgrade head`."""
-    command.upgrade(configuracion(url), "head")
+    command.upgrade(configuration(url), "head")
 
 
-def estampar(url: str | None = None, revision: str = REVISION_BASE) -> None:
-    """`alembic stamp <revision>` (no ejecuta nada: solo registra la versión)."""
-    command.stamp(configuracion(url), revision)
+def stamp(url: str | None = None, revision: str = REVISION_BASE) -> None:
+    """`alembic stamp <revision>` (it runs nothing: it only records the version)."""
+    command.stamp(configuration(url), revision)
 
 
-def migrar_esquema(url: str | None = None) -> str:
+def migrate_schema(url: str | None = None) -> str:
     """
-    Lleva la base a `head` decidiendo el camino (ver el módulo). Devuelve qué
-    hizo: "nueva", "estampada" o "versionada".
+    Takes the database to `head`, deciding the path (see the module). Returns what it
+    did: "nueva", "estampada" or "versionada".
     """
     url = url or os.environ["DATABASE_URL"]
     engine = build_engine(url)
     try:
-        if version_actual(engine) is not None:
-            camino = "versionada"
+        if current_version(engine) is not None:
+            path = "versionada"
         else:
             with engine.connect() as conn:
-                hay_esquema = esquema_legado.tiene_esquema(conn)
-            if not hay_esquema:
-                camino = "nueva"
+                has_schema = legacy_schema.has_schema(conn)
+            if not has_schema:
+                path = "nueva"
             else:
-                faltaban = esquema_legado.completar_base_legada(engine)
-                if faltaban:
-                    log.info("Base anterior a F9: se aplicaron %d archivos legados pendientes", len(faltaban))
+                were_missing = legacy_schema.complete_legacy_database(engine)
+                if were_missing:
+                    log.info("Base anterior a F9: se aplicaron %d archivos legados pendientes", len(were_missing))
                 with engine.connect() as conn:
-                    completa = esquema_legado.es_base_legada(conn)
-                if not completa:
-                    raise BaseNoReconocida(
+                    complete = legacy_schema.is_legacy_database(conn)
+                if not complete:
+                    raise UnrecognizedDatabase(
                         "La base tiene tablas de Aquality pero no el esquema completo anterior a F9 "
-                        f"(hasta {esquema_legado.ULTIMO_LEGADO}) ni la tabla alembic_version. "
+                        f"(hasta {legacy_schema.LAST_LEGACY}) ni la tabla alembic_version. "
                         "Restaure un respaldo o complete la cadena de sql/legacy/ a mano y luego: "
                         f"alembic stamp {REVISION_BASE} && alembic upgrade head"
                     )
-                estampar(url, REVISION_BASE)
+                stamp(url, REVISION_BASE)
                 log.info("Base anterior a F9 estampada en %s", REVISION_BASE)
-                camino = "estampada"
+                path = "estampada"
     finally:
         engine.dispose()
-    actualizar(url)
-    preparar_rls(url)
-    log.info("Esquema en %s (base %s)", revision_head(), camino)
-    return camino
+    update(url)
+    prepare_rls(url)
+    log.info("Esquema en %s (base %s)", revision_head(), path)
+    return path
 
 
-# F13 (ADR 0016): el rol de la RLS es del servidor, no de la base. Al restaurar un
-# respaldo en un servidor nuevo puede faltar, o faltarle los permisos: el `init` lo
-# crea y los vuelve a otorgar en cada arranque (idempotente).
-_ROL_RLS = """
+# F13 (ADR 0016): the RLS role belongs to the server, not to the database. When a backup is restored on a new server it
+# may be missing, or lack its permissions: the `init` creates it and grants them again on every start-up (idempotent).
+_RLS_ROLE = """
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_rls') THEN
@@ -145,14 +142,16 @@ END $$
 """
 
 
-def preparar_rls(url: str) -> bool:
-    """Crea el rol ``aquality_rls`` si falta y le otorga los permisos. False si la base es anterior a F13."""
+def prepare_rls(url: str) -> bool:
+    """Creates the role ``aquality_rls`` if it is missing and grants it the permissions. False if the database is from
+    before F13.
+    """
     engine = build_engine(url)
     try:
         with engine.begin() as conn:
             if conn.execute(text("SELECT to_regprocedure('aq_grant_rls()')")).scalar() is None:
                 return False
-            conn.execute(text(_ROL_RLS))
+            conn.execute(text(_RLS_ROLE))
             conn.execute(text("SELECT aq_grant_rls()"))
             conn.execute(text("REVOKE INSERT, UPDATE, DELETE ON organizations FROM aquality_rls"))
         return True
@@ -163,7 +162,7 @@ def preparar_rls(url: str) -> bool:
 def main() -> int:
     from api.core import rls
 
-    rls.use_defaults(rls.SYSTEM)  # F13: herramienta del operador, recorre todas las organizaciones
+    rls.use_defaults(rls.SYSTEM)  # F13: operator tool, it goes through every organization
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [migraciones] %(message)s")
     p = argparse.ArgumentParser(description="Migraciones del esquema con Alembic")
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")
@@ -171,14 +170,14 @@ def main() -> int:
     if args.accion == "estado":
         engine = build_engine(os.environ["DATABASE_URL"])
         with engine.connect() as conn:
-            estado = esquema_legado.describir(conn)
+            status = legacy_schema.describe(conn)
         print(
-            f"Alembic: {estado['alembic'] or 'sin versión'} · head del código: {revision_head()} · "
-            f"esquema: {'sí' if estado['esquema'] else 'vacía'} · anterior a F9 sin estampar: "
-            f"{'sí' if estado['legada_completa'] else 'no'} · registro legado: {estado['registro_legado']} archivos"
+            f"Alembic: {status['alembic'] or 'sin versión'} · head del código: {revision_head()} · "
+            f"esquema: {'sí' if status['esquema'] else 'vacía'} · anterior a F9 sin estampar: "
+            f"{'sí' if status['legada_completa'] else 'no'} · registro legado: {status['registro_legado']} archivos"
         )
         return 0
-    migrar_esquema()
+    migrate_schema()
     return 0
 
 

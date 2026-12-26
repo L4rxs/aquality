@@ -23,7 +23,7 @@ from api.services.ingestion.reader import read_inp
 from api.services.ingestion.sectors import read_tags, sectors_summary, unquoted_tags_notice
 from epanet.cartography import mean_flows, network_without_flows, save_flows
 from epanet.importer import import_network
-from scripts.generar_red_grande import CENTRO_LONLAT, generar
+from scripts.generate_large_network import CENTER_LONLAT, generate
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -43,7 +43,7 @@ class TestEtiquetasCompletas:
     """Corrección de la verificación de F24a: en v9 los sectores salían como "San", "Bella", "20"."""
 
     def test_nombres_con_espacios_sin_comillas_se_leen_enteros_y_se_avisan(self):
-        texto = _con_tags(generar(300), {"Z1": "San Jose", "Z2": "Bella  Vista", "Z3": "20 de Julio"})
+        texto = _con_tags(generate(300), {"Z1": "San Jose", "Z2": "Bella  Vista", "Z3": "20 de Julio"})
         leido = read_inp(texto.encode())
         codigos = sectors_summary(leido.wn)["codigos"]
         assert {"San Jose", "Bella Vista", "20 de Julio"} <= set(codigos)
@@ -55,7 +55,7 @@ class TestEtiquetasCompletas:
         assert aviso["ejemplos"][0].startswith("línea ")
 
     def test_nombres_entre_comillas_se_leen_sin_comillas_y_sin_aviso(self):
-        texto = _con_tags(generar(300), {"Z1": '"San Jose"', "Z2": '"Bella Vista"'})
+        texto = _con_tags(generate(300), {"Z1": '"San Jose"', "Z2": '"Bella Vista"'})
         leido = read_inp(texto.encode())
         codigos = sectors_summary(leido.wn)["codigos"]
         assert {"San Jose", "Bella Vista"} <= set(codigos)
@@ -64,7 +64,7 @@ class TestEtiquetasCompletas:
         assert unquoted_tags_notice(leido.unquoted_tags) is None
 
     def test_una_palabra_no_cambia_ni_avisa(self):
-        leido = read_inp(generar(300).encode())
+        leido = read_inp(generate(300).encode())
         assert sectors_summary(leido.wn)["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert leido.unquoted_tags == []
 
@@ -89,7 +89,7 @@ class TestEtiquetasCompletas:
         assert [a["linea"] for a in avisos] == [11]
 
     def test_el_informe_previo_lo_avisa(self):
-        texto = _con_tags(generar(300), {"Z1": "San Jose"})
+        texto = _con_tags(generate(300), {"Z1": "San Jose"})
         informe = build_report(texto.encode(), "red.inp")
         codigos = [p["codigo"] for p in informe["diagnostico"]["problemas"]]
         assert "ETIQUETAS_CON_ESPACIOS" in codigos
@@ -112,7 +112,7 @@ def _tesela(lon: float, lat: float, z: int) -> tuple[int, int, int]:
 
 def _red_con_elementos() -> str:
     """Red sintética con una PRV, una TCV cerrada en [STATUS] y un hidrante en [TAGS]."""
-    texto = generar(300, paso_hidraulico="1:00")
+    texto = generate(300, hydraulic_step="1:00")
     texto = texto.replace(" VA00001\tJ0_0\tVN00001\t250\tTCV\t0\t0", " VA00001\tJ0_0\tVN00001\t250\tPRV\t30\t0", 1)
     texto = texto.replace(" VA00003\tJ0_1\tVN00003\t75\tTCV\t0\t0", " VA00003\tJ0_1\tVN00003\t75\tTCV\t4.5\t0", 1)
     texto = texto.replace("[TAGS]\nNODE\tJ0_0\tZ1\n", "[TAGS]\nNODE\tJ0_0\tHidrante esquina\n", 1)
@@ -235,7 +235,7 @@ class TestCaudales:
         assert despues != antes
         tuberias = db.execute(
             text("SELECT mvt_network_pipes(:z, :x, :y, json_build_object('red', :r))"),
-            dict(zip("zxy", _tesela(*CENTRO_LONLAT, 14), strict=True), r=rid),
+            dict(zip("zxy", _tesela(*CENTER_LONLAT, 14), strict=True), r=rid),
         ).scalar_one()
         for clave in (b"caudal_lps", b"velocidad_ms", b"tipo_valvula", b"estado_inicial", b"consigna"):
             assert clave in bytes(tuberias)

@@ -814,11 +814,11 @@ class TestScriptsDelOperador:
     """Respaldo y migraciones corren fuera de la API, con el contexto cerrado por defecto: pasan a sistema."""
 
     def test_manifiesto_con_el_contexto_cerrado_por_defecto(self, capsys):
-        from scripts import respaldo
+        from scripts import backup
 
         rls.use_defaults(rls.CLOSED)
         try:
-            assert respaldo.main(["manifiesto"]) == 0
+            assert backup.main(["manifiesto"]) == 0
             assert rls.current() is rls.SYSTEM
         finally:
             rls.use_defaults(rls.SYSTEM)
@@ -835,7 +835,7 @@ class TestScriptsDelOperador:
         m = tmp_path / "manifiesto.json"
         m.write_text(json.dumps({"alembic_version": "0016_organizaciones_rls"}))
         r = subprocess.run(  # noqa: S603 - intérprete y argumentos fijos de la prueba
-            [sys.executable, "-I", str(raiz / "src/scripts/compat_respaldo.py"), str(m), str(raiz)],
+            [sys.executable, "-I", str(raiz / "src/scripts/backup_compat.py"), str(m), str(raiz)],
             capture_output=True,
             text=True,
             env={"PATH": os.environ.get("PATH", "")},
@@ -907,10 +907,10 @@ class TestMigracionF27b:
         from alembic import command
         from api.core.connection import build_engine
         from api.services import signature
-        from scripts import migraciones as mig
+        from scripts import migrations as mig
 
         url = base_temporal()
-        command.upgrade(mig.configuracion(url), "0014_gestion_usuarios")
+        command.upgrade(mig.configuration(url), "0014_gestion_usuarios")
         eng = build_engine(url)
         with eng.begin() as conn:
             for s in [x.strip() for x in DATOS_F27B.split(";\n") if x.strip()]:
@@ -920,8 +920,8 @@ class TestMigracionF27b:
             rep_antes = conn.execute(text("SELECT id_visible, sha256_hash FROM reportes_generados")).one()
 
         monkeypatch.setenv("ORGANIZACION_INICIAL_NOMBRE", "Operador ficticio F13")
-        command.upgrade(mig.configuracion(url), "head")
-        mig.preparar_rls(url)
+        command.upgrade(mig.configuration(url), "head")
+        mig.prepare_rls(url)
         with eng.connect() as conn:
             doc = dict(conn.execute(text("SELECT * FROM signed_documents WHERE id = 9401")).mappings().one())
             assert doc.pop("organization_id") == 1
@@ -959,7 +959,7 @@ class TestMigracionF27b:
             assert conn.execute(text("SELECT count(*) FROM signed_documents")).scalar() == 0
             assert conn.execute(text("SELECT count(*) FROM networks")).scalar() == 0
         # Y la vuelta atrás deja la base como estaba (renombre incluido)
-        command.downgrade(mig.configuracion(url), "0014_gestion_usuarios")
+        command.downgrade(mig.configuration(url), "0014_gestion_usuarios")
         with eng.connect() as conn:
             assert (
                 dict(conn.execute(text("SELECT * FROM documentos_firmados WHERE id = 9401")).mappings().one())
@@ -978,11 +978,11 @@ class TestMigracion0016NombresLargos:
     def test_dos_redes_con_el_mismo_nombre_de_99_caracteres(self, base_temporal):
         from alembic import command
         from api.core.connection import build_engine
-        from scripts import migraciones as mig
+        from scripts import migrations as mig
 
         assert len(NOMBRE_99) == 99  # el caso exacto del informe de la verificación M2
         url = base_temporal()
-        command.upgrade(mig.configuracion(url), "0015_renombre_red")
+        command.upgrade(mig.configuration(url), "0015_renombre_red")
         eng = build_engine(url)
         with eng.begin() as conn:
             largo = conn.execute(
@@ -998,7 +998,7 @@ class TestMigracion0016NombresLargos:
                     {"i": 950 + i, "c": codigo, "n": NOMBRE_99 if i < 2 else NOMBRE_99.upper() + " "},
                 )
         # Antes de F24c esto fallaba con StringDataRightTruncation (99 + " (2)" = 103 > 100)
-        command.upgrade(mig.configuracion(url), "0016_organizaciones_rls")
+        command.upgrade(mig.configuration(url), "0016_organizaciones_rls")
         with eng.connect() as conn:
             nombres = [r[0] for r in conn.execute(text("SELECT nombre FROM redes WHERE id >= 950 ORDER BY id"))]
         assert nombres[0] == NOMBRE_99  # la primera conserva su nombre
@@ -1007,7 +1007,7 @@ class TestMigracion0016NombresLargos:
         assert all(len(n) <= 100 for n in nombres)
         assert len({n.strip().lower() for n in nombres}) == 3
         # La vuelta atrás devuelve los nombres originales completos
-        command.downgrade(mig.configuracion(url), "0015_renombre_red")
+        command.downgrade(mig.configuration(url), "0015_renombre_red")
         with eng.connect() as conn:
             originales = [r[0] for r in conn.execute(text("SELECT nombre FROM redes WHERE id >= 950 ORDER BY id"))]
         assert originales == [NOMBRE_99, NOMBRE_99, NOMBRE_99.upper() + " "]

@@ -28,9 +28,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from api.core.connection import build_engine
-from scripts import comparar_esquemas as cmp
-from scripts import esquema_legado
-from scripts import migraciones as mig
+from scripts import compare_schemas as cmp
+from scripts import legacy_schema
+from scripts import migrations as mig
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -43,29 +43,29 @@ def base_temporal():
 
     def crear() -> str:
         nombre = f"aq_f09_{uuid.uuid4().hex[:10]}"
-        url = cmp._crear_base(url_admin, nombre)
+        url = cmp._create_database(url_admin, nombre)
         creadas.append(nombre)
         return url
 
     yield crear
     for nombre in creadas:
-        cmp._borrar_base(url_admin, nombre)
+        cmp._drop_database(url_admin, nombre)
 
 
 def _foto(url: str) -> dict:
     engine = build_engine(url)
     with engine.connect() as conn:
-        foto = cmp.instantanea(conn)
+        foto = cmp.snapshot(conn)
     engine.dispose()
     return foto
 
 
-def _cadena(url: str, hasta: int = len(esquema_legado.ORDEN_SQL), con_registro: bool = False) -> None:
+def _cadena(url: str, hasta: int = len(legacy_schema.SQL_ORDER), con_registro: bool = False) -> None:
     """Aplica la cadena legada (hasta el archivo N) y, si se pide, el registro del init anterior a F9."""
     engine = build_engine(url)
-    for nombre in esquema_legado.ORDEN_SQL[:hasta]:
+    for nombre in legacy_schema.SQL_ORDER[:hasta]:
         with engine.begin() as conn:
-            esquema_legado._ejecutar_archivo(conn, (esquema_legado.DIR_LEGADO / nombre).read_text(encoding="utf-8"))
+            legacy_schema._execute_file(conn, (legacy_schema.LEGACY_DIR / nombre).read_text(encoding="utf-8"))
     if con_registro:
         with engine.begin() as conn:
             conn.execute(
@@ -74,7 +74,7 @@ def _cadena(url: str, hasta: int = len(esquema_legado.ORDEN_SQL), con_registro: 
                     modo VARCHAR(20) NOT NULL, aplicada_en TIMESTAMPTZ NOT NULL DEFAULT NOW())
             """)
             )
-            for nombre in esquema_legado.ORDEN_SQL[:hasta]:
+            for nombre in legacy_schema.SQL_ORDER[:hasta]:
                 conn.execute(
                     text("INSERT INTO migraciones_sql VALUES (:a, :h, 'ejecutada')"), {"a": nombre, "h": "0" * 64}
                 )
@@ -88,7 +88,7 @@ class TestRevisionBase:
     def test_una_sola_cabeza_y_base_sin_padre(self):
         from alembic.script import ScriptDirectory
 
-        script = ScriptDirectory.from_config(mig.configuracion("postgresql://x@localhost/x"))
+        script = ScriptDirectory.from_config(mig.configuration("postgresql://x@localhost/x"))
         assert len(script.get_heads()) == 1
         base = script.get_revision(mig.REVISION_BASE)
         assert base.down_revision is None
@@ -99,11 +99,11 @@ class TestRevisionBase:
         _cadena(legado)
         # F10a: con revisiones después de la base, el camino legado es el del
         # init (estampar en la base y upgrade head)
-        mig.estampar(legado)
-        mig.actualizar(legado)
-        mig.actualizar(alembic)
+        mig.stamp(legado)
+        mig.update(legado)
+        mig.update(alembic)
         a, b = _foto(legado), _foto(alembic)
-        assert cmp.diferencias(a, b) == []
+        assert cmp.differences(a, b) == []
         # La comparación sí mira lo que importa (no compara dos vacíos)
         nombres = {r[1] for r in a["relaciones"]}
         assert {"networks", "nodes", "visit_plan_links", "audit_rules", "mvt_nodes"} <= nombres
@@ -116,15 +116,15 @@ class TestRevisionBase:
     def test_la_comparacion_detecta_diferencias(self, base_temporal):
         legado, alembic = base_temporal(), base_temporal()
         _cadena(legado)
-        mig.estampar(legado)
-        mig.actualizar(legado)
-        mig.actualizar(alembic)
+        mig.stamp(legado)
+        mig.update(legado)
+        mig.update(alembic)
         engine = build_engine(alembic)
         with engine.begin() as conn:
             conn.execute(text("UPDATE audit_rules SET note = 'cambiada' WHERE code = 'P_MAX_EST'"))
             conn.execute(text("CREATE INDEX idx_prueba_f09 ON nodes (type)"))
         engine.dispose()
-        dif = cmp.diferencias(_foto(legado), _foto(alembic))
+        dif = cmp.differences(_foto(legado), _foto(alembic))
         assert any("audit_rules" in d for d in dif)
         assert any("idx_prueba_f09" in d for d in dif)
 
@@ -142,34 +142,34 @@ class TestRevisionBase:
 class TestInitDetecta:
     def test_base_vacia_upgrade_head(self, base_temporal):
         url = base_temporal()
-        assert mig.migrar_esquema(url) == "nueva"
-        assert mig.version_actual(build_engine(url)) == mig.revision_head()
+        assert mig.migrate_schema(url) == "nueva"
+        assert mig.current_version(build_engine(url)) == mig.revision_head()
 
     def test_base_legada_completa_se_estampa(self, base_temporal):
         url, ref = base_temporal(), base_temporal()
         _cadena(url)
         engine = build_engine(url)
         with engine.connect() as conn:
-            assert esquema_legado.es_base_legada(conn)
-        assert mig.migrar_esquema(url) == "estampada"
-        assert mig.version_actual(engine) == mig.revision_head()
+            assert legacy_schema.is_legacy_database(conn)
+        assert mig.migrate_schema(url) == "estampada"
+        assert mig.current_version(engine) == mig.revision_head()
         engine.dispose()
-        mig.actualizar(ref)
-        assert cmp.diferencias(_foto(ref), _foto(url)) == []
+        mig.update(ref)
+        assert cmp.differences(_foto(ref), _foto(url)) == []
 
     def test_base_legada_incompleta_con_registro_se_completa_y_estampa(self, base_temporal):
         """Instalación con el init anterior que no llegó a la 026 y la 027."""
         url, ref = base_temporal(), base_temporal()
-        _cadena(url, hasta=len(esquema_legado.ORDEN_SQL) - 2, con_registro=True)
-        assert mig.migrar_esquema(url) == "estampada"
+        _cadena(url, hasta=len(legacy_schema.SQL_ORDER) - 2, con_registro=True)
+        assert mig.migrate_schema(url) == "estampada"
         engine = build_engine(url)
         with engine.connect() as conn:
-            registrados = set(esquema_legado.archivos_registrados(conn))
+            registrados = set(legacy_schema.registered_files(conn))
         engine.dispose()
-        assert set(esquema_legado.ORDEN_SQL) <= registrados
-        mig.actualizar(ref)
+        assert set(legacy_schema.SQL_ORDER) <= registrados
+        mig.update(ref)
         # Igual que una base nueva (migraciones_sql queda como registro histórico, fuera de la comparación)
-        assert cmp.diferencias(_foto(ref), _foto(url)) == []
+        assert cmp.differences(_foto(ref), _foto(url)) == []
 
     def test_base_con_las_extensiones_de_la_imagen_postgis(self, base_temporal):
         """La imagen postgis/postgis crea en su initdb postgis, postgis_topology (y su
@@ -187,26 +187,26 @@ class TestInitDetecta:
                         conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{ext}"'))
             engine.dispose()
         _cadena(legado)
-        mig.estampar(legado)  # F10a: camino del init para la base legada
-        mig.actualizar(legado)
-        assert mig.migrar_esquema(alembic) == "nueva"
-        assert cmp.diferencias(_foto(legado), _foto(alembic)) == []
+        mig.stamp(legado)  # F10a: camino del init para la base legada
+        mig.update(legado)
+        assert mig.migrate_schema(alembic) == "nueva"
+        assert cmp.differences(_foto(legado), _foto(alembic)) == []
 
     def test_base_versionada_upgrade_head(self, base_temporal):
         url = base_temporal()
-        mig.actualizar(url)
-        assert mig.migrar_esquema(url) == "versionada"
+        mig.update(url)
+        assert mig.migrate_schema(url) == "versionada"
 
     def test_base_irreconocible_no_se_toca(self, base_temporal):
         url = base_temporal()
         _cadena(url, hasta=5)  # esquema a medias y sin registro
-        with pytest.raises(mig.BaseNoReconocida, match="alembic stamp 0001_esquema_base"):
-            mig.migrar_esquema(url)
-        assert mig.version_actual(build_engine(url)) is None
+        with pytest.raises(mig.UnrecognizedDatabase, match="alembic stamp 0001_esquema_base"):
+            mig.migrate_schema(url)
+        assert mig.current_version(build_engine(url)) is None
 
     def test_init_usa_alembic(self):
-        fuente = (RAIZ / "src" / "scripts" / "inicializar_plataforma.py").read_text(encoding="utf-8")
-        assert "migrar_esquema" in fuente and "ORDEN_SQL" not in fuente and "migraciones_sql (" not in fuente
+        fuente = (RAIZ / "src" / "scripts" / "initialize_platform.py").read_text(encoding="utf-8")
+        assert "migrate_schema" in fuente and "SQL_ORDER" not in fuente and "migraciones_sql (" not in fuente
 
 
 # ─────────────────────────── Respaldos (F7) ─────────────────────────────────
@@ -217,7 +217,7 @@ class TestRespaldos:
         ruta = tmp_path / "manifiesto.json"
         ruta.write_text(json.dumps(manifiesto), encoding="utf-8")
         r = subprocess.run(
-            ["python3", str(RAIZ / "src" / "scripts" / "compat_respaldo.py"), str(ruta), str(RAIZ)],
+            ["python3", str(RAIZ / "src" / "scripts" / "backup_compat.py"), str(ruta), str(RAIZ)],
             capture_output=True,
             text=True,
             check=True,
@@ -226,7 +226,7 @@ class TestRespaldos:
         return faltan.split(), tipo
 
     def test_respaldo_anterior_a_f9_es_compatible(self, tmp_path):
-        assert self._compat(tmp_path, {"migraciones": esquema_legado.ORDEN_SQL}) == ([], "legado")
+        assert self._compat(tmp_path, {"migraciones": legacy_schema.SQL_ORDER}) == ([], "legado")
 
     def test_respaldo_con_alembic_conocido_y_desconocido(self, tmp_path):
         assert self._compat(tmp_path, {"alembic_version": mig.REVISION_BASE, "migraciones": []}) == ([], "alembic")
@@ -235,7 +235,7 @@ class TestRespaldos:
 
     def test_restore_usa_la_comprobacion(self):
         restore = (RAIZ / "scripts" / "restore.sh").read_text(encoding="utf-8")
-        assert "compat_respaldo.py" in restore and "estampará la base restaurada" in restore
+        assert "backup_compat.py" in restore and "estampará la base restaurada" in restore
         assert '"$RAIZ_REPO/sql"' not in restore
 
     def test_restaurar_base_anterior_a_f9_queda_en_head(self, base_temporal):
@@ -253,8 +253,8 @@ class TestRespaldos:
             capture_output=True,
             check=True,
         )
-        assert mig.migrar_esquema(destino) == "estampada"
-        assert mig.version_actual(build_engine(destino)) == mig.revision_head()
+        assert mig.migrate_schema(destino) == "estampada"
+        assert mig.current_version(build_engine(destino)) == mig.revision_head()
 
 
 # ─────────────────────────── Retiros y reglas ───────────────────────────────
@@ -269,13 +269,13 @@ class TestRetirosYReglas:
 
     def test_compose_de_desarrollo_migra_antes_de_la_api(self):
         datos = yaml.safe_load((RAIZ / "docker-compose.yml").read_text(encoding="utf-8"))
-        assert datos["services"]["migraciones"]["command"] == ["python", "-m", "scripts.migraciones", "migrar"]
+        assert datos["services"]["migraciones"]["command"] == ["python", "-m", "scripts.migrations", "migrar"]
         assert datos["services"]["app"]["depends_on"]["migraciones"]["condition"] == "service_completed_successfully"
 
     def test_run_migrations_sin_orden_manual(self):
         guion = (RAIZ / "scripts" / "run-migrations.sh").read_text(encoding="utf-8")
         assert ".sql" not in guion.split("set -euo pipefail", 1)[1]
-        assert "scripts.inicializar_plataforma --solo-esquema" in guion
+        assert "scripts.initialize_platform --solo-esquema" in guion
 
     def test_sql_en_legacy_con_readme_y_nada_suelto(self):
         assert not list((RAIZ / "sql").glob("*.sql"))
@@ -283,7 +283,7 @@ class TestRetirosYReglas:
         legados = {p.name for p in (RAIZ / "sql" / "legacy").glob("*.sql")}
         fuera = {"006_fix_nodos_scope_por_municipio.sql", "010_bi_materialized_views.sql", "011_bi_readonly_user.sql"}
         # Congelada: ningún archivo nuevo (las migraciones nuevas van en alembic/versions)
-        assert legados == set(esquema_legado.ORDEN_SQL) | fuera
+        assert legados == set(legacy_schema.SQL_ORDER) | fuera
 
     def test_imagenes_llevan_alembic(self):
         for archivo in ("Dockerfile", "Dockerfile.prod"):
@@ -295,9 +295,9 @@ class TestRetirosYReglas:
 
     def test_ci_compara_esquemas(self):
         ci = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        assert "python -m scripts.comparar_esquemas" in ci
+        assert "python -m scripts.compare_schemas" in ci
 
     def test_regla_en_el_plan(self):
         plan = (RAIZ / "docs" / "proximos-pasos" / "PLAN_MAESTRO.md").read_text(encoding="utf-8")
         assert "Toda migración del esquema se hace con Alembic" in plan
-        assert "python -m scripts.migraciones" in plan
+        assert "python -m scripts.migrations" in plan

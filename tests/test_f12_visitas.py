@@ -137,9 +137,9 @@ class TestEsquema:
     def test_migracion_en_la_revision_base(self):
         # F9: la 027 quedó como la última de la cadena legada y dentro de la revisión base de Alembic
         assert (RAIZ / "sql" / "legacy" / "027_planes_visita.sql").exists()
-        from scripts.esquema_legado import ORDEN_SQL
+        from scripts.legacy_schema import SQL_ORDER
 
-        assert ORDEN_SQL[-1] == "027_planes_visita.sql"
+        assert SQL_ORDER[-1] == "027_planes_visita.sql"
         base = (RAIZ / "alembic" / "sql" / "0001_esquema_base.sql").read_text(encoding="utf-8")
         assert "CREATE TABLE public.planes_visita_enlaces" in base
 

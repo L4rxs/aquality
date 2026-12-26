@@ -27,13 +27,13 @@ def test_la_migracion_corrige_las_alertas_vigentes():
 
     from alembic import command
     from api.core.connection import build_engine
-    from scripts import migraciones as mig
+    from scripts import migrations as mig
     from tests.test_f09_alembic import base_temporal
 
     fabrica = base_temporal.__wrapped__()
     try:
         url = next(fabrica)()
-        config = mig.configuracion(url)
+        config = mig.configuration(url)
         command.upgrade(config, "0019_impacto_incremental_empalme")
         engine = build_engine(url)
         with engine.begin() as conn:

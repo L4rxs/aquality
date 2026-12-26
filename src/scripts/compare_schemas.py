@@ -1,29 +1,28 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Comparación de esquemas (F9): una base nueva con `alembic upgrade head` debe ser
-idéntica a la creada con la cadena SQL legada (`sql/legacy/`).
+Schema comparison (F9): a new database with `alembic upgrade head` must be identical to
+the one created with the legacy SQL chain (`sql/legacy/`).
 
-Se compara desde el catálogo de PostgreSQL, sin depender de la versión de
-`pg_dump`:
-- extensiones y esquemas;
-- tablas, vistas, vistas materializadas y secuencias, con sus columnas en orden
-  (tipo, nulidad, valor por defecto, identidad, columnas generadas);
-- restricciones, índices, definiciones de vistas, funciones y triggers;
-- comentarios de tablas y columnas;
-- secuencias (parámetros y valor actual);
-- datos de todas las tablas con filas (semillas: `roles`, `audit_rules`,
-  `report_templates`, `redes`, …), fila por fila.
+It compares from the PostgreSQL catalogue, without depending on the `pg_dump` version:
+- extensions and schemas;
+- tables, views, materialized views and sequences, with their columns in order (type,
+  nullability, default value, identity, generated columns);
+- constraints, indexes, view definitions, functions and triggers;
+- comments of tables and columns;
+- sequences (parameters and current value);
+- data of every table with rows (seeds: `roles`, `audit_rules`, `report_templates`,
+  `networks`, …), row by row.
 
-Fuera de la comparación, a propósito:
-- los objetos de extensiones (PostGIS, topology), que los crea la extensión;
-- `alembic_version` (solo en la base de Alembic) y `migraciones_sql` (registro
-  del `init` anterior a F9);
-- dueños y privilegios (dependen del usuario de cada instalación);
-- en los datos, las columnas cuyo valor por defecto es `now()`: guardan el
-  momento de la instalación y nunca coinciden entre dos bases.
+Left out on purpose:
+- the objects of extensions (PostGIS, topology), created by the extension;
+- `alembic_version` (only in the Alembic database) and `migraciones_sql` (record of the
+  `init` from before F9);
+- owners and privileges (they depend on the user of each installation);
+- in the data, the columns whose default is `now()`: they store the moment of the
+  installation and never match between two databases.
 
-Uso (crea dos bases temporales en el servidor, compara y las borra):
-    python -m scripts.comparar_esquemas --url-admin postgresql://usuario:clave@host:5432/postgres
+Usage (creates two temporary databases on the server, compares them and deletes them):
+    python -m scripts.compare_schemas --url-admin postgresql://usuario:clave@host:5432/postgres
 """
 
 from __future__ import annotations
@@ -41,39 +40,39 @@ from api.core.connection import build_engine
 
 log = logging.getLogger("comparar_esquemas")
 
-EXCLUIDAS = ("alembic_version", "migraciones_sql")
+EXCLUDED = ("alembic_version", "migraciones_sql")
 
-# Objetos que pertenecen a una extensión (no se comparan: los crea la extensión)
-_NO_EXTENSION = """
+# Objects that belong to an extension (not compared: the extension creates them)
+_NOT_EXTENSION = """
     NOT EXISTS (SELECT 1 FROM pg_depend d
                  WHERE d.classid = {cat}::regclass AND d.objid = {oid} AND d.deptype = 'e')
 """
 
 
-def _filas(conn: Connection, sql: str, **params: Any) -> list[tuple]:
+def _rows(conn: Connection, sql: str, **params: Any) -> list[tuple]:
     return [tuple(r) for r in conn.execute(text(sql), params).fetchall()]
 
 
-def instantanea(conn: Connection) -> dict[str, Any]:
-    """Todo lo que define el esquema y las semillas, en una estructura comparable."""
-    rel_ok = _NO_EXTENSION.format(cat="'pg_class'", oid="c.oid")
-    esquemas_usuario = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'"
-    excluidas = ", ".join(f"'{t}'" for t in EXCLUIDAS)
-    foto: dict[str, Any] = {}
+def snapshot(conn: Connection) -> dict[str, Any]:
+    """Everything that defines the schema and the seeds, in a comparable structure."""
+    rel_ok = _NOT_EXTENSION.format(cat="'pg_class'", oid="c.oid")
+    user_schemas = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'"
+    excluded = ", ".join(f"'{t}'" for t in EXCLUDED)
+    photo: dict[str, Any] = {}
 
-    foto["extensiones"] = _filas(conn, "SELECT extname, extversion FROM pg_extension ORDER BY 1")
-    foto["esquemas"] = _filas(conn, f"SELECT n.nspname FROM pg_namespace n WHERE {esquemas_usuario} ORDER BY 1")
-    foto["relaciones"] = _filas(
+    photo["extensiones"] = _rows(conn, "SELECT extname, extversion FROM pg_extension ORDER BY 1")
+    photo["esquemas"] = _rows(conn, f"SELECT n.nspname FROM pg_namespace n WHERE {user_schemas} ORDER BY 1")
+    photo["relaciones"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, c.relkind, c.relpersistence
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE {esquemas_usuario} AND c.relkind IN ('r','p','v','m','S','f') AND {rel_ok}
-           AND c.relname NOT IN ({excluidas}) AND c.relname NOT LIKE '%alembic_version%'
+         WHERE {user_schemas} AND c.relkind IN ('r','p','v','m','S','f') AND {rel_ok}
+           AND c.relname NOT IN ({excluded}) AND c.relname NOT LIKE '%alembic_version%'
          ORDER BY 1, 2
     """,
     )
-    foto["columnas"] = _filas(
+    photo["columnas"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod),
@@ -81,69 +80,69 @@ def instantanea(conn: Connection) -> dict[str, Any]:
           FROM pg_attribute a
           JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
           LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-         WHERE {esquemas_usuario} AND c.relkind IN ('r','p','v','m','f') AND {rel_ok}
-           AND c.relname NOT IN ({excluidas}) AND a.attnum > 0 AND NOT a.attisdropped
+         WHERE {user_schemas} AND c.relkind IN ('r','p','v','m','f') AND {rel_ok}
+           AND c.relname NOT IN ({excluded}) AND a.attnum > 0 AND NOT a.attisdropped
          ORDER BY 1, 2, 3
     """,
     )
-    foto["restricciones"] = _filas(
+    photo["restricciones"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, k.conname, k.contype, pg_get_constraintdef(k.oid)
           FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE {esquemas_usuario} AND {rel_ok} AND c.relname NOT IN ({excluidas})
+         WHERE {user_schemas} AND {rel_ok} AND c.relname NOT IN ({excluded})
          ORDER BY 1, 2, 3
     """,
     )
-    foto["indices"] = _filas(
+    photo["indices"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, pg_get_indexdef(i.indexrelid)
           FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE {esquemas_usuario} AND {_NO_EXTENSION.format(cat="'pg_class'", oid="i.indrelid")}
-           AND i.indrelid::regclass::text NOT IN ({excluidas})
+         WHERE {user_schemas} AND {_NOT_EXTENSION.format(cat="'pg_class'", oid="i.indrelid")}
+           AND i.indrelid::regclass::text NOT IN ({excluded})
          ORDER BY 1, 2
     """,
     )
-    foto["vistas"] = _filas(
+    photo["vistas"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, pg_get_viewdef(c.oid, true)
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE {esquemas_usuario} AND c.relkind IN ('v','m') AND {rel_ok}
+         WHERE {user_schemas} AND c.relkind IN ('v','m') AND {rel_ok}
          ORDER BY 1, 2
     """,
     )
-    foto["funciones"] = _filas(
+    photo["funciones"] = _rows(
         conn,
         f"""
         SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_functiondef(p.oid)
           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE {esquemas_usuario} AND p.prokind IN ('f','p','w')
-           AND {_NO_EXTENSION.format(cat="'pg_proc'", oid="p.oid")}
+         WHERE {user_schemas} AND p.prokind IN ('f','p','w')
+           AND {_NOT_EXTENSION.format(cat="'pg_proc'", oid="p.oid")}
          ORDER BY 1, 2, 3
     """,
     )
-    foto["triggers"] = _filas(
+    photo["triggers"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid)
           FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE NOT t.tgisinternal AND {esquemas_usuario} AND {rel_ok}
+         WHERE NOT t.tgisinternal AND {user_schemas} AND {rel_ok}
          ORDER BY 1, 2, 3
     """,
     )
-    foto["comentarios"] = _filas(
+    photo["comentarios"] = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname, d.objsubid, d.description
           FROM pg_description d JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
           JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE {esquemas_usuario} AND {rel_ok}
+         WHERE {user_schemas} AND {rel_ok}
          ORDER BY 1, 2, 3
     """,
     )
-    foto["secuencias"] = _filas(
+    photo["secuencias"] = _rows(
         conn,
         """
         SELECT s.schemaname, s.sequencename, s.data_type::text, s.start_value, s.increment_by, s.max_value,
@@ -156,35 +155,35 @@ def instantanea(conn: Connection) -> dict[str, Any]:
          ORDER BY 1, 2
     """,
     )
-    foto["datos"] = datos(conn)
-    return foto
+    photo["datos"] = data(conn)
+    return photo
 
 
-def tablas_con_datos(conn: Connection) -> list[tuple]:
-    """Tablas base de usuario (no de extensiones) con al menos una fila: (esquema, tabla)."""
-    excluidas = ", ".join(f"'{t}'" for t in EXCLUIDAS)
-    tablas = _filas(
+def tables_with_data(conn: Connection) -> list[tuple]:
+    """User base tables (not from extensions) with at least one row: (schema, table)."""
+    excluded = ", ".join(f"'{t}'" for t in EXCLUDED)
+    tables = _rows(
         conn,
         f"""
         SELECT n.nspname, c.relname
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE c.relkind IN ('r','p') AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-           AND {_NO_EXTENSION.format(cat="'pg_class'", oid="c.oid")} AND c.relname NOT IN ({excluidas})
+           AND {_NOT_EXTENSION.format(cat="'pg_class'", oid="c.oid")} AND c.relname NOT IN ({excluded})
            AND NOT c.relispartition
          ORDER BY 1, 2
     """,
     )
-    con: list[tuple] = []
-    for esquema, tabla in tablas:
-        hay = conn.execute(text(f'SELECT EXISTS (SELECT 1 FROM "{esquema}"."{tabla}")')).scalar()
-        if hay:
-            con.append((esquema, tabla))
-    return con
+    with_rows: list[tuple] = []
+    for schema, table in tables:
+        found_count = conn.execute(text(f'SELECT EXISTS (SELECT 1 FROM "{schema}"."{table}")')).scalar()
+        if found_count:
+            with_rows.append((schema, table))
+    return with_rows
 
 
-def columnas_de_datos(conn: Connection, esquema: str, tabla: str) -> list[tuple]:
-    """Columnas que se copian y comparan: (nombre, tipo). Sin generadas ni las de `now()` por defecto."""
-    return _filas(
+def data_columns(conn: Connection, schema: str, table: str) -> list[tuple]:
+    """Columns that are copied and compared: (name, type). Without generated ones or those with `now()` as default."""
+    return _rows(
         conn,
         """
         SELECT a.attname, format_type(a.atttypid, a.atttypmod)
@@ -195,93 +194,92 @@ def columnas_de_datos(conn: Connection, esquema: str, tabla: str) -> list[tuple]
            AND COALESCE(lower(pg_get_expr(ad.adbin, ad.adrelid)), '') NOT SIMILAR TO '%(now\\(\\)|current_timestamp)%'
          ORDER BY a.attnum
     """,
-        e=esquema,
-        t=tabla,
+        e=schema,
+        t=table,
     )
 
 
-def datos(conn: Connection) -> dict[str, Any]:
-    """Filas de cada tabla con datos, como texto ordenado (sin las columnas de `now()`)."""
-    salida: dict[str, Any] = {}
-    for esquema, tabla in tablas_con_datos(conn):
-        cols = [c for c, _ in columnas_de_datos(conn, esquema, tabla)]
-        lista = ", ".join(f'"{c}"' for c in cols)
-        filas = (
-            conn.execute(text(f'SELECT ROW({lista})::text AS f FROM "{esquema}"."{tabla}" ORDER BY 1')).scalars().all()
+def data(conn: Connection) -> dict[str, Any]:
+    """Rows of each table with data, as sorted text (without the `now()` columns)."""
+    output: dict[str, Any] = {}
+    for schema, table in tables_with_data(conn):
+        cols = [c for c, _ in data_columns(conn, schema, table)]
+        items = ", ".join(f'"{c}"' for c in cols)
+        rows = (
+            conn.execute(text(f'SELECT ROW({items})::text AS f FROM "{schema}"."{table}" ORDER BY 1')).scalars().all()
         )
-        salida[f"{esquema}.{tabla}"] = {"columnas": cols, "filas": filas}
-    return salida
+        output[f"{schema}.{table}"] = {"columnas": cols, "filas": rows}
+    return output
 
 
-def diferencias(a: dict[str, Any], b: dict[str, Any], nombre_a: str = "legado", nombre_b: str = "alembic") -> list[str]:
-    """Lista legible de diferencias (vacía si son idénticas)."""
-    salida: list[str] = []
-    for clave in sorted(set(a) | set(b)):
-        va, vb = a.get(clave), b.get(clave)
-        if va == vb:
+def differences(a: dict[str, Any], b: dict[str, Any], name_a: str = "legado", name_b: str = "alembic") -> list[str]:
+    """Readable list of differences (empty if they are identical)."""
+    output: list[str] = []
+    for key in sorted(set(a) | set(b)):
+        goes, vb = a.get(key), b.get(key)
+        if goes == vb:
             continue
-        if isinstance(va, list) and isinstance(vb, list):
-            sa, sb = set(va), set(vb)
+        if isinstance(goes, list) and isinstance(vb, list):
+            sa, sb = set(goes), set(vb)
             for x in sorted(sa - sb, key=str)[:20]:
-                salida.append(f"{clave}: solo en {nombre_a}: {x}")
+                output.append(f"{key}: solo en {name_a}: {x}")
             for x in sorted(sb - sa, key=str)[:20]:
-                salida.append(f"{clave}: solo en {nombre_b}: {x}")
+                output.append(f"{key}: solo en {name_b}: {x}")
             if sa == sb:
-                salida.append(f"{clave}: mismo contenido en distinto orden")
-        elif isinstance(va, dict) and isinstance(vb, dict):
-            for t in sorted(set(va) | set(vb)):
-                if va.get(t) != vb.get(t):
-                    salida.append(
-                        f"{clave}.{t}: difiere ({nombre_a}: {str(va.get(t))[:200]} | "
-                        f"{nombre_b}: {str(vb.get(t))[:200]})"
+                output.append(f"{key}: mismo contenido en distinto orden")
+        elif isinstance(goes, dict) and isinstance(vb, dict):
+            for t in sorted(set(goes) | set(vb)):
+                if goes.get(t) != vb.get(t):
+                    output.append(
+                        f"{key}.{t}: difiere ({name_a}: {str(goes.get(t))[:200]} | {name_b}: {str(vb.get(t))[:200]})"
                     )
         else:
-            salida.append(f"{clave}: difiere")
-    return salida
+            output.append(f"{key}: difiere")
+    return output
 
 
-def _crear_base(url_admin: str, nombre: str) -> str:
+def _create_database(url_admin: str, name: str) -> str:
     admin = build_engine(url_admin, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
-        c.execute(text(f'CREATE DATABASE "{nombre}"'))
+        c.execute(text(f'CREATE DATABASE "{name}"'))
     admin.dispose()
-    return make_url(url_admin).set(database=nombre).render_as_string(hide_password=False)
+    return make_url(url_admin).set(database=name).render_as_string(hide_password=False)
 
 
-def _borrar_base(url_admin: str, nombre: str) -> None:
+def _drop_database(url_admin: str, name: str) -> None:
     admin = build_engine(url_admin, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
-        c.execute(text(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)'))
+        c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
     admin.dispose()
 
 
-def comparar_bases_nuevas(url_admin: str) -> list[str]:
-    """Base con la cadena legada estampada + `upgrade head` contra una base nueva con `upgrade head`."""
-    from scripts.esquema_legado import aplicar_cadena
-    from scripts.migraciones import actualizar, estampar
+def compare_new_databases(url_admin: str) -> list[str]:
+    """Database with the legacy chain stamped + `upgrade head` against a new database with `upgrade head`."""
+    from scripts.legacy_schema import apply_chain
+    from scripts.migrations import stamp, update
 
-    sufijo = uuid.uuid4().hex[:8]
-    n_legado, n_alembic = f"aq_cmp_legado_{sufijo}", f"aq_cmp_alembic_{sufijo}"
+    suffix = uuid.uuid4().hex[:8]
+    legacy_count, alembic_count = f"aq_cmp_legado_{suffix}", f"aq_cmp_alembic_{suffix}"
     try:
-        url_legado = _crear_base(url_admin, n_legado)
-        url_alembic = _crear_base(url_admin, n_alembic)
-        e_legado = build_engine(url_legado)
-        aplicar_cadena(e_legado)
-        # Camino de una base anterior a F9 (el del init): se estampa en la
-        # revisión base y sigue con las revisiones nuevas (F10a: desde que hay
-        # revisiones después de la base, se compara así y no la cadena sola).
-        estampar(url_legado)
-        actualizar(url_legado)
-        actualizar(url_alembic)
-        e_alembic = build_engine(url_alembic)
-        with e_legado.connect() as ca, e_alembic.connect() as cb:
-            dif = diferencias(instantanea(ca), instantanea(cb))
-        e_legado.dispose()
-        e_alembic.dispose()
-        return dif
+        legacy_url = _create_database(url_admin, legacy_count)
+        url_alembic = _create_database(url_admin, alembic_count)
+        legacy_schema = build_engine(legacy_url)
+        apply_chain(legacy_schema)
+        # Path of a database from before F9 (the init's one): it is stamped at the base revision and goes on with the
+        # new revisions (F10a: since there are revisions after the base, it is compared this way and not with the chain
+        # alone).
+        stamp(legacy_url)
+        update(legacy_url)
+        update(url_alembic)
+        alembic_schema = build_engine(url_alembic)
+        with legacy_schema.connect() as ca, alembic_schema.connect() as cb:
+            diff = differences(snapshot(ca), snapshot(cb))
+        legacy_schema.dispose()
+        alembic_schema.dispose()
+        return diff
     finally:
-        _borrar_base(url_admin, n_legado)
-        _borrar_base(url_admin, n_alembic)
+        _drop_database(url_admin, legacy_count)
+        _drop_database(url_admin, alembic_count)
 
 
 def main() -> int:
@@ -291,11 +289,11 @@ def main() -> int:
         "--url-admin", required=True, help="URL con permiso para crear bases (p. ej. la base 'postgres' del servidor)"
     )
     args = p.parse_args()
-    dif = comparar_bases_nuevas(args.url_admin)
-    if dif:
-        for d in dif:
+    diff = compare_new_databases(args.url_admin)
+    if diff:
+        for d in diff:
             log.error("✗ %s", d)
-        log.error("Los esquemas NO son idénticos (%d diferencias)", len(dif))
+        log.error("Los esquemas NO son idénticos (%d diferencias)", len(diff))
         return 1
     log.info(
         "✓ upgrade head es idéntico a la cadena legada estampada y actualizada (esquema, vistas, funciones, triggers, índices y semillas)"

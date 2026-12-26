@@ -207,7 +207,7 @@ Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/a
 ```bash
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml exec -T api \
-  python -m scripts.respaldo verificar --url-api http://localhost:8000
+  python -m scripts.backup verificar --url-api http://localhost:8000
 ```
 
 ### 5.4 Respaldos de antes de F9 (Alembic)
@@ -219,7 +219,7 @@ Desde F9 el esquema se migra con Alembic y la base tiene la tabla `alembic_versi
 3. al levantar el compose, el `init` ve una base con el esquema y sin `alembic_version`: aplica los archivos de la cadena legada que le falten según `migraciones_sql` (si el respaldo era de una versión anterior a la 027), la **estampa** en `0001_esquema_base` (no reejecuta nada) y aplica las revisiones siguientes (`upgrade head`). Los logs dicen "Base anterior a F9 estampada en 0001_esquema_base";
 4. la verificación de hashes, conteos y verificación pública es la de siempre.
 
-Comprobar la revisión después: `docker compose -f docker-compose.prod.yml run --rm init python -m scripts.migraciones estado`.
+Comprobar la revisión después: `docker compose -f docker-compose.prod.yml run --rm init python -m scripts.migrations estado`.
 
 Con `--sin-arrancar` (5.3) el estampado ocurre al hacer `up -d`, o a mano con `scripts/run-migrations.sh`.
 
@@ -319,7 +319,7 @@ Desde F11 (revisión `0012_repositorio_modelos`, [ADR 0015](../adr/0015-almacen-
 - **Revisar el almacén (desde F27b).** Para ver qué tiene y si está completo, sin cambiar nada:
 
   ```bash
-  docker compose -f docker-compose.prod.yml exec api python -m scripts.respaldo revisar-almacen
+  docker compose -f docker-compose.prod.yml exec api python -m scripts.backup revisar-almacen
   ```
 
   Imprime el almacén en uso (`s3:…`, `azure:…` o `local:…`), cuántos objetos hay por prefijo (`modelos`, `auditoria`, `reportes`, `calibrados`, `legado`, `sistema`) con su tamaño y cuántos están bloqueados, y comprueba lo que la base promete: que cada versión de modelo esté en `modelos/<sha256>.inp` con ese SHA-256 y que cada PDF firmado exista con su SHA-256 y **bloqueado**. Termina con `"ok": true` o lista cada problema (y sale con código 1). `indice-almacen` da el SHA-256 de cada objeto. En SeaweedFS también se puede mirar desde el host con cualquier cliente S3 (`aws s3 ls --endpoint-url http://localhost:8333 s3://aquality --recursive` con las credenciales `ALMACEN_S3_*`, si publica el puerto en un *override*); el compose no publica el puerto por defecto. Los objetos sin fila que los mencione (posteriores a un respaldo restaurado) no son un error; su conciliación queda para F20.
@@ -337,7 +337,7 @@ Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016
   GRANT aquality_rls TO <usuario de la aplicación>;
   ```
 
-  Después corra el `init` (o `python -m scripts.migraciones migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
+  Después corra el `init` (o `python -m scripts.migrations migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
 - **Actualizar una instalación de F27b a F13:** respaldo → código F13 → (opcional) `ORGANIZACION_INICIAL_NOMBRE` en el `.env` con el nombre del prestador → `up -d`. El `init` aplica 0014 → 0016: renombra (`municipios` → `redes`…), crea la organización 1 (`inicial`) y le asigna todo: redes, usuarios, documentos firmados, auditorías, reportes, tareas y la bitácora. Si dos redes tenían el mismo nombre visible (sin distinguir mayúsculas ni espacios), la segunda pasa a "Nombre (2)" y el log del `init` lo dice. Los documentos firmados conservan su SHA-256, su huella, su identificador visible y su verificación por QR. La variable `MUNICIPIOS` del `.env` se sigue leyendo como alias de `REDES`.
 - **Almacén:** los objetos anteriores a F13 se quedan con su clave (`modelos/…`, `auditoria/…`, `reportes/…`) y pertenecen a la organización inicial. Los nuevos van bajo `org/<id>/…`. `revisar-almacen` y el manifiesto los tratan igual.
 - **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
@@ -418,7 +418,7 @@ Probado en F11 con Docker real (imágenes de F27 y de F11 construidas localmente
 Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.io`), así que Martin corrió como un sustituto que responde 404 y el humo se corrió sin los pasos de teselas (el CI los corre); por el límite de descargas de Docker Hub, Grafana y Uptime Kuma también fueron sustitutos (no se respaldan). La etapa de compilación de la imagen `api` usó `python:3.14-trixie` en lugar de instalar gcc con apt (el proxy bloquea `deb.debian.org`); la imagen final es la misma `python:3.14-slim`.
 
 Probado en F13, a nivel de base (sin el compose de producción: Martin sigue bloqueado aquí):
-- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migraciones migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
+- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migrations migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
 - **respaldo de F13** restaurado en otro servidor nuevo: **sin crear el rol, `pg_restore` falla** (`role "aquality_rls" does not exist`). Con el paso nuevo de `restore.sh` restaura, y el `init` vuelve a dar los permisos (45 políticas, los mismos 42 firmados visibles para la organización 1);
 - `tests/test_f13_organizaciones.py` actualiza una base de F27b con un reporte firmado de 0014 a head: mismo documento, misma verificación pública, nombres repetidos con sufijo y RLS por organización. Después, la vuelta atrás deja el documento y los nombres como estaban.
 

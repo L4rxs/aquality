@@ -69,7 +69,7 @@ archivos versionados no coinciden con lo que genera.
 python tests/corpus/descargar.py                # baja lo que falte (caché en descargas/)
 pytest tests/test_f25_corpus.py                 # sin descargas, se salta
 CORPUS_OBLIGATORIO=1 pytest tests/test_f25_corpus.py   # como en el CI: falla si falta algo
-python scripts/medir_importacion.py tests/corpus/descargas/BWSN_Network_2.inp   # tiempos
+python scripts/measure_import.py tests/corpus/descargas/BWSN_Network_2.inp   # tiempos
 ```
 
 ## La red de demostración de Cereté (`cerete_demo_v10`)

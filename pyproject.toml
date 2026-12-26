@@ -76,7 +76,7 @@ module = [
   "api.core.problems",
   "api.core.local_time",
   "api.services.visit_pdf",
-  "scripts.compat_respaldo",
+  "scripts.backup_compat",
   "api.core.errors",
   "api.services.scenarios",
   "api.services.reports",

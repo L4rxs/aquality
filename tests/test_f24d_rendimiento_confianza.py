@@ -32,10 +32,10 @@ OBJETIVO_S = 60.0
 
 @pytest.fixture(scope="module")
 def red_5000(tmp_path_factory) -> str:
-    from scripts.generar_red_grande import generar
+    from scripts.generate_large_network import generate
 
     ruta = tmp_path_factory.mktemp("conf") / "red_5000.inp"
-    ruta.write_text(generar(5000), encoding="utf-8")
+    ruta.write_text(generate(5000), encoding="utf-8")
     return str(ruta)
 
 

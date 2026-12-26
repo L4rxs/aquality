@@ -28,7 +28,7 @@ la telemetría de prueba **solo** en una base local de demostración, nunca en p
 1. Levante la plataforma local (`docker compose up -d`, ver el README raíz) con la red de
    demostración importada y una simulación reciente.
 2. Opcional, para que Telemetría muestre tarjetas: en la base **local de demostración**,
-   `python -m scripts.sembrar_telemetria_prueba --red <id de la red>` (filas de prueba con
+   `python -m scripts.seed_test_telemetry --red <id de la red>` (filas de prueba con
    `muestras = -1`; se borran con `--limpiar`).
 3. Cree o use una **cuenta de demostración** (no personal) con rol `admin` o `ingeniero`.
 4. En `frontend/aquality-web`, con las credenciales **solo** en variables de entorno:

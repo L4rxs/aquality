@@ -26,7 +26,7 @@ RUTAS_COMPATIBILIDAD = (
     "alembic/sql/0001_esquema_base.sql",
     "docs/proximos-pasos/PLAN_MAESTRO.md",
     "docs/operacion/GUIA_BACKUP_RESTORE.md",
-    "src/scripts/generar_base_alembic.py",
+    "src/scripts/generate_alembic_base.py",
     "scripts/compat_nombres.sh",
     "frontend/aquality-web/src/lib/clavesAntiguas.ts",
     "tests/test_f10a_orden_estandar.py",
@@ -202,7 +202,7 @@ class TestLicencia:
         assert "Ninguna dependencia obliga a abrir el código" in avisos
         for paquete in ("wntr", "reportlab", "maplibre-gl", "next", "echarts"):
             assert f"| {paquete} |" in avisos, paquete
-        assert (RAIZ / "scripts/generar_avisos_terceros.py").exists()
+        assert (RAIZ / "scripts/generate_third_party_notices.py").exists()
 
     @pytest.mark.parametrize(
         "archivo", ["src/api/main.py", "src/core/celery_app.py", "frontend/aquality-web/src/lib/api/client.ts"]
@@ -309,7 +309,7 @@ class TestInitConNombresAntiguos:
     def test_base_inexistente_explica_como_migrar(self, monkeypatch) -> None:
         from sqlalchemy.exc import OperationalError
 
-        from scripts import inicializar_plataforma as init
+        from scripts import initialize_platform as init
 
         class Falla:
             def __enter__(self):
@@ -321,7 +321,7 @@ class TestInitConNombresAntiguos:
         monkeypatch.setattr(init.engine, "connect", lambda: Falla())
         monkeypatch.setattr(init.time, "sleep", lambda s: None)
         with pytest.raises(RuntimeError, match="compat_nombres.sh --aplicar"):
-            init.esperar_base(intentos=5, pausa_s=0)
+            init.wait_for_database(attempts=5, pause_s=0)
 
 
 class TestDocumentacion:

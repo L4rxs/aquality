@@ -25,7 +25,7 @@ from api.core.database import SessionLocal
 from api.services import telemetry_summary
 from api.tasks import progress
 from api.tasks.quality_tasks import _row_for_hour, _simulate_network
-from scripts import sembrar_telemetria_prueba as fixture
+from scripts import seed_test_telemetry as fixture
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -41,11 +41,11 @@ def red_con_telemetria():
         red_id = _red(db, "cerete")
         if red_id is None:
             pytest.skip("La base de pruebas no tiene la red de Cereté")
-        sembrado = fixture.sembrar(db, red_id)
+        sembrado = fixture.seed_rows(db, red_id)
         db.commit()
     yield red_id, sembrado
     with SessionLocal() as db:
-        fixture.limpiar(db, red_id)
+        fixture.clean(db, red_id)
         db.commit()
 
 
@@ -73,7 +73,7 @@ class TestTelemetria:
     def test_red_sin_lecturas_dice_sin_datos_y_no_trae_series(self):
         with SessionLocal() as db:
             red_id = db.execute(text("SELECT id FROM networks ORDER BY id DESC LIMIT 1")).scalar()
-            fixture.limpiar(db, red_id)
+            fixture.clean(db, red_id)
             db.commit()
             hay = db.execute(
                 text(
@@ -94,7 +94,7 @@ class TestTelemetria:
             f"/api/v1/telemetria/sensores?red_id={red_id}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert resp.status_code == 200, resp.text
-        assert len(resp.json()["sensores"]) == len(fixture.CASOS)
+        assert len(resp.json()["sensores"]) == len(fixture.CASES)
 
     def test_fixture_solo_borra_lo_suyo(self, red_con_telemetria):
         red_id, _ = red_con_telemetria
@@ -110,7 +110,7 @@ class TestTelemetria:
             """),
                 {"r": red_id, "n": nodo, "t": t},
             )
-            fixture.limpiar(db, red_id)
+            fixture.clean(db, red_id)
             quedan = db.execute(
                 text(
                     "SELECT count(*) FROM telemetry_averages WHERE network_id = :r AND samples = 12 AND window_start = :t"

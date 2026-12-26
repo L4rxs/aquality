@@ -1,21 +1,21 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Cadena SQL anterior a Alembic (F9), congelada en `sql/legacy/`.
+SQL chain from before Alembic (F9), frozen in `sql/legacy/`.
 
-Hasta F9 el esquema se creaba aplicando a mano los archivos de `sql/` en este
-orden (servicio `init` de producción y montajes de `docker-entrypoint-initdb.d`
-del compose de desarrollo). Desde F9 el único camino es Alembic: la revisión
-base `0001_esquema_base` es el resultado exacto de esta cadena.
+Until F9 the schema was created by applying the `sql/` files by hand in this order (the
+production `init` service and the `docker-entrypoint-initdb.d` mounts of the development
+compose file). Since F9 the only way is Alembic: the base revision `0001_esquema_base` is
+the exact result of this chain.
 
-Este módulo se conserva para tres cosas, y nada más:
-- llevar al estado de la revisión base una instalación vieja que todavía no
-  tiene todos los archivos (`completar_base_legada`), antes de estamparla;
-- reconocer una base con el esquema actual pero sin Alembic (`es_base_legada`);
-- construir la base de referencia para comparar esquemas en CI y en los tests
-  (`aplicar_cadena`).
+This module is kept for three things, and nothing else:
+- to take to the state of the base revision an old installation that does not have every
+  file yet (`complete_legacy_database`), before stamping it;
+- to recognize a database with the current schema but no Alembic (`is_legacy_database`);
+- to build the reference database to compare schemas in CI and in the tests
+  (`apply_chain`).
 
-No se agregan archivos nuevos aquí: toda migración nueva es una revisión de
-Alembic (regla de la sección 1.1 del plan).
+No new files are added here: every new migration is an Alembic revision (rule of section
+1.1 of the plan).
 """
 
 from __future__ import annotations
@@ -30,15 +30,15 @@ from sqlalchemy.engine import Connection, Engine
 
 log = logging.getLogger(__name__)
 
-RAIZ = Path(__file__).resolve().parents[2]
-DIR_LEGADO = RAIZ / "sql" / "legacy"
+ROOT = Path(__file__).resolve().parents[2]
+LEGACY_DIR = ROOT / "sql" / "legacy"
 
-# Orden histórico del `init` y del compose de desarrollo. Fuera de la cadena (y
-# por eso fuera del esquema actual) quedaron, desde antes de F9:
-# 006_fix_nodos_scope_por_municipio.sql (la llave compuesta ya está en schema),
-# 010_bi_materialized_views.sql (errores previos) y 011_bi_readonly_user.sql
-# (crea un rol con contraseña fija). Ver sql/legacy/README.md.
-ORDEN_SQL: list[str] = [
+# Historical order of the `init` and of the development compose file. Left out of the chain (and
+# therefore of the current schema) since before F9:
+# 006_fix_nodos_scope_por_municipio.sql (the composite key is already in schema),
+# 010_bi_materialized_views.sql (earlier errors) and 011_bi_readonly_user.sql
+# (it creates a role with a fixed password). See sql/legacy/README.md.
+SQL_ORDER: list[str] = [
     "schema.sql",
     "013_usuarios_formal.sql",
     "003_calibracion_tables.sql",
@@ -67,95 +67,95 @@ ORDEN_SQL: list[str] = [
     "027_planes_visita.sql",
 ]
 
-ULTIMO_LEGADO = ORDEN_SQL[-1]
+LAST_LEGACY = SQL_ORDER[-1]
 
-# Huella del esquema de la última migración legada (027): sin ella, la base no
-# está en el estado de la revisión base y no se puede estampar.
-MARCAS_ESQUEMA_ACTUAL = (
+# Schema mark of the last legacy migration (027): without it, the database is not in the state of the base revision and
+# cannot be stamped.
+CURRENT_SCHEMA_MARKS = (
     "SELECT to_regclass('public.planes_visita_enlaces') IS NOT NULL",
     "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' "
     "AND table_name = 'mediciones_campo' AND column_name = 'plan_visita_id')",
 )
 
 
-def _ejecutar_archivo(conn: Connection, contenido: str) -> None:
-    """DDL completo de un archivo, por el cursor del driver y sin parámetros (los '%' y ':' son literales)."""
+def _execute_file(conn: Connection, content: str) -> None:
+    """Full DDL of a file, through the driver cursor and with no parameters ('%' and ':' are literal)."""
     driver = conn.connection.driver_connection
     assert driver is not None, "conexión del driver no disponible"
     with driver.cursor() as cur:
-        cur.execute(contenido)
+        cur.execute(content)
 
 
-def aplicar_cadena(engine: Engine, carpeta: Path | None = None) -> None:
-    """Aplica la cadena completa sobre una base vacía (base de referencia para comparar)."""
-    carpeta = carpeta or DIR_LEGADO
-    for nombre in ORDEN_SQL:
+def apply_chain(engine: Engine, folder: Path | None = None) -> None:
+    """Applies the full chain on an empty database (reference database to compare)."""
+    folder = folder or LEGACY_DIR
+    for name in SQL_ORDER:
         with engine.begin() as conn:
-            _ejecutar_archivo(conn, (carpeta / nombre).read_text(encoding="utf-8"))
+            _execute_file(conn, (folder / name).read_text(encoding="utf-8"))
 
 
-def tiene_esquema(conn: Connection) -> bool:
-    """¿Hay un esquema de Aquality (anterior o posterior a F9)?"""
+def has_schema(conn: Connection) -> bool:
+    """Is there an Aquality schema (from before or after F9)?"""
     return bool(conn.execute(text("SELECT to_regclass('public.municipios') IS NOT NULL")).scalar())
 
 
-def es_base_legada(conn: Connection) -> bool:
-    """Esquema actual completo (hasta la 027) y sin tabla de Alembic."""
+def is_legacy_database(conn: Connection) -> bool:
+    """Full current schema (up to 027) and no Alembic table."""
     if conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
         return False
-    return tiene_esquema(conn) and all(conn.execute(text(q)).scalar() for q in MARCAS_ESQUEMA_ACTUAL)
+    return has_schema(conn) and all(conn.execute(text(q)).scalar() for q in CURRENT_SCHEMA_MARKS)
 
 
-def archivos_registrados(conn: Connection) -> list[str]:
-    """Archivos legados registrados por el `init` anterior a F9 (`migraciones_sql`), si existe."""
+def registered_files(conn: Connection) -> list[str]:
+    """Legacy files recorded by the `init` from before F9 (`migraciones_sql`), if it exists."""
     if not conn.execute(text("SELECT to_regclass('public.migraciones_sql') IS NOT NULL")).scalar():
         return []
     return [r[0] for r in conn.execute(text("SELECT archivo FROM migraciones_sql"))]
 
 
-def completar_base_legada(engine: Engine, carpeta: Path | None = None) -> list[str]:
+def complete_legacy_database(engine: Engine, folder: Path | None = None) -> list[str]:
     """
-    Aplica los archivos legados que le faltan a una base instalada con el `init`
-    anterior a F9 (registrados en `migraciones_sql`), para dejarla en el estado
-    de la revisión base. Devuelve los aplicados.
+    Applies the legacy files that are missing in a database installed with the `init` from
+    before F9 (recorded in `migraciones_sql`), to leave it in the state of the base revision.
+    Returns the applied ones.
 
-    Solo actúa si la base tiene `migraciones_sql`: sin ese registro no se sabe
-    qué tiene, y se decide con `es_base_legada`.
+    It only acts if the database has `migraciones_sql`: without that record it is not known what
+    it has, and `is_legacy_database` decides.
     """
-    carpeta = carpeta or DIR_LEGADO
+    folder = folder or LEGACY_DIR
     with engine.connect() as conn:
-        ya = set(archivos_registrados(conn))
-    if not ya:
+        already = set(registered_files(conn))
+    if not already:
         return []
-    aplicados: list[str] = []
-    for nombre in ORDEN_SQL:
-        if nombre in ya:
+    applied: list[str] = []
+    for name in SQL_ORDER:
+        if name in already:
             continue
-        contenido = (carpeta / nombre).read_text(encoding="utf-8")
+        content = (folder / name).read_text(encoding="utf-8")
         with engine.begin() as conn:
-            _ejecutar_archivo(conn, contenido)
+            _execute_file(conn, content)
             conn.execute(
                 text("INSERT INTO migraciones_sql (archivo, sha256, modo) VALUES (:a, :h, 'ejecutada')"),
-                {"a": nombre, "h": hashlib.sha256(contenido.encode("utf-8")).hexdigest()},
+                {"a": name, "h": hashlib.sha256(content.encode("utf-8")).hexdigest()},
             )
-        log.info("SQL legado aplicado antes de estampar: %s", nombre)
-        aplicados.append(nombre)
-    return aplicados
+        log.info("SQL legado aplicado antes de estampar: %s", name)
+        applied.append(name)
+    return applied
 
 
-def migraciones_conocidas() -> list[str]:
-    """Nombres de la cadena (para validar respaldos anteriores a F9)."""
-    return list(ORDEN_SQL)
+def known_migrations() -> list[str]:
+    """Names of the chain (to validate backups from before F9)."""
+    return list(SQL_ORDER)
 
 
-def describir(conn: Connection) -> dict[str, Any]:
-    """Estado de la base para los mensajes del `init` y del comando manual."""
+def describe(conn: Connection) -> dict[str, Any]:
+    """State of the database for the messages of the `init` and of the manual command."""
     version = None
     if conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
         version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     return {
         "alembic": version,
-        "esquema": tiene_esquema(conn),
-        "legada_completa": es_base_legada(conn),
-        "registro_legado": len(archivos_registrados(conn)),
+        "esquema": has_schema(conn),
+        "legada_completa": is_legacy_database(conn),
+        "registro_legado": len(registered_files(conn)),
     }

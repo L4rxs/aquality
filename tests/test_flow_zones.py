@@ -397,13 +397,13 @@ def test_migration_goes_down_and_up_over_existing_data():
 
     from alembic import command
     from api.core.connection import build_engine
-    from scripts import migraciones as mig
+    from scripts import migrations as mig
     from tests.test_f09_alembic import base_temporal
 
     maker = base_temporal.__wrapped__()
     try:
         url = next(maker)()
-        config = mig.configuracion(url)
+        config = mig.configuration(url)
         command.upgrade(config, "0020_presion_baja_alarma")
         engine = build_engine(url)
         with engine.begin() as conn:

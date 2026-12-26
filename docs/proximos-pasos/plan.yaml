@@ -142,7 +142,7 @@ fases:
       - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos, con GUC, sufijos de partición y retiro de alias municipio (R-ING-02, R-ING-08)"
       - "AGENTS.md, .agents/rules/aquality.md y .agents/skills/aquality-backend-patterns/SKILL.md actualizados sin carpetas extras en .agents/"
       - "docs/horizonte/guia-tecnica/ (00-11), PLAN_MAESTRO.md (E0a-E6c) y plan.yaml adaptados al glosario canónico y python -m yaml.safe_load verde"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y gitleaks dir . --redact --no-banner pasan"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q y gitleaks dir . --redact --no-banner pasan"
 
   - id: "E0p"
     nombre: "Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales"
@@ -237,7 +237,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E4-04"
     hecho_cuando:
       - "alembic/versions/0020b_english_schema.py (<= 32 chars) ejecuta upgrade head y downgrade 0014_gestion_usuarios reversible con exactitud"
-      - "PYTHONPATH=src:. python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa tras adaptar esquema_legado/comparar_esquemas"
+      - "PYTHONPATH=src:. python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa tras adaptar esquema_legado/comparar_esquemas"
       - "Disparadores TG_ARGV, particiones, teselas y restauración de un respaldo en 0020 probados tras el renombre (R-ING-01..06)"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/ && ruff check . && mypy verdes en la nube manteniendo contrato HTTP sin cambios"
 
@@ -301,7 +301,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-05..08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_reautenticacion.py tests/test_e0_bitacora.py tests/test_e0_telecontrol_texto.py tests/test_e0_revisiones.py -q pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0020c_mvt_english && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0020c_mvt_english && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "rg -n 'ejecutad' en telecontrol frontend vacío y npm run lint && npm run build && npm run test verde"
       - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
 
@@ -321,7 +321,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-09..10"
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..46"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizaciones.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizations.py -q pasa"
       - "make compose-config && scripts/humo_produccion.sh pasa sin puertos de Martin publicados"
       - "Valkey rechaza conexiones sin contraseña y un X-Forwarded-For falso no cambia la IP registrada (P2-03, P3-01)"
       - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
@@ -342,10 +342,10 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..47"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E5-03"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizaciones.py -q pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizations.py -q pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "Ninguna fuente de Grafana usa POSTGRES_USER y la prueba P1-06 cubre también los tableros bi/"
-      - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_orden_estandar.py"
+      - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_standard_layout.py"
       - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
 
   - id: "E0e"
@@ -406,8 +406,8 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-01"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-06..07"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_despliegue.py -q pasa sin torch"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizaciones.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_deployment.py -q pasa sin torch"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q pasa"
       - "docker compose -f docker-compose.prod.yml build api respeta techo acordado e importa statsforecast/mlforecast/holidays"
       - "ruff check . && mypy && pytest tests/ y alembic downgrade 0025_vistas_bi && upgrade head verdes en nube"
 
@@ -427,7 +427,7 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-07..08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_deteccion.py -q detecta fuga sintética sin umbrales quemados"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizaciones.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q pasa"
       - "ruff check . && mypy && pytest tests/ y alembic downgrade 0026_e1_pronostico && upgrade head verdes en nube"
 
   - id: "E1c"
@@ -469,7 +469,7 @@ fases:
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_herramientas_contrato.py tests/test_e2_sin_datos_personales.py -q pasa"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_registro_agente.py -q && python -m scripts.verificar_registro_agente pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ verde en nube"
 
   - id: "E2b"
@@ -489,7 +489,7 @@ fases:
       - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_mcp.py -q pasa con 401/403/413/421/429"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_rls_herramientas.py tests/test_f13_organizaciones.py -q pasa en concurrencia"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_rls_herramientas.py tests/test_f13_organizations.py -q pasa en concurrencia"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_openapi_contratos.py -q valida los 15 endpoints"
       - "make lint-backend && make test-frontend && make compose-config && frontend/aquality-web/e2e/contenedor.sh verdes en nube"
 
@@ -533,7 +533,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
       - "docs/adr/0020-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
-      - "gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q pasa"
+      - "gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q pasa"
 
   - id: "E3a"
     nombre: "Sesiones del asistente, cola agentes y orquestador ORQ con verificador numérico y aprobaciones diferidas"
@@ -551,7 +551,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verificador.py tests/test_e3_orquestador.py -q pasa con 100 % bloqueo de cifras inventadas"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migraciones.py tests/test_f13_organizaciones.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migraciones.py tests/test_f13_organizations.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
       - "ruff check . && mypy && gitleaks dir . --redact --no-banner && pytest tests/ verde en nube"
 
   - id: "E3b"
@@ -613,7 +613,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
       - "docs/adr/0021-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y prueba de volumen en nube documentada"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q y prueba de volumen en nube documentada"
 
   - id: "E4a"
     nombre: "Ingesta idempotente por lotes, calidad de datos, vigilancia A3 y cierre humano de alertas"
@@ -631,8 +631,8 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-E5-24"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_ingesta.py tests/test_e4_vigilancia_a3.py tests/test_e4_alertas_cierre.py tests/test_f13_organizaciones.py -q pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_ingesta.py tests/test_e4_vigilancia_a3.py tests/test_e4_alertas_cierre.py tests/test_f13_organizations.py -q pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "frontend lint/build/test, e2e/contenedor.sh, ruff check ., mypy y pytest tests/ verdes en nube"
 
   - id: "E4b"
@@ -651,9 +651,9 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ING-06..15"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E4-04"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_particionado.py tests/test_f13_organizaciones.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_particionado.py tests/test_f13_organizations.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_conector_dmz.py -q pasa con corte de enlace y prueba negativa sin escritura OT"
-      - "PYTHONPATH=src:. python scripts/medir_particionado.py, ruff, mypy, gitleaks y pytest tests/ verdes e informe M6 publicado"
+      - "PYTHONPATH=src:. python scripts/measure_partitioning.py, ruff, mypy, gitleaks y pytest tests/ verdes e informe M6 publicado"
 
   - id: "E5a"
     nombre: "Marca transaccional de reautenticación, registro normativo versionado (F22) y motor de borradores A2"
@@ -692,8 +692,8 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-E5-24"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_ordenes.py tests/test_f13_organizaciones.py -q pasa"
-      - "alembic downgrade 0014_gestion_usuarios && upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa hasta 0036"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_ordenes.py tests/test_f13_organizations.py -q pasa"
+      - "alembic downgrade 0014_gestion_usuarios && upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa hasta 0036"
       - "frontend lint/build/test, e2e/contenedor.sh y tests/evaluacion_ia/correr_ci.sh (A2) verdes en nube"
       - "Revisión de >= 10 borradores por el ingeniero del piloto registrada en informe e5-borradores"
 
@@ -713,7 +713,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
       - "docs/adr/0022-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
-      - "PYTHONPATH=src:. python scripts/generar_avisos_terceros.py --verificar valida licencias sin ODbL ni deuda abierta"
+      - "PYTHONPATH=src:. python scripts/generate_third_party_notices.py --verificar valida licencias sin ODbL ni deuda abierta"
 
   - id: "E6b"
     nombre: "Paquete de instalación sin Internet (F20), TLS sin ACME, respaldo PKI Caddy y prueba en VM limpia (M7)"
@@ -729,7 +729,7 @@ fases:
       - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-10..17"
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_paquete_override.py tests/test_f01_despliegue.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_paquete_override.py tests/test_f01_deployment.py -q pasa"
       - "SIN_INTERNET=1 bash scripts/paquete_instalar.sh --verificar-prueba && scripts/prueba_restauracion.sh pasa en docker:29-dind/VM limpia con PKI Caddy"
       - "Mapa y UI sin llamadas externas en frontend lint/build/test y e2e/contenedor.sh"
       - "ruff check . && mypy && gitleaks dir . --redact --no-banner limpios e informe M7 publicado"

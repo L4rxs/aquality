@@ -223,7 +223,7 @@ services:
   init:
     <<: *imagen-api
     restart: "no"
-    command: ["python", "-m", "scripts.inicializar_plataforma"]
+    command: ["python", "-m", "scripts.initialize_platform"]
     environment:
       <<: *entorno-backend
       ADMIN_INICIAL_USUARIO: ${ADMIN_INICIAL_USUARIO:-}

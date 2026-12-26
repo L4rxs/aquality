@@ -124,7 +124,7 @@ flowchart LR
 
 ## 2. Recorrido funcional y módulos
 
-> **Nota sobre las capturas:** muestran la plataforma operando con una **red de demostración** sintética de Cereté (Córdoba), construida con información pública (SSPD, DANE, OSM); no corresponden a datos de un operador real. La telemetría visible es **de prueba** (`scripts/sembrar_telemetria_prueba`), rotulada explícitamente en la base; nunca se presenta una serie simulada como medición. Tema oscuro, mapa base de CARTO con datos de OpenStreetMap.
+> **Nota sobre las capturas:** muestran la plataforma operando con una **red de demostración** sintética de Cereté (Córdoba), construida con información pública (SSPD, DANE, OSM); no corresponden a datos de un operador real. La telemetría visible es **de prueba** (`scripts/seed_test_telemetry.py`), rotulada explícitamente en la base; nunca se presenta una serie simulada como medición. Tema oscuro, mapa base de CARTO con datos de OpenStreetMap.
 
 ### Operación diaria y mapa hidráulico
 
@@ -329,7 +329,7 @@ Entorno de referencia: PostgreSQL + PostGIS en el puerto `5433`, Valkey/Redis en
 ```bash
 pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 pre-commit install
-PYTHONPATH=src:. python -m scripts.migraciones migrar          # esquema con Alembic
+PYTHONPATH=src:. python -m scripts.migrations migrar          # esquema con Alembic
 PYTHONPATH=src:. uvicorn api.main:app --port 8000               # API
 PYTHONPATH=src:. celery -A core.celery_app worker \
   --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit
@@ -342,7 +342,7 @@ cd frontend/aquality-web && npm ci && npm run dev               # frontend en :3
 | Lint, formato y tipos | `ruff check .`, `ruff format --check .`, `mypy` (o `make lint-backend`) |
 | Ganchos | `pre-commit run --all-files` |
 | Frontend | `npm run lint`, `npm run build`, `npm run test` (Vitest) en `frontend/aquality-web` |
-| E2E (flujos, axe WCAG 2.2 AA y regresión visual) | `e2e/contenedor.sh --trace off --retries 0` en `frontend/aquality-web` (corre en el contenedor oficial de Playwright 1.60). Variables locales: `E2E_USER`/`E2E_PASSWORD` (`ingeniero`), `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD` (`admin`), nunca en el repositorio. Telemetría de prueba: `python -m scripts.sembrar_telemetria_prueba --red <id>`. |
+| E2E (flujos, axe WCAG 2.2 AA y regresión visual) | `e2e/contenedor.sh --trace off --retries 0` en `frontend/aquality-web` (corre en el contenedor oficial de Playwright 1.60). Variables locales: `E2E_USER`/`E2E_PASSWORD` (`ingeniero`), `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD` (`admin`), nunca en el repositorio. Telemetría de prueba: `python -m scripts.seed_test_telemetry --red <id>`. |
 | Video de demostración | `npx playwright test --config playwright.video.config.ts` (guion en [`docs/marca/video-demo/`](docs/marca/video-demo/README.md)) |
 
 ---

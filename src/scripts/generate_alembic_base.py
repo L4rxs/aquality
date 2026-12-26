@@ -1,27 +1,25 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Genera `alembic/sql/0001_esquema_base.sql`, el SQL de la revisión base de
-Alembic, a partir de una base creada con la cadena legada (F9).
+Generates `alembic/sql/0001_esquema_base.sql`, the SQL of the Alembic base revision,
+from a database created with the legacy chain (F9).
 
-No se corre en producción: se usó una vez para crear la revisión base y queda
-para poder reproducirla o auditarla. La comparación de esquemas
-(`scripts.comparar_esquemas`, en CI y en los tests) garantiza que el archivo
-generado sigue siendo idéntico a la cadena.
+It does not run in production: it was used once to create the base revision and stays so
+it can be reproduced or audited. The schema comparison (`scripts.compare_schemas`, in CI
+and in the tests) guarantees that the generated file is still identical to the chain.
 
-Pasos:
-1. Esquema con `pg_dump --schema-only --no-owner --no-privileges` (se pasa el
-   comando, p. ej. por `docker exec` con la imagen postgis/postgis:15-3.3 (F26: 18-3.6) de los
-   compose, para que el SQL sea de la misma versión de PostgreSQL).
-2. Datos semilla: un INSERT por fila de cada tabla con datos, en orden de
-   llaves foráneas, con cada valor en su texto y su tipo; las columnas con
-   `now()` por defecto se omiten (toman la fecha de la instalación, como en la
-   cadena).
-3. Valor de cada secuencia (`setval`).
-4. El `GRANT` condicional a `bmuser` de `011_tiles_views.sql` (pg_dump no lo
-   copia con --no-privileges y en la cadena depende de que el rol exista).
+Steps:
+1. Schema with `pg_dump --schema-only --no-owner --no-privileges` (the command is passed
+   in, e.g. through `docker exec` with the postgis/postgis:15-3.3 image (F26: 18-3.6) of
+   the compose files, so the SQL is from the same PostgreSQL version).
+2. Seed data: one INSERT per row of each table with data, in foreign key order, with each
+   value in its text and its type; the columns with `now()` as default are left out (they
+   take the date of the installation, as in the chain).
+3. Value of each sequence (`setval`).
+4. The conditional `GRANT` to `bmuser` of `011_tiles_views.sql` (pg_dump does not copy it
+   with --no-privileges and in the chain it depends on the role existing).
 
-Uso:
-    PYTHONPATH=src python -m scripts.generar_base_alembic \\
+Usage:
+    PYTHONPATH=src python -m scripts.generate_alembic_base \\
         --url postgresql://usuario:clave@127.0.0.1:5434/cadena \\
         --pg-dump "docker exec aq_pg15 pg_dump -U usuario -d cadena"
 """
@@ -39,10 +37,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from api.core.connection import build_engine
-from scripts.comparar_esquemas import columnas_de_datos, tablas_con_datos
+from scripts.compare_schemas import data_columns, tables_with_data
 
-RAIZ = Path(__file__).resolve().parents[2]
-DESTINO = RAIZ / "alembic" / "sql" / "0001_esquema_base.sql"
+ROOT = Path(__file__).resolve().parents[2]
+DESTINATION = ROOT / "alembic" / "sql" / "0001_esquema_base.sql"
 
 GRANT_BMUSER = """
 -- Permisos para el rol histórico de desarrollo, solo si existe (de 011_tiles_views.sql).
@@ -56,45 +54,44 @@ END $$;
 """
 
 
-# `col IN ('a', 'b')` sobre un varchar se guarda como
+# `col IN ('a', 'b')` on a varchar is stored as
 #   ((col)::text = ANY ((ARRAY['a'::character varying, ...])::text[]))
-# pero pg_dump lo reescribe con esa forma y, al volver a cargarlo, PostgreSQL lo
-# guarda como ANY (ARRAY[('a'::character varying)::text, ...]): mismo efecto,
-# otro árbol. Se devuelve a la forma original para que el catálogo sea idéntico.
+# but pg_dump rewrites it in that form and, when it is loaded again, PostgreSQL stores it as
+# ANY (ARRAY[('a'::character varying)::text, ...]): same effect, another tree. It is put back
+# in the original form so the catalogue is identical.
 _ANY_VARCHAR = re.compile(
     r"\(\((\w+)\)::text = ANY \(\(ARRAY\[((?:'(?:[^']|'')*'::character varying(?:, )?)+)\]\)::text\[\]\)\)"
 )
 
 
-def _a_forma_in(m: re.Match[str]) -> str:
-    literales = re.findall(r"'(?:[^']|'')*'(?=::character varying)", m.group(2))
-    return f"({m.group(1)} IN ({', '.join(literales)}))"
+def _to_in_shape(m: re.Match[str]) -> str:
+    literals = re.findall(r"'(?:[^']|'')*'(?=::character varying)", m.group(2))
+    return f"({m.group(1)} IN ({', '.join(literals)}))"
 
 
-def limpiar_volcado(sql: str) -> str:
-    """Quita del volcado lo que no es SQL de servidor o depende de la máquina."""
-    lineas = []
+def clean_dump(sql: str) -> str:
+    """Removes from the dump what is not server SQL or depends on the machine."""
+    lines = []
     for ln in sql.splitlines():
-        # Metacomandos de psql de pg_dump recientes (\restrict, \unrestrict)
+        # psql meta-commands of recent pg_dump versions (\restrict, \unrestrict)
         if ln.startswith("\\"):
             continue
-        # Versión de pg_dump/servidor: cambia con cada parche y no es esquema
+        # pg_dump/server version: it changes with each patch and is not schema
         if ln.startswith("-- Dumped from database version") or ln.startswith("-- Dumped by pg_dump version"):
             continue
-        lineas.append(ln)
-    texto = _ANY_VARCHAR.sub(_a_forma_in, "\n".join(lineas))
-    # La imagen postgis/postgis crea en su initdb las extensiones (y el esquema
-    # `topology`) en la base del compose: como en la cadena (IF NOT EXISTS), no
-    # debe fallar si ya existen.
-    texto = re.sub(r"^CREATE SCHEMA (\w+);$", r"CREATE SCHEMA IF NOT EXISTS \1;", texto, flags=re.M)
-    return re.sub(r"\n{3,}", "\n\n", texto).strip() + "\n"
+        lines.append(ln)
+    text_value = _ANY_VARCHAR.sub(_to_in_shape, "\n".join(lines))
+    # The postgis/postgis image creates the extensions (and the `topology` schema) in its initdb, in the database of
+    # the compose file: as in the chain (IF NOT EXISTS), it must not fail if they already exist.
+    text_value = re.sub(r"^CREATE SCHEMA (\w+);$", r"CREATE SCHEMA IF NOT EXISTS \1;", text_value, flags=re.M)
+    return re.sub(r"\n{3,}", "\n\n", text_value).strip() + "\n"
 
 
-def orden_por_llaves(conn: Connection, tablas: list[tuple]) -> list[tuple]:
-    """Ordena las tablas para que cada una vaya después de las que referencia."""
-    nombres = {f"{e}.{t}" for e, t in tablas}
-    deps: dict[str, set[str]] = {n: set() for n in nombres}
-    for hijo, padre in conn.execute(
+def order_by_keys(conn: Connection, tables: list[tuple]) -> list[tuple]:
+    """Sorts the tables so each one goes after those it references."""
+    names = {f"{e}.{t}" for e, t in tables}
+    deps: dict[str, set[str]] = {n: set() for n in names}
+    for child, parent in conn.execute(
         text("""
         SELECT cn.nspname || '.' || c.relname, pn.nspname || '.' || p.relname
           FROM pg_constraint k
@@ -103,53 +100,53 @@ def orden_por_llaves(conn: Connection, tablas: list[tuple]) -> list[tuple]:
          WHERE k.contype = 'f'
     """)
     ):
-        if hijo in deps and padre in nombres and padre != hijo:
-            deps[hijo].add(padre)
-    orden: list[str] = []
-    pendientes = dict(deps)
-    while pendientes:
-        listos = sorted(n for n, d in pendientes.items() if not (d - set(orden)))
-        if not listos:
-            raise RuntimeError(f"Ciclo de llaves foráneas entre {sorted(pendientes)}")
-        orden.extend(listos)
-        for n in listos:
-            del pendientes[n]
-    return [tuple(n.split(".", 1)) for n in orden]
+        if child in deps and parent in names and parent != child:
+            deps[child].add(parent)
+    order: list[str] = []
+    pending = dict(deps)
+    while pending:
+        ready = sorted(n for n, d in pending.items() if not (d - set(order)))
+        if not ready:
+            raise RuntimeError(f"Ciclo de llaves foráneas entre {sorted(pending)}")
+        order.extend(ready)
+        for n in ready:
+            del pending[n]
+    return [tuple(n.split(".", 1)) for n in order]
 
 
-def _literal(valor: object, tipo: str) -> str:
-    if valor is None:
+def _literal(value: object, kind: str) -> str:
+    if value is None:
         return "NULL"
-    return "'" + str(valor).replace("'", "''") + "'::" + tipo
+    return "'" + str(value).replace("'", "''") + "'::" + kind
 
 
-def datos_semilla(conn: Connection) -> str:
-    partes: list[str] = ["-- Datos semilla de la cadena legada (sin las columnas con now() por defecto)."]
-    for esquema, tabla in orden_por_llaves(conn, tablas_con_datos(conn)):
-        cols = columnas_de_datos(conn, esquema, tabla)
-        identidad_siempre = conn.execute(
+def seed_data(conn: Connection) -> str:
+    parts: list[str] = ["-- Datos semilla de la cadena legada (sin las columnas con now() por defecto)."]
+    for schema, table in order_by_keys(conn, tables_with_data(conn)):
+        cols = data_columns(conn, schema, table)
+        always_identity = conn.execute(
             text("""
             SELECT EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
                             JOIN pg_namespace n ON n.oid = c.relnamespace
                            WHERE n.nspname = :e AND c.relname = :t AND a.attidentity = 'a')
         """),
-            {"e": esquema, "t": tabla},
+            {"e": schema, "t": table},
         ).scalar()
-        lista = ", ".join(f'"{c}"' for c, _ in cols)
-        texto_cols = ", ".join(f'"{c}"::text' for c, _ in cols)
-        filas = conn.execute(
-            text(f'SELECT {texto_cols} FROM "{esquema}"."{tabla}" ORDER BY ROW({lista})::text')
+        items = ", ".join(f'"{c}"' for c, _ in cols)
+        cols_text = ", ".join(f'"{c}"::text' for c, _ in cols)
+        rows = conn.execute(
+            text(f'SELECT {cols_text} FROM "{schema}"."{table}" ORDER BY ROW({items})::text')
         ).fetchall()
-        partes.append(f"\n-- {esquema}.{tabla}: {len(filas)} filas")
-        sobre = " OVERRIDING SYSTEM VALUE" if identidad_siempre else ""
-        for f in filas:
-            valores = ", ".join(_literal(v, t) for v, (_, t) in zip(f, cols, strict=True))
-            partes.append(f'INSERT INTO "{esquema}"."{tabla}" ({lista}){sobre} VALUES ({valores});')
-    return "\n".join(partes) + "\n"
+        parts.append(f"\n-- {schema}.{table}: {len(rows)} filas")
+        about = " OVERRIDING SYSTEM VALUE" if always_identity else ""
+        for f in rows:
+            values = ", ".join(_literal(v, t) for v, (_, t) in zip(f, cols, strict=True))
+            parts.append(f'INSERT INTO "{schema}"."{table}" ({items}){about} VALUES ({values});')
+    return "\n".join(parts) + "\n"
 
 
-def secuencias(conn: Connection) -> str:
-    filas = conn.execute(
+def sequences(conn: Connection) -> str:
+    rows = conn.execute(
         text("""
         SELECT schemaname, sequencename, last_value
           FROM pg_sequences s
@@ -160,16 +157,16 @@ def secuencias(conn: Connection) -> str:
          ORDER BY 1, 2
     """)
     ).fetchall()
-    partes = ["-- Valor de cada secuencia al terminar la cadena legada."]
-    for esquema, nombre, ultimo in filas:
-        if ultimo is None:
-            continue  # nunca usada: queda como la crea el esquema
-        partes.append(f'SELECT pg_catalog.setval(\'"{esquema}"."{nombre}"\', {int(ultimo)}, true);')
-    return "\n".join(partes) + "\n"
+    parts = ["-- Valor de cada secuencia al terminar la cadena legada."]
+    for schema, name, last in rows:
+        if last is None:
+            continue  # never used: it stays as the schema creates it
+        parts.append(f'SELECT pg_catalog.setval(\'"{schema}"."{name}"\', {int(last)}, true);')
+    return "\n".join(parts) + "\n"
 
 
-def generar(url: str, pg_dump: str) -> str:
-    volcado = subprocess.run(
+def generate(url: str, pg_dump: str) -> str:
+    dump = subprocess.run(
         shlex.split(pg_dump) + ["--schema-only", "--no-owner", "--no-privileges"],
         capture_output=True,
         text=True,
@@ -177,28 +174,28 @@ def generar(url: str, pg_dump: str) -> str:
     ).stdout
     engine = build_engine(url)
     with engine.connect() as conn:
-        # Con search_path vacío, format_type() califica los tipos (public.geometry):
-        # el volcado también corre con search_path vacío.
+        # With an empty search_path, format_type() qualifies the types (public.geometry): the dump also runs with an
+        # empty search_path.
         conn.execute(text("SET search_path = ''"))
-        datos = datos_semilla(conn)
-        sec = secuencias(conn)
+        data = seed_data(conn)
+        sec = sequences(conn)
     engine.dispose()
-    cabecera = (
+    header = (
         "-- Aquality — revisión base de Alembic (0001_esquema_base), F9.\n"
-        "-- Generado por scripts/generar_base_alembic.py desde la cadena legada (sql/legacy/,\n"
+        "-- Generado por scripts/generate_alembic_base.py desde la cadena legada (sql/legacy/,\n"
         "-- schema.sql hasta 027_planes_visita.sql). No editar a mano: toda migración nueva\n"
         "-- es una revisión nueva en alembic/versions/.\n\n"
     )
-    return cabecera + limpiar_volcado(volcado) + "\n" + datos + "\n" + sec + GRANT_BMUSER + "\nRESET ALL;\n"
+    return header + clean_dump(dump) + "\n" + data + "\n" + sec + GRANT_BMUSER + "\nRESET ALL;\n"
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Genera el SQL de la revisión base de Alembic")
     p.add_argument("--url", required=True, help="Base creada con la cadena legada")
     p.add_argument("--pg-dump", required=True, help="Comando pg_dump contra esa misma base")
-    p.add_argument("--destino", default=str(DESTINO))
+    p.add_argument("--destino", default=str(DESTINATION))
     args = p.parse_args()
-    Path(args.destino).write_text(generar(args.url, args.pg_dump), encoding="utf-8")
+    Path(args.destino).write_text(generate(args.url, args.pg_dump), encoding="utf-8")
     print(f"Escrito {args.destino}")
     return 0
 

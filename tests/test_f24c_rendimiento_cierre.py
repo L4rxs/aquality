@@ -56,10 +56,10 @@ PROGRAMA = textwrap.dedent(
 
 
 def test_cierre_en_frio_de_5000_nudos_bajo_20_s(tmp_path):
-    from scripts.generar_red_grande import generar
+    from scripts.generate_large_network import generate
 
     ruta = tmp_path / "red_5000.inp"
-    ruta.write_text(generar(5000), encoding="utf-8")
+    ruta.write_text(generate(5000), encoding="utf-8")
     entorno = {**os.environ, "PYTHONPATH": f"{RAIZ / 'src'}{os.pathsep}{RAIZ}"}
     salida = subprocess.run(
         [sys.executable, "-c", PROGRAMA, str(ruta)],

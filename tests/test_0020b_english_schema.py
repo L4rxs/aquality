@@ -15,9 +15,9 @@ from alembic import command
 from api.core import column_lists
 from api.core.connection import build_engine
 from api.services import partitioning, signature
-from scripts import comparar_esquemas as cmp
-from scripts import migraciones as mig
-from scripts import respaldo
+from scripts import backup
+from scripts import compare_schemas as cmp
+from scripts import migrations as mig
 from tests.schema_names import english_row, migration
 
 BEFORE = "0020a_flow_zones"
@@ -63,7 +63,7 @@ def new_database():
 def spanish_database(new_database):
     """Database at the revision before the rename, with a signed document."""
     url = new_database()
-    command.upgrade(mig.configuracion(url), BEFORE)
+    command.upgrade(mig.configuration(url), BEFORE)
     engine = build_engine(url)
     with engine.begin() as conn:
         for statement in DATA.split(";\n"):
@@ -75,7 +75,7 @@ def spanish_database(new_database):
 def _snapshot(url: str) -> dict:
     engine = build_engine(url)
     with engine.connect() as conn:
-        found = cmp.instantanea(conn)
+        found = cmp.snapshot(conn)
     engine.dispose()
     return found
 
@@ -101,7 +101,7 @@ def _contents(conn) -> dict[str, tuple]:
 
 
 def test_rows_and_signatures_survive_both_ways(spanish_database):
-    config = mig.configuracion(spanish_database)
+    config = mig.configuration(spanish_database)
     engine = build_engine(spanish_database)
     schema = _snapshot(spanish_database)
     with engine.connect() as conn:
@@ -133,12 +133,12 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE telemetria_raw_p204301"))
     engine.dispose()
-    assert cmp.diferencias(schema, _snapshot(spanish_database)) == []
+    assert cmp.differences(schema, _snapshot(spanish_database)) == []
 
 
 def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database):
     """R-ING-01: the triggers get table and column names as text, which RENAME does not change."""
-    command.upgrade(mig.configuracion(spanish_database), AFTER)
+    command.upgrade(mig.configuration(spanish_database), AFTER)
     engine = build_engine(spanish_database)
     with engine.begin() as conn:
         # Two organizations: with only one, the trigger would use it without looking at the parent
@@ -180,7 +180,7 @@ def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database
 
 
 def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
-    command.upgrade(mig.configuracion(spanish_database), AFTER)
+    command.upgrade(mig.configuration(spanish_database), AFTER)
     engine = build_engine(spanish_database)
     with engine.begin() as conn:
         created = partitioning.ensure_partitions(conn, 1, today=date(2042, 3, 5))
@@ -229,25 +229,25 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
         capture_output=True,
         check=True,
     )
-    assert mig.migrar_esquema(restored) == "versionada"
+    assert mig.migrate_schema(restored) == "versionada"
     engine = build_engine(restored)
     with engine.begin() as conn:
         assert _contents(conn) == rows
         # The replaced database was still in Spanish: no number it gave may be used again
         before = {"secuencias": {"public.auditoria_corridas_id_seq": 77, "public.reportes_generados_id_seq": 9500}}
-        advanced = respaldo.avanzar_secuencias(conn, before)
+        advanced = backup.advance_sequences(conn, before)
         assert advanced == {"public.audit_runs_id_seq": 77, "public.generated_reports_id_seq": 9500}
         assert conn.execute(text("SELECT nextval('audit_runs_id_seq')")).scalar() == 78
         # Signed documents are still among what the restore verifies
-        assert [d["id"] for d in respaldo._firmados(conn)] == [9401]
+        assert [d["id"] for d in backup._signed_items(conn)] == [9401]
     engine.dispose()
 
 
 def test_the_counts_of_an_old_manifest_find_their_table():
-    assert respaldo.nombre_actual("auditoria_corridas") == "audit_runs"
-    assert respaldo.nombre_actual("audit_runs") == "audit_runs"
+    assert backup.current_name("auditoria_corridas") == "audit_runs"
+    assert backup.current_name("audit_runs") == "audit_runs"
     english = set(migration().TABLES.values())
-    assert set(respaldo.TABLAS_CONTEO) <= english
+    assert set(backup.COUNTED_TABLES) <= english
 
 
 def test_column_lists_have_every_column(db):

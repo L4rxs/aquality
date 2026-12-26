@@ -38,8 +38,8 @@ from alembic import command
 from api.core.connection import build_engine
 from api.services import partitioning
 from epanet import simulator
-from scripts import comparar_esquemas as cmp
-from scripts import migraciones as mig
+from scripts import compare_schemas as cmp
+from scripts import migrations as mig
 
 RAIZ = Path(__file__).resolve().parent.parent
 REVISION = RAIZ / "alembic" / "versions" / "0005_particionado_mensual.py"
@@ -60,13 +60,13 @@ def base_temporal():
 
     def crear() -> str:
         nombre = f"aq_f08_{uuid.uuid4().hex[:10]}"
-        url = cmp._crear_base(url_admin, nombre)
+        url = cmp._create_database(url_admin, nombre)
         creadas.append(nombre)
         return url
 
     yield crear
     for nombre in creadas:
-        cmp._borrar_base(url_admin, nombre)
+        cmp._drop_database(url_admin, nombre)
 
 
 # Datos sintéticos de prueba (no son datos reales): varios meses, un dato viejo
@@ -165,7 +165,7 @@ def _foto(url: str) -> dict:
 def base_previa_con_datos(base_temporal):
     """Base en la revisión anterior a F8 con datos sintéticos de prueba."""
     url = base_temporal()
-    command.upgrade(mig.configuracion(url), ANTERIOR)
+    command.upgrade(mig.configuration(url), ANTERIOR)
     _ejecutar(url, DATOS_PREVIOS)
     return url
 
@@ -188,7 +188,7 @@ class TestMigracionConDatos:
         antes = _foto(url)
         assert antes["simulation_results"][0] > 0 and antes["field_measurements"][0] == 31
 
-        command.upgrade(mig.configuracion(url), "head")
+        command.upgrade(mig.configuration(url), "head")
         despues = _foto(url)
         assert despues == antes, "la conversión cambió filas, ids, secuencias, vistas o comentarios"
 
@@ -288,7 +288,7 @@ class TestMigracionConDatos:
     def test_base_vacia_queda_igual_que_la_actualizada(self, base_temporal):
         """Base nueva con upgrade head: particiones del mes anterior a tres meses adelante y la de defecto."""
         url = base_temporal()
-        command.upgrade(mig.configuracion(url), "head")
+        command.upgrade(mig.configuration(url), "head")
         engine = build_engine(url)
         with engine.connect() as conn:
             hoy = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar()
@@ -314,8 +314,8 @@ class TestMigracionConDatos:
             capture_output=True,
             check=True,
         )
-        assert mig.migrar_esquema(destino) == "versionada"
-        assert mig.version_actual(build_engine(destino)) == mig.revision_head()
+        assert mig.migrate_schema(destino) == "versionada"
+        assert mig.current_version(build_engine(destino)) == mig.revision_head()
         assert _foto(destino) == antes
         engine = build_engine(destino)
         with engine.connect() as conn:
@@ -328,7 +328,7 @@ class TestMigracionConDatos:
     def test_respaldo_de_f8_se_restaura_con_sus_particiones(self, base_previa_con_datos, base_temporal):
         """Un respaldo hecho después de F8 restaura las tablas particionadas tal cual."""
         origen = base_previa_con_datos
-        command.upgrade(mig.configuracion(origen), "head")
+        command.upgrade(mig.configuration(origen), "head")
         antes = _foto(origen)
         volcado = subprocess.run(
             ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", origen], capture_output=True, check=True
@@ -340,7 +340,7 @@ class TestMigracionConDatos:
             capture_output=True,
             check=True,
         )
-        assert mig.migrar_esquema(destino) == "versionada"
+        assert mig.migrate_schema(destino) == "versionada"
         assert _foto(destino) == antes
         engine = build_engine(destino)
         with engine.connect() as conn:

@@ -24,7 +24,7 @@ from api.services.ingestion.import_report import build_report, suggests_demo
 from api.services.ingestion.reader import read_inp
 from api.services.ingestion.sectors import sectors_from_tags, sectors_summary
 from epanet.importer import import_network
-from scripts.generar_red_grande import CENTRO_LONLAT, generar
+from scripts.generate_large_network import CENTER_LONLAT, generate
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -40,7 +40,7 @@ def _tesela(lon: float, lat: float, z: int) -> tuple[int, int, int]:
 def red_temporal(db, tmp_path):
     """Una red sintética de ~300 nodos importada en una transacción que se revierte."""
     ruta = tmp_path / "red.inp"
-    ruta.write_text(generar(300, paso_hidraulico="1:00"), encoding="utf-8")
+    ruta.write_text(generate(300, hydraulic_step="1:00"), encoding="utf-8")
     mid = db.execute(
         text("""
         INSERT INTO networks (code, name, is_active, georeference, source_crs)
@@ -77,7 +77,7 @@ class TestTeselasPorRed:
     def test_las_teselas_traen_solo_la_red_pedida(self, red_temporal):
         db, mid, ruta = red_temporal
         import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
-        z, x, y = _tesela(*CENTRO_LONLAT, 15)
+        z, x, y = _tesela(*CENTER_LONLAT, 15)
         assert _bytes_tesela(db, "mvt_network_nodes", z, x, y, mid) > 0
         assert _bytes_tesela(db, "mvt_network_pipes", z, x, y, mid) > 0
         assert _bytes_tesela(db, "mvt_network_nodes", z, x, y, -1) == 0
@@ -93,12 +93,12 @@ class TestTeselasPorRed:
             {"m": mid},
         ).scalar_one()
         assert n13 == 2
-        z, x, y = _tesela(*CENTRO_LONLAT, 15)
+        z, x, y = _tesela(*CENTER_LONLAT, 15)
         alto = _bytes_tesela(db, "mvt_network_nodes", z, x, y, mid)
-        z12 = _tesela(*CENTRO_LONLAT, 12)
+        z12 = _tesela(*CENTER_LONLAT, 12)
         bajo = _bytes_tesela(db, "mvt_network_nodes", *z12, mid)
         assert bajo < alto / 10
-        tub_alto = _bytes_tesela(db, "mvt_network_pipes", *_tesela(*CENTRO_LONLAT, 13), mid)
+        tub_alto = _bytes_tesela(db, "mvt_network_pipes", *_tesela(*CENTER_LONLAT, 13), mid)
         tub_bajo = _bytes_tesela(db, "mvt_network_pipes", *z12, mid)
         assert tub_bajo < tub_alto
 
@@ -132,13 +132,13 @@ class TestSectores:
         assert con_sector == sum(f[1] for f in filas)
 
     def test_informe_previo_cuenta_los_sectores(self):
-        leido = read_inp(generar(300).encode())
+        leido = read_inp(generate(300).encode())
         resumen = sectors_summary(leido.wn)
         assert resumen["detectados"] == 5 and resumen["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert "5 sectores" in resumen["mensaje"]
 
     def test_hidrantes_no_son_sectores_y_pocas_etiquetas_no_inventan_sectores(self):
-        texto = generar(300)
+        texto = generate(300)
         solo_hidrantes = "\n".join(
             ln.replace("\tZ1", "\tHIDRANTE").replace("\tZ2", "\tHIDRANTE") if ln.startswith("NODE") else ln
             for ln in texto.splitlines()
@@ -154,7 +154,7 @@ class TestSectores:
     def test_sensores_tanques_y_puntos_aislados_no_son_sectores(self):
         """F27b (D-F11-1): 5 sectores con etiquetas de sensores, la PTAP y puntos sueltos siguen siendo 5."""
         lineas, n = [], 0
-        for ln in generar(300).splitlines():
+        for ln in generate(300).splitlines():
             if ln.startswith("NODE") and n < 22:
                 partes = ln.split("\t")
                 tag = ["SENSOR_P", "PTAP_", "MP", "TANQUE_"][n % 4] + str(n)
@@ -184,11 +184,11 @@ class TestDemostracion:
         ],
     )
     def test_titulo(self, titulo, esperado):
-        texto = generar(60).replace(generar(60).splitlines()[1], titulo, 1)
+        texto = generate(60).replace(generate(60).splitlines()[1], titulo, 1)
         assert suggests_demo(read_inp(texto.encode())) is esperado
 
     def test_informe_lo_propone(self):
-        informe = build_report(generar(60).encode(), "red.inp")
+        informe = build_report(generate(60).encode(), "red.inp")
         assert informe["sugerir_demostracion"] is True
         assert informe["sectores"]["detectados"] >= 2
 
@@ -198,7 +198,7 @@ class TestAvisosDelInformePrevioF27b:
 
     def test_nombre_largo_se_recorta_con_aviso(self):
         largo = "Acueducto de prueba " + "x" * 120
-        texto = generar(60).replace(generar(60).splitlines()[1], largo, 1)
+        texto = generate(60).replace(generate(60).splitlines()[1], largo, 1)
         informe = build_report(texto.encode(), "red.inp")
         assert len(informe["nombre_sugerido"]) <= 100
         aviso = [p for p in informe["diagnostico"]["problemas"] if p["codigo"] == "NOMBRE_RECORTADO"]
@@ -207,11 +207,11 @@ class TestAvisosDelInformePrevioF27b:
         assert informe["apto"]
 
     def test_nombre_corto_sin_aviso(self):
-        informe = build_report(generar(60).encode(), "red.inp")
+        informe = build_report(generate(60).encode(), "red.inp")
         assert all(p["codigo"] != "NOMBRE_RECORTADO" for p in informe["diagnostico"]["problemas"])
 
     def test_cota_cero_en_todos_los_nudos(self, tmp_path):
-        wn = read_inp(generar(60).encode()).wn
+        wn = read_inp(generate(60).encode()).wn
         for j in wn.junction_name_list:
             wn.get_node(j).elevation = 0.0
         import wntr
@@ -265,7 +265,7 @@ class TestCierreRapido:
         from api.services import shutdown
 
         monkeypatch.setattr(shutdown, "BASE_CACHE_DIR", str(tmp_path / "cache"))
-        texto = generar(120, paso_hidraulico="0:15")
+        texto = generate(120, hydraulic_step="0:15")
         texto = texto.replace("[OPTIONS]", "[OPTIONS]\n Quality AGE", 1)
         texto = re.sub(r"(?im)^\s*Duration\s+.*$", " Duration 72:00", texto)
         ruta = tmp_path / "red.inp"

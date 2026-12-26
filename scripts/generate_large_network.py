@@ -1,17 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Red sintética grande para medir tiempos (paso 0 de F27).
+Large synthetic network for timing (step 0 of F27).
 
-Imita la forma de la red de demostración ``cerete_demo_v10`` del usuario, que
-no está en el repositorio (ODbL): unos 5.000 nodos en EPSG:9377 sobre
-Cereté, tuberías cortadas por válvulas de aislamiento modeladas como enlaces
-(cada válvula agrega un nudo), cinco sectores declarados en ``[TAGS]``
-(``Z1``…``Z5``), un embalse, un tanque, patrón horario y paso hidráulico de
-5 min. Es obra propia y determinista (semilla fija): no contiene datos reales.
+It imitates the shape of the user's demo network ``cerete_demo_v10``, which is not in the
+repository (ODbL): about 5,000 nodes in EPSG:9377 over Cereté, pipes split by isolation
+valves modelled as links (each valve adds a node), five sectors declared in ``[TAGS]``
+(``Z1``…``Z5``), a reservoir, a tank, an hourly pattern and a 5 min hydraulic step. It is
+our own, deterministic work (fixed seed): it holds no real data.
 
-Uso::
+Usage::
 
-    PYTHONPATH=src:. python -m scripts.generar_red_grande --nodos 5000 --salida /tmp/red_5000.inp
+    PYTHONPATH=src:. python -m scripts.generate_large_network --nodos 5000 --salida /tmp/red_5000.inp
 """
 
 from __future__ import annotations
@@ -23,33 +22,33 @@ from pathlib import Path
 
 from pyproj import Transformer
 
-CENTRO_LONLAT = (-75.7924, 8.8842)  # Cereté
-PASO_M = 60.0
+CENTER_LONLAT = (-75.7924, 8.8842)  # Cereté
+STEP_M = 60.0
 
 
-def generar(nodos_objetivo: int = 5000, semilla: int = 27, paso_hidraulico: str = "0:05") -> str:
-    """Texto ``.inp`` de una red malla-árbol con válvulas en serie (≈ 41 % de nudos base, 59 % de válvulas)."""
-    rnd = random.Random(semilla)
+def generate(target_nodes: int = 5000, seed: int = 27, hydraulic_step: str = "0:05") -> str:
+    """``.inp`` text of a mesh-tree network with valves in series (≈ 41 % base nodes, 59 % from valves)."""
+    rnd = random.Random(seed)
     a_9377 = Transformer.from_crs(4326, 9377, always_xy=True)
-    cx, cy = a_9377.transform(*CENTRO_LONLAT)
-    # Proporciones de la red del usuario: 4.981 nodos, 2.753 tuberías, 2.918 válvulas.
-    base = max(16, int(nodos_objetivo * 2063 / 4981))
-    lado = max(4, int(math.sqrt(base)))
-    filas = max(4, base // lado)
+    cx, cy = a_9377.transform(*CENTER_LONLAT)
+    # Proportions of the user's network: 4,981 nodes, 2,753 pipes, 2,918 valves.
+    base = max(16, int(target_nodes * 2063 / 4981))
+    side = max(4, int(math.sqrt(base)))
+    rows = max(4, base // side)
     coords: dict[str, tuple[float, float]] = {}
-    for f in range(filas):
-        for c in range(lado):
-            coords[f"J{f}_{c}"] = (cx + (c - lado / 2) * PASO_M, cy + (f - filas / 2) * PASO_M)
-    # Árbol de expansión (todas las horizontales de la fila 0 y las verticales) más lazos aleatorios
-    aristas: list[tuple[str, str]] = []
-    for f in range(filas):
-        for c in range(lado):
-            if c + 1 < lado and (f == 0 or rnd.random() < 0.35):
-                aristas.append((f"J{f}_{c}", f"J{f}_{c + 1}"))
-            if f + 1 < filas:
-                aristas.append((f"J{f}_{c}", f"J{f + 1}_{c}"))
-    valvulas_objetivo = int(nodos_objetivo * 2918 / 4981)
-    prob_valvula = min(1.0, valvulas_objetivo / max(1, len(aristas)))
+    for f in range(rows):
+        for c in range(side):
+            coords[f"J{f}_{c}"] = (cx + (c - side / 2) * STEP_M, cy + (f - rows / 2) * STEP_M)
+    # Spanning tree (every horizontal of row 0 and the verticals) plus random loops
+    edges: list[tuple[str, str]] = []
+    for f in range(rows):
+        for c in range(side):
+            if c + 1 < side and (f == 0 or rnd.random() < 0.35):
+                edges.append((f"J{f}_{c}", f"J{f}_{c + 1}"))
+            if f + 1 < rows:
+                edges.append((f"J{f}_{c}", f"J{f + 1}_{c}"))
+    target_valves = int(target_nodes * 2918 / 4981)
+    valve_prob = min(1.0, target_valves / max(1, len(edges)))
     junctions: list[str] = []
     pipes: list[str] = []
     valves: list[str] = []
@@ -57,38 +56,38 @@ def generar(nodos_objetivo: int = 5000, semilla: int = 27, paso_hidraulico: str 
     for n, (x, y) in coords.items():
         elev = 12.0 + 3.0 * math.sin(x / 900.0) + 2.0 * math.cos(y / 700.0)
         junctions.append(f" {n}\t{elev:.2f}\t{rnd.uniform(0.02, 0.12):.4f}\tP1")
-        zona = 1 + min(4, int((x - (cx - lado / 2 * PASO_M)) / (lado * PASO_M) * 5))
-        tags.append(f"NODE\t{n}\tZ{zona}")
+        zone = 1 + min(4, int((x - (cx - side / 2 * STEP_M)) / (side * STEP_M) * 5))
+        tags.append(f"NODE\t{n}\tZ{zone}")
     vcount = 0
-    for i, (a, b) in enumerate(aristas):
+    for i, (a, b) in enumerate(edges):
         diam = rnd.choice([75, 100, 150]) if i % 9 else rnd.choice([200, 250, 300])
-        largo = PASO_M
-        if rnd.random() < prob_valvula:
+        length = STEP_M
+        if rnd.random() < valve_prob:
             vcount += 1
             vn = f"VN{vcount:05d}"
-            xa, ya = coords[a]
+            xa, already = coords[a]
             xb, yb = coords[b]
-            coords[vn] = (xa + (xb - xa) * 0.1, ya + (yb - ya) * 0.1)
+            coords[vn] = (xa + (xb - xa) * 0.1, already + (yb - already) * 0.1)
             elev = 12.0 + 3.0 * math.sin(coords[vn][0] / 900.0) + 2.0 * math.cos(coords[vn][1] / 700.0)
             junctions.append(f" {vn}\t{elev:.2f}\t0\t")
             valves.append(f" VA{vcount:05d}\t{a}\t{vn}\t{diam}\tTCV\t0\t0")
-            pipes.append(f" P{i + 1:05d}\t{vn}\t{b}\t{largo * 0.9:.1f}\t{diam}\t130\t0\tOpen")
+            pipes.append(f" P{i + 1:05d}\t{vn}\t{b}\t{length * 0.9:.1f}\t{diam}\t130\t0\tOpen")
         else:
-            pipes.append(f" P{i + 1:05d}\t{a}\t{b}\t{largo:.1f}\t{diam}\t130\t0\tOpen")
-    # Embalse y tanque en los extremos, unidos por tuberías troncales
-    rx, ry = cx - (lado / 2 + 3) * PASO_M, cy
-    tx, ty = cx + (lado / 2 + 3) * PASO_M, cy
+            pipes.append(f" P{i + 1:05d}\t{a}\t{b}\t{length:.1f}\t{diam}\t130\t0\tOpen")
+    # Reservoir and tank at the ends, joined by trunk mains
+    rx, ry = cx - (side / 2 + 3) * STEP_M, cy
+    tx, ty = cx + (side / 2 + 3) * STEP_M, cy
     coords["EMB1"] = (rx, ry)
     coords["TQ1"] = (tx, ty)
-    medio = filas // 2
-    pipes.append(f" PT1\tEMB1\tJ{medio}_0\t300\t400\t130\t0\tOpen")
-    pipes.append(f" PT2\tTQ1\tJ{medio}_{lado - 1}\t300\t300\t130\t0\tOpen")
-    patron = " ".join(
+    mean_value = rows // 2
+    pipes.append(f" PT1\tEMB1\tJ{mean_value}_0\t300\t400\t130\t0\tOpen")
+    pipes.append(f" PT2\tTQ1\tJ{mean_value}_{side - 1}\t300\t300\t130\t0\tOpen")
+    pattern = " ".join(
         f"{v:.2f}"
         for v in (0.5, 0.45, 0.4, 0.4, 0.5, 0.8, 1.2, 1.5, 1.4, 1.2, 1.1, 1.1)
         + (1.2, 1.1, 1.0, 1.0, 1.1, 1.3, 1.5, 1.4, 1.2, 0.9, 0.7, 0.6)
     )
-    lineas = [
+    lines = [
         "[TITLE]",
         f"Red sintética grande de demostración ({len(coords)} nodos) — generada por Aquality para medir tiempos",
         "",
@@ -112,11 +111,11 @@ def generar(nodos_objetivo: int = 5000, semilla: int = 27, paso_hidraulico: str 
         *tags,
         "",
         "[PATTERNS]",
-        f" P1\t{patron}",
+        f" P1\t{pattern}",
         "",
         "[TIMES]",
         " Duration\t24:00",
-        f" Hydraulic Timestep\t{paso_hidraulico}",
+        f" Hydraulic Timestep\t{hydraulic_step}",
         " Pattern Timestep\t1:00",
         " Report Timestep\t1:00",
         "",
@@ -131,17 +130,17 @@ def generar(nodos_objetivo: int = 5000, semilla: int = 27, paso_hidraulico: str 
         "[END]",
         "",
     ]
-    return "\n".join(lineas)
+    return "\n".join(lines)
 
 
 def main() -> None:
-    """Escribe la red en ``--salida``."""
-    p = argparse.ArgumentParser(description=__doc__)
+    """Writes the network to ``--salida``."""
+    p = argparse.ArgumentParser(description="Red sintética grande para medir tiempos (paso 0 de F27).")
     p.add_argument("--nodos", type=int, default=5000)
     p.add_argument("--paso", default="0:05", help="Paso hidráulico (h:mm)")
     p.add_argument("--salida", type=Path, required=True)
     a = p.parse_args()
-    a.salida.write_text(generar(a.nodos, paso_hidraulico=a.paso), encoding="utf-8")
+    a.salida.write_text(generate(a.nodos, hydraulic_step=a.paso), encoding="utf-8")
 
 
 if __name__ == "__main__":

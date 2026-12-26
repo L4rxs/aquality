@@ -214,10 +214,10 @@ class TestEnlaceReutilizado:
 
 class TestMigracion:
     def test_revision_de_la_semilla(self):
-        from scripts import migraciones as mig
+        from scripts import migrations as mig
 
         # Las fases siguientes agregan revisiones encima (F25: 0003, F26: 0004); 0002 sigue en la cadena
-        cadena = set(mig.revisiones_conocidas())
+        cadena = set(mig.known_revisions())
         assert "0002_enlace_visita_reimprimible" in cadena and mig.revision_head() in cadena
         with SessionLocal() as db:
             assert db.execute(
