@@ -17,7 +17,7 @@ class NetworkBase(BaseModel):
 
 
 class NetworkOut(NetworkBase):
-    """Output schema for the networks read from the database."""
+    """Esquema de salida para Redes recuperados de la DB."""
 
     id: int
     created_at: datetime | None = None
