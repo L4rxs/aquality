@@ -203,7 +203,7 @@ def lockouts(user: dict[str, Any]) -> dict[str, Any]:
 
     The counters live in Redis and belong to the whole installation. With several
     organizations, an admin only sees those of their own accounts; those of IPs and of
-    non-existent users cannot be attributed to an organization and are hidden (``ip_visibles``
+    non-existent users cannot be attributed to an organization and are hidden (``visible_ips``
     is False). S0, P0-02.
     """
     counters = sessions.login_counters()

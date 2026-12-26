@@ -9,7 +9,7 @@ Rules:
 - Only real measurements are read (`telemetry_averages`, aggregates of the `valido` readings
   of `telemetry_raw`). Gaps are never filled and simulation results are never mixed in: an
   hour without a reading is ``None``.
-- Without sensors, the response says so (``sin_datos`` and ``mensaje``); there are no example
+- Without sensors, the response says so (``no_data`` and ``message``); there are no example
   cards.
 - The normal band comes from the current rules: minimum and maximum pressure of `audit_rules`
   for the network, and chlorine of `quality_settings`. Flow has no band: only its trend is

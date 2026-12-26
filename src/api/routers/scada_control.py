@@ -68,7 +68,7 @@ def operate_valve(
     3. Si riesgo_alto → rechazar automáticamente
     4. Si OK → pasar a pendiente_aprobacion
 
-    **Confirmación obligatoria:** `confirmar` debe ser `true`.
+    **Confirmación obligatoria:** `confirm` debe ser `true`.
 
     **Roles requeridos:** `admin`, `ingeniero`
     """

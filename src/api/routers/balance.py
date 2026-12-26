@@ -28,6 +28,6 @@ def get_nrw(
     Historial de IANC (Índice de Agua No Contabilizada).
 
     - Sin parámetro: últimos 48 registros de todas las redes.
-    - Con ``red_codigo``: últimos 24 registros de esa red.
+    - Con ``network_code``: últimos 24 registros de esa red.
     """
     return water_balance.nrw_history(db, network_code)

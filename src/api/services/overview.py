@@ -403,8 +403,8 @@ _SIMULATION_SERIES_SQL = text("""
 def simulation_series(db: Session, m_id: int) -> dict[str, Any]:
     """Total demand and minimum and average pressure per hour of the latest simulation (24 h).
 
-    It is the model, not a measurement: the response says so in ``origen`` and the interface
-    labels it "simulación". Without a simulation, ``sin_datos``.
+    It is the model, not a measurement: the response says so in ``origin`` and the interface
+    labels it "simulación". Without a simulation, ``no_data``.
     """
     rows = db.execute(_SIMULATION_SERIES_SQL, {"m": m_id}).all()
     if not rows:

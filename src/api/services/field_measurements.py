@@ -480,7 +480,7 @@ def metrics(db: Session, network_id: int) -> dict:
         "measurements": int(r[0] or 0),
         "compared": n_cmp,
         "mae_mwc": f(r[2]),
-        "rmse_mca": f(r[3]),
+        "rmse_mwc": f(r[3]),
         "bias_mwc": f(r[4]),
         "measured_nodes": int(r[5] or 0),
         "total_nodes": int(total_nodes),

@@ -404,7 +404,7 @@ class TestDatalogger:
         ).json()
         assert m["measurements"] == 2 and m["compared"] == 2
         assert m["mae_mwc"] == pytest.approx(2.0, abs=1e-3)
-        assert m["rmse_mca"] == pytest.approx((5.0) ** 0.5, abs=1e-3)
+        assert m["rmse_mwc"] == pytest.approx((5.0) ** 0.5, abs=1e-3)
         assert m["bias_mwc"] == pytest.approx(-1.0, abs=1e-3)
         assert m["measured_nodes"] == 1
         hist = client.get(

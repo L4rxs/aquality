@@ -4,7 +4,7 @@ Real progress of long tasks (F24b).
 
 Each task reports the stage it starts and the percentage done, with stages that match real work
 (reading the model, simulating, building the PDF…), never a timer. ``GET /api/v1/tasks/{id}``
-returns ``progress``, ``etapa`` and ``mensaje`` and the interface draws them in ``BarraProgreso``.
+returns ``progress``, ``stage`` and ``message`` and the interface draws them in ``ProgressBar``.
 
 It is tolerant: without a Celery task (direct call in tests) it does nothing, and a failure when
 writing the state does not interrupt the work.

@@ -17,7 +17,7 @@ Names: the internal code is derived from the name with transliteration (``Ceret√
 is added (``red_norte_2``); replacing that network is never offered. A replacement only
 happens if the user explicitly chose an existing network and typed its exact name as
 confirmation; the previous model stays in the network's version history (source
-``reemplazo``). The code is unique in the whole installation.
+``replacement``). The code is unique in the whole installation.
 """
 
 from __future__ import annotations

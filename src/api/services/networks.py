@@ -114,7 +114,7 @@ def sectors_geojson(db: Session, network_id: int) -> dict[str, Any]:
     """Active sectors of the network as a ``FeatureCollection`` (F24a).
 
     Geometry simplified to ~1 m and rounded to 6 decimals: it is for drawing the outline, not
-    for measuring. Properties: ``codigo``, ``nombre`` and ``nodos``.
+    for measuring. Properties: ``code``, ``name`` and ``nodes``.
     """
     rows = db.execute(
         text("""

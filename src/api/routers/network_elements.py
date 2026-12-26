@@ -42,14 +42,14 @@ def get_nodes(
     Nodos activos en GeoJSON, con su **confianza hidráulica** (Semana 2).
 
     Paginado (F25): sin límite total; cada página trae hasta ``limit`` y
-    ``siguiente`` es el cursor de la próxima (``null`` en la última).
+    ``next`` es el cursor de la próxima (``null`` en la última).
 
-    - `nivel` 0–3 y `nivel_confianza` (topologia, simulado,
+    - `level` 0–3 y `confidence_level` (topologia, simulado,
       calibrado_facturacion, validado_campo). `confianza_calculada=false` si
       aún no se evaluó (se informa como N0, sin evidencia evaluada).
-    - `presion_min_estimada` / `presion_max_estimada`: banda Monte Carlo
-      p05–p95 en `hora_referencia` (supuestos en GET /network-elements/confidence/summary).
-    - `ultima_validacion` y `delta_mca` de la última medición de campo.
+    - `estimated_min_pressure` / `estimated_max_pressure`: banda Monte Carlo
+      p05–p95 en `reference_hour` (supuestos en GET /network-elements/confidence/summary).
+    - `last_validation` y `delta_mwc` de la última medición de campo.
     """
     return svc.nodes(db, network_id, levels, limit, offset, after)
 
@@ -140,7 +140,7 @@ def get_node_series(
 ) -> dict[str, Any]:
     """
     Serie horaria REAL de presión y demanda simuladas del nodo (simulation_results),
-    últimas `horas` horas hasta la simulación más reciente. Lista vacía si no hay
+    últimas `hours` horas hasta la simulación más reciente. Lista vacía si no hay
     simulaciones; nunca se rellenan huecos con valores estimados.
     """
     return svc.node_series(db, network_id, node_id, hours)
@@ -171,8 +171,8 @@ def get_pipes(
 ) -> dict[str, Any]:
     """
     Enlaces de la red en GeoJSON (LineString), con filtros por red, material y
-    tipo. Paginado por cursor (F25): ``siguiente`` es el id para pedir la
-    próxima página. `estado_inicial` de válvulas y bombas es el real del `.inp` activo
+    tipo. Paginado por cursor (F25): ``next`` es el id para pedir la
+    próxima página. `initial_status` de válvulas y bombas es el real del `.inp` activo
     (leído con WNTR); la base no lo guarda y nunca se inventa.
     """
     return svc.pipes(db, network_id, material, type, limit, after)

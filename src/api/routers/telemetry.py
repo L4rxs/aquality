@@ -133,6 +133,6 @@ def sensors_summary(
 ) -> dict[str, Any]:
     """Tarjetas de sensor: último valor, serie horaria de 24 h, tendencia y estado frente a la banda normal.
 
-    Solo mediciones reales; sin sensores responde ``sin_datos`` con el motivo, nunca series de ejemplo.
+    Solo mediciones reales; sin sensores responde ``no_data`` con el motivo, nunca series de ejemplo.
     """
     return telemetry_summary.summary(db, network_id)

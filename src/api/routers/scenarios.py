@@ -83,8 +83,8 @@ def list_scenarios(
     Listar escenarios existentes para una red.
 
     **Filtros opcionales:**
-    - `estado`: 'borrador', 'simulando', 'completado', 'error'
-    - `red_codigo`: código de la red (obligatorio)
+    - `status`: 'borrador', 'simulando', 'completado', 'error'
+    - `network_code`: código de la red (obligatorio)
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """

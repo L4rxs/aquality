@@ -45,6 +45,6 @@ class ApproveRequest(BaseModel):
         max_length=200,
         description=(
             "F6: frase escrita por quien aprueba un candidato sin validación de campo. "
-            "Si llega, debe ser exactamente la de `frase_confirmacion` del detalle."
+            "Si llega, debe ser exactamente la de `confirmation_phrase` del detalle."
         ),
     )

@@ -142,5 +142,5 @@ def test_the_map_style_only_reads_attributes_that_the_tiles_have():
     style = STYLES.read_text(encoding="utf-8")
     read = set(re.findall(r'\["get", "(\w+)"\]', style))
     # The pressures only travel in the tiles of the demo mode; the rest comes with the simulation
-    assert read - NODES - PIPES <= {"avg_pressure", "current_pressure", "presion_prom", "presion_actual"}
+    assert read - NODES - PIPES <= {"avg_pressure", "current_pressure"}
     assert set(re.findall(r'"source-layer": "(\w+)"', style)) == {"mvt_nodes", "mvt_pipes"}

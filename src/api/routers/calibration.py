@@ -130,10 +130,10 @@ def calibration_detail(
     factores aplicados y limitados, todos los nodos ajustados con su ubicación
     (para el mapa) y si se puede aprobar.
 
-    - `obsoleto`: el modelo activo cambió después de generar el candidato (no se
+    - `is_obsolete`: el modelo activo cambió después de generar el candidato (no se
       puede aprobar; hay que recalibrar).
-    - `requiere_frase`: candidato sin validación de campo; para aprobarlo hay
-      que escribir `frase_confirmacion`.
+    - `requires_phrase`: candidato sin validación de campo; para aprobarlo hay
+      que escribir `confirmation_phrase`.
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
@@ -152,7 +152,7 @@ def model_versions(
     Modelo activo (SHA-256 y fecha del archivo) y cada aprobación que lo
     reemplazó, con quién aprobó, cuándo, con qué validación y el respaldo del
     modelo anterior. Hasta F11 (tabla `model_versions`) la historia sale de
-    `calibraciones` aprobadas: una carga manual del `.inp` no aparece aquí.
+    `calibrations` aprobadas: una carga manual del `.inp` no aparece aquí.
     """
     return svc.versions(db, network_id)
 

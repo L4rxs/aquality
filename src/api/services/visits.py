@@ -350,7 +350,7 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def group_nearby(items: list[dict], radius_m: float = GROUPING_RADIUS_M) -> tuple[list[dict], int]:
     """F27b: each suggestion (already ordered by evidence) absorbs those within ``radius_m``.
 
-    The one that stays keeps its score and lists in ``cercanos`` the grouped nodes with their
+    The one that stays keeps its score and lists in ``nearby`` the grouped nodes with their
     distance, so the crew knows that measurement also covers them. Without coordinates nothing is
     grouped.
     """
@@ -1142,7 +1142,7 @@ def current_links(db: Session, plan_id: int) -> list[int]:
 def renew_link(db: Session, plan_id: int, day_count: int, user_id: int | None) -> dict:
     """
     "Generar enlace nuevo": revokes every current link of the plan and creates one. Returns the
-    new link with `revocados` (ids). It does not commit the transaction.
+    new link with `revoked` (ids). It does not commit the transaction.
     """
     _open_plan(db, plan_id)
     revoked_count = [

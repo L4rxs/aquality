@@ -225,14 +225,14 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
         text("""
             SELECT
                 COUNT(DISTINCT node_id) as total_nodes,
-                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as nodos_mejoran,
+                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as improved_nodes,
                 COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc <= 0) -
-                    COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as nodos_leve,
+                    COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as mild_nodes,
                 -- Crítico = caída de CAIDA_CRITICA_OPERACION (auditoria_reglas), marcada al simular
                 COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as critical_nodes,
-                MIN(pressure_delta_mwc) as delta_min,
-                MAX(pressure_delta_mwc) as delta_max,
-                ROUND(AVG(pressure_delta_mwc)::numeric, 2) as delta_promedio
+                MIN(pressure_delta_mwc) as min_delta,
+                MAX(pressure_delta_mwc) as max_delta,
+                ROUND(AVG(pressure_delta_mwc)::numeric, 2) as mean_delta
             FROM scenario_results
             WHERE scenario_id = :id
         """),

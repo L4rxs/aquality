@@ -158,7 +158,7 @@ async def handle_domain(request: Request, exc: DomainError) -> JSONResponse:
 
 
 async def handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422 from pydantic validation, with the fields in `errores`."""
+    """422 from pydantic validation, with the fields in `errors`."""
     message, fields = describe_validation(list(exc.errors()))
     return problem(request, 422, message, errors=fields)
 

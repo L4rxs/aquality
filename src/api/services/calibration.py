@@ -470,7 +470,7 @@ def approve(
     """Promotes the candidate to active model and enqueues the interactive re-simulation.
 
     The rejections of ``approve_calibration`` (404, 409, 422) are returned with their code. If
-    the broker does not answer, the approval is already recorded and ``simulacion_task_id`` is
+    the broker does not answer, the approval is already recorded and ``simulation_task_id`` is
     None.
     """
     from api.tasks.calibration import ApprovalError, approve_calibration

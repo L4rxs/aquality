@@ -243,10 +243,10 @@ def change_password(
 def list_lockouts(current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """
     Contadores de intentos fallidos de login vigentes, por IP y por usuario
-    (Redis). `bloqueado` indica que alcanzó el máximo y responde 429 hasta que
-    venza `segundos_restantes` o un admin lo levante. Solo `admin`. Si la
+    (Redis). `is_locked` indica que alcanzó el máximo y responde 429 hasta que
+    venza `remaining_seconds` o un admin lo levante. Solo `admin`. Si la
     instalación tiene varias organizaciones, solo las cuentas de la propia
-    (`ip_visibles` es false).
+    (`visible_ips` es false).
     """
     return svc.lockouts(current_user)
 
