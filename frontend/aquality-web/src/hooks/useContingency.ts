@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { progresoDeTarea } from "@/components/estado/BarraProgreso";
+import { progresoDeTarea } from "@/components/status/ProgressBar";
 import {
   PLAZOS_MS,
   describirErrorEspera,
@@ -10,7 +10,7 @@ import {
   reintentarSiTransitorio,
   retrasoReintento,
   usePlazoEspera,
-} from "@/lib/tareas/espera";
+} from "@/lib/tasks/wait";
 
 /**
  * Contingency mode (E0m). The backend simulates the failure on a copy of the active

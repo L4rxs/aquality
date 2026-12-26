@@ -4,12 +4,12 @@ import { render, screen } from "@testing-library/react";
 import MapReadout from "./MapReadout";
 import { useUIStore } from "@/store/uiStore";
 
-let ruta = "/mapa";
+let ruta = "/map";
 vi.mock("next/navigation", () => ({ usePathname: () => ruta }));
 
 describe("MapReadout (F27b)", () => {
   beforeEach(() => {
-    ruta = "/mapa";
+    ruta = "/map";
   });
 
   it("por debajo de la z13 avisa que solo se dibujan las troncales", () => {

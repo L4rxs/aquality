@@ -6,7 +6,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import type { ColeccionTuberias, TuberiaCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtNum } from "@/lib/format";
-import { encuadrarTrasMargenes, verticesDe } from "@/lib/maplibre/capas";
+import { encuadrarTrasMargenes, verticesDe } from "@/lib/maplibre/layers";
 
 export type PipelineInfo = TuberiaCierre;
 

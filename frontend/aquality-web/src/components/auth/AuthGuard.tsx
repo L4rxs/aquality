@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import MarcaCarga from "@/components/brand/MarcaCarga";
+import MarcaCarga from "@/components/brand/BrandLoader";
 import React, { useEffect, useState } from "react";
 import { ServerCrash } from "lucide-react";
 import { apiClient, irAlLogin, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
-import CambioPasswordInicial from "./CambioPasswordInicial";
+import CambioPasswordInicial from "./InitialPasswordChange";
 
 type Estado = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
 

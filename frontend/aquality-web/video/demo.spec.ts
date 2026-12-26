@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { test, expect, type Page } from "@playwright/test";
-import { esperarFormularioLogin } from "../e2e/apoyo/login";
+import { esperarFormularioLogin } from "../e2e/support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F24b · Video de demostración (≈ 2 min, 1920×1080). Se graba en el PC del usuario,

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, test } from "@playwright/test";
-import { llenarLogin } from "./apoyo/login";
+import { llenarLogin } from "./support/login";
 
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
@@ -19,7 +19,7 @@ test("pérdidas por tramo: se rechaza el tramo con un camino sin medir", async (
     await page.route("https://basemaps.cartocdn.com/**", (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: 8, sources: {}, layers: [] }) })
     );
-  await page.goto("/balance");
+  await page.goto("/water-balance");
   await llenarLogin(page, USER, PASS);
   await page.waitForURL(/\/balance/);
   const networks = (await (await page.request.get(`${API}/api/v1/redes/`)).json()) as { id: number; codigo: string }[];

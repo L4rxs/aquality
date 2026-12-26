@@ -38,39 +38,39 @@ const GROUPS: ModuleGroup[] = [
     label: "Operación",
     modules: [
       { path: "/overview", name: "Centro de operaciones", description: "Estado general", icon: OperationsCenterIcon },
-      { path: "/mapa", name: "Mapa", description: "Red, presiones y alertas", icon: MapIcon },
-      { path: "/telemetria", name: "Telemetría", description: "Sensores y señales", icon: TelemetryIcon },
+      { path: "/map", name: "Mapa", description: "Red, presiones y alertas", icon: MapIcon },
+      { path: "/telemetry", name: "Telemetría", description: "Sensores y señales", icon: TelemetryIcon },
       { path: "/stumpy", name: "Anomalías", description: "Patrones raros en las series", icon: AnomaliesIcon },
       { path: "/nhits", name: "Pronóstico", description: "Demanda esperada", icon: ForecastIcon },
-      { path: "/escenarios", name: "Escenarios", description: "Simular ¿y si…?", icon: ScenariosIcon },
+      { path: "/scenarios", name: "Escenarios", description: "Simular ¿y si…?", icon: ScenariosIcon },
       { path: "/watermain", name: "Cierres", description: "Cortes y zonas afectadas", icon: ShutdownsIcon },
       { path: "/contingency", name: "Contingencias", description: "Si falla una bomba o la captación", icon: ContingencyIcon },
-      { path: "/telecontrol", name: "Telecontrol", description: "Órdenes de válvulas", icon: RemoteControlIcon },
+      { path: "/remote-control", name: "Telecontrol", description: "Órdenes de válvulas", icon: RemoteControlIcon },
     ],
   },
   {
     id: "field",
     label: "Campo",
     modules: [
-      { path: "/visitas", name: "Visitas", description: "Planes de medición", icon: VisitsIcon },
-      { path: "/campo", name: "Campo", description: "Lecturas en terreno", icon: FieldWorkIcon },
+      { path: "/visits", name: "Visitas", description: "Planes de medición", icon: VisitsIcon },
+      { path: "/field", name: "Campo", description: "Lecturas en terreno", icon: FieldWorkIcon },
     ],
   },
   {
     id: "management",
     label: "Gestión",
     modules: [
-      { path: "/balance", name: "Balance", description: "Agua que se pierde", icon: WaterBalanceIcon },
-      { path: "/calidad", name: "Calidad", description: "Cloro y edad del agua", icon: WaterQualityIcon },
-      { path: "/reportes", name: "Reportes", description: "Informes en PDF", icon: ReportsIcon },
+      { path: "/water-balance", name: "Balance", description: "Agua que se pierde", icon: WaterBalanceIcon },
+      { path: "/quality", name: "Calidad", description: "Cloro y edad del agua", icon: WaterQualityIcon },
+      { path: "/reports", name: "Reportes", description: "Informes en PDF", icon: ReportsIcon },
     ],
   },
   {
     id: "model",
     label: "Modelo",
     modules: [
-      { path: "/calibracion", name: "Calibración", description: "Modelo y mediciones", icon: CalibrationIcon },
-      { path: "/auditoria", name: "Auditoría", description: "Diseños y norma", icon: AuditIcon },
+      { path: "/calibrations", name: "Calibración", description: "Modelo y mediciones", icon: CalibrationIcon },
+      { path: "/audits", name: "Auditoría", description: "Diseños y norma", icon: AuditIcon },
     ],
   },
 ];
@@ -79,10 +79,10 @@ const GROUPS: ModuleGroup[] = [
 export function groupsForRole(role: string | undefined): ModuleGroup[] {
   const administration: Module[] = [];
   if (role === "admin" || role === "ingeniero")
-    administration.push({ path: "/firma", name: "Firma", description: "Firma de documentos", icon: SignatureIcon });
+    administration.push({ path: "/signatures", name: "Firma", description: "Firma de documentos", icon: SignatureIcon });
   if (role === "admin") {
-    administration.push({ path: "/usuarios", name: "Usuarios", description: "Personas y roles", icon: UsersIcon });
-    administration.push({ path: "/accesos", name: "Accesos", description: "Ingresos y bloqueos", icon: AccessIcon });
+    administration.push({ path: "/users", name: "Usuarios", description: "Personas y roles", icon: UsersIcon });
+    administration.push({ path: "/access-logs", name: "Accesos", description: "Ingresos y bloqueos", icon: AccessIcon });
   }
   return administration.length
     ? [...GROUPS, { id: "administration", label: "Administración", modules: administration }]
@@ -91,7 +91,7 @@ export function groupsForRole(role: string | undefined): ModuleGroup[] {
 
 /** Module of the current route ("/" is the map). */
 export function moduleForPath(pathname: string, groups: ModuleGroup[]): Module | null {
-  const path = pathname === "/" ? "/mapa" : pathname;
+  const path = pathname === "/" ? "/map" : pathname;
   for (const g of groups) {
     const m = g.modules.find((x) => path === x.path || path.startsWith(`${x.path}/`));
     if (m) return m;

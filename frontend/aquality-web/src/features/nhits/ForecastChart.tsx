@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useColoresTema } from "@/lib/coloresTema";
+import { useColoresTema } from "@/lib/themeColors";
 import React, { useMemo } from "react";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";

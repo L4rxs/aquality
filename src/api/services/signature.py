@@ -189,7 +189,7 @@ _PUBLIC_COLUMNS = (
     "signature_hash, signed_pdf_sha256, base_pdf_sha256, signed_at, voided_at, void_reason, replaces_id, "
     "replaced_by_id, created_at, signer_id, statement"
 )
-# F27b: /firma shows the visible identifier (AUD-…, REP-…), not the sequential number
+# F27b: /signatures shows the visible identifier (AUD-…, REP-…), not the sequential number
 _VISIBLE_ID = (
     "CASE type WHEN 'dictamen_auditoria' "
     "THEN (SELECT ar.public_id FROM audit_runs ar WHERE ar.id = reference_id) "

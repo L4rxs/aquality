@@ -3,7 +3,7 @@
 Field visit plans prepared from the office (F12).
 
 There is no offline app (PLAN_MAESTRO §1.2): the office chooses what to measure and where, the
-crew does it and the reading is recorded in /campo against the plan.
+crew does it and the reading is recorded in /field against the plan.
 
 - Suggestions with their reason, all from evidence stored in the database:
     * N0/N1 confidence and width of the Monte Carlo band (node_confidence);
@@ -96,7 +96,7 @@ def public_base_url() -> str:
 def link_url(token: str) -> str:
     # The token goes in the fragment: the browser does not send it to the server and it does not end up in the logs of
     # Caddy or the API.
-    return f"{public_base_url()}/visita#t={token}"
+    return f"{public_base_url()}/visit#t={token}"
 
 
 def hash_token(token: str) -> str:
@@ -752,7 +752,7 @@ def _readings(db: Session, plan_id: int) -> dict[str, dict]:
 
 
 # F24d (D-M2b-1, D-M2b-2): name for people of each alert type (the same as
-# frontend/aquality-web/src/hooks/useAlertasActivas.ts, NOMBRE_TIPO); never the internal code.
+# frontend/aquality-web/src/hooks/useActiveAlerts.ts, NOMBRE_TIPO); never the internal code.
 ALERT_TYPE_NAME = {
     "presion_baja": "Presión baja",
     "presion_alta": "Presión alta",

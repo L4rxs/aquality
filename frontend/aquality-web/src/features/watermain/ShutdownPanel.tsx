@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import type { ProgresoTarea } from "@/components/estado/BarraProgreso";
+import type { ProgresoTarea } from "@/components/status/ProgressBar";
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import ShutdownSelector from "./ShutdownSelector";
@@ -11,7 +11,7 @@ import type { FaseCierre } from "@/hooks/useShutdownAnalysis";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
 import { fmtFechaHoraCompleta, selloColombia } from "@/lib/format";
-import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import { OcupadoEnLinea } from "@/components/status/Busy";
 
 type ShutdownPanelProps = {
   /** Red sobre la que se analiza (la de la barra superior); null mientras carga */

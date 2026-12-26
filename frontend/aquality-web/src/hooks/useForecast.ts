@@ -4,7 +4,7 @@ import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import type { PuntoSerie } from "@/hooks/useNodosRed";
+import type { PuntoSerie } from "@/hooks/useNetworkNodes";
 
 export type HistoricoPoint = {
   timestamp: string;

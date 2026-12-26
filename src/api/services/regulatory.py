@@ -18,7 +18,7 @@ Rules it uses:
 - `CAIDA_CRITICA_OPERACION` and `CAIDA_RIESGO_TELECONTROL` (scenario 'operacion', migration
   025): pressure drops of the scenarios and the remote control.
 - `VALIDACION_DELTA_ADVERTENCIA` and `VALIDACION_DELTA_ALARMA` (scenario 'operacion',
-  migration 026, F6): |measured − simulated| of the field validation (/campo, confidence
+  migration 026, F6): |measured − simulated| of the field validation (/field, confidence
   layer and field summary). They used to be fixed at 2 and 5 mwc in the frontend.
 
 Without an applicable rule (no population recorded, inactive rule or no value) it returns

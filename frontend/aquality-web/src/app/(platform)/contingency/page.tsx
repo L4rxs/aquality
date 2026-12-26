@@ -2,14 +2,14 @@
 "use client";
 
 import ModulePanel from "@/components/layout/ModulePanel";
-import ErrorConReintento from "@/components/ErrorConReintento";
-import BarraProgreso from "@/components/estado/BarraProgreso";
+import ErrorConReintento from "@/components/ErrorWithRetry";
+import BarraProgreso from "@/components/status/ProgressBar";
 import FailureForm from "@/features/contingency/FailureForm";
 import ContingencyResults from "@/features/contingency/ContingencyResults";
 import ContingencyMapOverlay from "@/features/contingency/ContingencyMapOverlay";
 import { useContingency } from "@/hooks/useContingency";
-import { useRedObligatoria } from "@/hooks/useRedObligatoria";
-import { useUsuarioActual } from "@/hooks/useUsuarioActual";
+import { useRedObligatoria } from "@/hooks/useRequiredNetwork";
+import { useUsuarioActual } from "@/hooks/useCurrentUser";
 
 /** Contingency mode (E0m): what happens if a pump, an intake, a tank or a pipe fails. */
 export default function ContingencyPage() {

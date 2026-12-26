@@ -2,10 +2,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import type { Anomalia } from "@/hooks/useAnomalias";
+import type { Anomalia } from "@/hooks/useAnomalies";
 import type { TimelineEvent } from "@/hooks/useTimeline";
 import { fmtHour, timeAgo } from "@/lib/format";
-import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
+import { nombreTipoAlerta } from "@/hooks/useActiveAlerts";
 
 const VENTANA_MS = 24 * 60 * 60 * 1000;
 

@@ -3,8 +3,8 @@
 
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
-import { useAnomalias, Anomalia } from "@/hooks/useAnomalias";
-import { useEstadoIA, SIN_SENSORES_DETECCION } from "@/hooks/useEstadoIA";
+import { useAnomalias, Anomalia } from "@/hooks/useAnomalies";
+import { useEstadoIA, SIN_SENSORES_DETECCION } from "@/hooks/useAiStatus";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
 import { fmtNum } from "@/lib/format";
@@ -14,7 +14,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import maplibregl from "maplibre-gl";
 import { AlertTriangle, AlertOctagon, Info, RefreshCw } from "lucide-react";
-import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import { OcupadoEnLinea } from "@/components/status/Busy";
 
 // Dashboard STUMPY (Anomalías). F5: solo sobre telemetría real; sin sensores
 // suficientes se dice "Sin datos de sensores" y no se muestra ninguna alerta.

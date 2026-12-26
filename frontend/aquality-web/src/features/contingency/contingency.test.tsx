@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore } from "@/store/mapStore";
-import { crearEnvoltorio } from "@/test/utilidades";
+import { crearEnvoltorio } from "@/test/utilities";
 import type { ContingencyResult } from "@/hooks/useContingency";
 import ContingencyResults, { hoursAndMinutes } from "./ContingencyResults";
 import FailureForm from "./FailureForm";

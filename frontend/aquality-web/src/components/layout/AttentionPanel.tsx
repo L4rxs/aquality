@@ -2,8 +2,8 @@
 import React, { useId, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import ErrorConReintento from "@/components/ErrorConReintento";
-import { OcupadoBloque } from "@/components/estado/Ocupado";
+import ErrorConReintento from "@/components/ErrorWithRetry";
+import { OcupadoBloque } from "@/components/status/Busy";
 import type { AttentionItem, AttentionLevel, useModuleAttention } from "@/hooks/useModuleAttention";
 import { DEMO_MODE } from "@/lib/demo";
 import { timeAgo } from "@/lib/format";

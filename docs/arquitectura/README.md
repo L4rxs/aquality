@@ -19,7 +19,7 @@ flowchart LR
 
     ing -- "prepara visitas, cierres,<br/>calibra, audita" --> aq
     ger -- "indicadores y reportes" --> aq
-    cua -- "plan en el celular (enlace),<br/>lecturas en /campo" --> aq
+    cua -- "plan en el celular (enlace),<br/>lecturas en /field" --> aq
     modelos -- "carga de redes" --> aq
     fact -- "calibración" --> aq
     scada -. "telemetría real" .-> aq
@@ -114,6 +114,6 @@ importan FastAPI y lanzan `DomainError`, que la API responde en RFC 9457
 
 Next.js 16 + React 19, TanStack Query (datos del servidor) y Zustand (estado de la
 interfaz), MapLibre GL con teselas de Martin, ECharts. La lógica de datos vive en
-`src/hooks/`; las esperas de tareas largas usan `src/lib/tareas/espera.ts` (reintento
+`src/hooks/`; las esperas de tareas largas usan `src/lib/tasks/wait.ts` (reintento
 solo de errores transitorios, plazo y "Reintentar"). Tests unitarios con Vitest y E2E
 con Playwright.

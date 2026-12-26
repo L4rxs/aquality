@@ -107,7 +107,7 @@ el botón principal, nunca como fondo de grandes superficies ni con degradados o
 
 - Íconos de interfaz: [Lucide](https://lucide.dev), trazo de 1,5–2 px, en `fg-muted`.
   Íconos hidráulicos propios (tanque, embalse, válvula, bomba, hidrante, sensor) en
-  `src/lib/maplibre/iconosHidraulicos.ts`.
+  `src/lib/maplibre/hydraulicIcons.ts`.
 - Capturas: siempre de la plataforma real con la red de demostración o datos de prueba,
   tema oscuro por defecto, sin retoques de color. Se guardan en
   [`docs/assets/capturas/`](../assets/capturas/).

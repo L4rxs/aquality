@@ -53,31 +53,31 @@ class TestProxyWithoutKeepAliveRace:
 class TestTaskWaitsInTheFrontend:
     WAITS = [
         "src/hooks/useShutdownAnalysis.ts",
-        "src/hooks/useCalibracion.ts",
-        "src/hooks/useAuditoria.ts",
-        "src/hooks/useReportes.ts",
-        "src/hooks/useVisitas.ts",
+        "src/hooks/useCalibrations.ts",
+        "src/hooks/useAudits.ts",
+        "src/hooks/useReports.ts",
+        "src/hooks/useVisits.ts",
         # F25: the wait of a network load moved to the "Añadir red" hook
-        "src/hooks/useImportacionRed.ts",
+        "src/hooks/useNetworkImport.ts",
     ]
 
     @pytest.mark.parametrize("file", WAITS)
     def test_every_wait_uses_the_shared_policy(self, file):
         source = (FRONT / file).read_text(encoding="utf-8")
-        assert "@/lib/tareas/espera" in source, file
+        assert "@/lib/tasks/wait" in source, file
         # Explicit deadline: no open-ended wait
         assert "PLAZOS_MS." in source, file
 
     def test_the_screens_offer_a_retry(self):
         for file in (
             "src/features/watermain/ShutdownResults.tsx",
-            "src/features/calibracion/CalibracionPanel.tsx",
-            "src/features/auditoria/AuditoriaPanel.tsx",
-            "src/features/reportes/ReportesPanel.tsx",
-            "src/features/visitas/VisitasPanel.tsx",
+            "src/features/calibrations/CalibrationPanel.tsx",
+            "src/features/audits/AuditPanel.tsx",
+            "src/features/reports/ReportsPanel.tsx",
+            "src/features/visits/VisitsPanel.tsx",
         ):
             assert "ErrorConReintento" in (FRONT / file).read_text(encoding="utf-8"), file
-        assert "min-h-[44px]" in (FRONT / "src/components/ErrorConReintento.tsx").read_text(encoding="utf-8")
+        assert "min-h-[44px]" in (FRONT / "src/components/ErrorWithRetry.tsx").read_text(encoding="utf-8")
 
     def test_there_are_unit_tests_for_502_and_timeout(self):
         trial = (FRONT / "src/hooks/useShutdownAnalysis.test.tsx").read_text(encoding="utf-8")

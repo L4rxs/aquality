@@ -5,7 +5,7 @@
 import type { OverviewData } from "@/hooks/useOverviewDashboard";
 import type { TimelineEvent } from "@/hooks/useTimeline";
 import type { ForecastResponse } from "@/hooks/useForecast";
-import type { RedDisponible } from "@/hooks/useRedes";
+import type { RedDisponible } from "@/hooks/useNetworks";
 import { DEMO_REDES, getDemoNetwork } from "./networkDemo";
 
 const haceMin = (min: number) => new Date(Date.now() - min * 60000).toISOString();

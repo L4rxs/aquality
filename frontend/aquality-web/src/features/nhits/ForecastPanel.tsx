@@ -10,7 +10,7 @@ import ForecastChart from "./ForecastChart";
 import MetricTile from "@/components/scada/MetricTile";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Activity, Brain, ShieldAlert, Cpu } from "lucide-react";
-import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import { OcupadoEnLinea } from "@/components/status/Busy";
 
 // ForecastPanel — Fase 5 (R13, R23)
 export default function ForecastPanel() {

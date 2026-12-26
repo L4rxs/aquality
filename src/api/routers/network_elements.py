@@ -103,7 +103,7 @@ def pressure_thresholds(
     colorear los nodos; sin regla (`value` null) no se marca ninguno.
 
     F6: también los de validación de campo (`validation`: |medido − simulado|
-    que se marca ▲ y ■ en /campo y en la capa de confianza).
+    que se marca ▲ y ■ en /field y en la capa de confianza).
     """
     svc.require_network(db, network_id)
     regulatory = RegulatoryService(db)
@@ -123,7 +123,7 @@ def pressure_status(
     """
     Estado de presión de la red según la última simulación (paso 0 de F9): las
     alertas agrupadas vigentes de F5 con su conteo y sus nodos, y los umbrales
-    de `audit_rules`. Es la única fuente del panel de `/mapa`, del contador de
+    de `audit_rules`. Es la única fuente del panel de `/map`, del contador de
     la barra superior y de los ■/▲ de presión en el mapa.
     """
     svc.require_network(db, network_id)

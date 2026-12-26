@@ -4,11 +4,11 @@
 import React from "react";
 import TopBar from "@/components/layout/TopBar";
 import { useOverviewDashboard, useSeriesSimulacion } from "@/hooks/useOverviewDashboard";
-import { useAlertasActivas } from "@/hooks/useAlertasActivas";
-import AlertasAgrupadas from "./components/AlertasAgrupadas";
-import { useAnomalias } from "@/hooks/useAnomalias";
-import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoRed, useRedes } from "@/hooks/useRedes";
+import { useAlertasActivas } from "@/hooks/useActiveAlerts";
+import AlertasAgrupadas from "./components/GroupedAlerts";
+import { useAnomalias } from "@/hooks/useAnomalies";
+import { useBalanceHidrico } from "@/hooks/useWaterBalance";
+import { useCodigoRed, useRedes } from "@/hooks/useNetworks";
 import { useTimeline } from "@/hooks/useTimeline";
 import Link from "next/link";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
@@ -54,7 +54,7 @@ export default function OverviewDashboard() {
             <h1 className="text-lg font-bold">Aún no hay redes cargadas</h1>
             <p className="mt-1.5 text-fg-muted">Añada la primera red hidráulica para ver aquí su estado.</p>
             <Link
-              href="/anadir-red"
+              href="/add-network"
               className="mt-4 inline-flex h-11 items-center rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
             >
               Añadir red hidráulica

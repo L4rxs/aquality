@@ -417,7 +417,7 @@ class TestValidationThresholdsInAuditRules:
 
 class TestScreen:
     def test_view_and_link_in_the_bar(self):
-        assert (FRONT / "app" / "(platform)" / "calibracion" / "page.tsx").exists()
+        assert (FRONT / "app" / "(platform)" / "calibrations" / "page.tsx").exists()
         # F24b: the modules live in the launcher catalogue, which the top bar uses
         layer = FRONT / "components" / "layout"
         tb = (layer / "TopBar.tsx").read_text(encoding="utf-8")

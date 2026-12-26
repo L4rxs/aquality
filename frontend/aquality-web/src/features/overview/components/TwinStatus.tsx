@@ -126,10 +126,10 @@ export function TwinStatus({ data }: { data: OverviewData }) {
 }
 
 const ACCIONES = [
-  { href: "/escenarios", label: "Simular un escenario" },
+  { href: "/scenarios", label: "Simular un escenario" },
   { href: "/watermain", label: "Analizar un cierre" },
-  { href: "/telecontrol", label: "Maniobra de válvulas" },
-  { href: "/reportes", label: "Reporte SSPD" },
+  { href: "/remote-control", label: "Maniobra de válvulas" },
+  { href: "/reports", label: "Reporte SSPD" },
 ];
 
 /** Accesos directos a las tareas del turno. */
@@ -138,7 +138,7 @@ export function ShiftActions() {
     <nav aria-label="Acciones de turno" className="flex flex-1 flex-col gap-2.5 rounded-lg bg-surface-card px-4 pt-3 pb-4">
       <h2 className="mb-0.5 text-lg font-bold">Acciones de turno</h2>
       <Link
-        href="/mapa"
+        href="/map"
         className="flex h-[52px] items-center justify-between rounded-md bg-fg px-4 text-base font-bold text-surface-base transition-colors hover:bg-fg/90"
       >
         Abrir el mapa

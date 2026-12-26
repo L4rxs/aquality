@@ -109,7 +109,7 @@ def _alerts(db: Session, module: str, network_id: int | None, origins: list[str]
 
 
 def _map(db: Session, network_id: int | None) -> AttentionItem | None:
-    return _alerts(db, "mapa", network_id, ["simulacion", "manual"])
+    return _alerts(db, "map", network_id, ["simulacion", "manual"])
 
 
 def _anomalies(db: Session, network_id: int | None) -> AttentionItem | None:
@@ -142,7 +142,7 @@ def _telemetry(db: Session, network_id: int | None) -> AttentionItem | None:
     ).all()
     sensors = [(s, n.name) for n in networks for s in telemetry_summary.summary(db, n.id)["sensors"]]
     if not sensors:
-        return AttentionItem(module="telemetria", level="no_data", message="Sin datos de sensores")
+        return AttentionItem(module="telemetry", level="no_data", message="Sin datos de sensores")
     out_of_band = [s for s in sensors if s[0]["status"] in ("bajo", "alto")]
     out_of_band.sort(key=lambda s: s[0]["status"] != "bajo")
     offline = [s for s in sensors if s[0]["status"] == "sin_conexion"]
@@ -150,7 +150,7 @@ def _telemetry(db: Session, network_id: int | None) -> AttentionItem | None:
     if not pending:
         return None
     return AttentionItem(
-        module="telemetria",
+        module="telemetry",
         level="alarm" if pending[0][0]["status"] == "bajo" else "warning",
         count=len(pending),
         message=_count_text(len(pending), "sensor fuera de banda", "sensores fuera de banda")
@@ -178,7 +178,7 @@ def _remote_control(db: Session, network_id: int | None) -> AttentionItem | None
     if not rows:
         return None
     return AttentionItem(
-        module="telecontrol",
+        module="remote-control",
         level="warning" if rows[0].high_risk else "notice",
         count=rows[0].total,
         message=_count_text(rows[0].total, "orden por decidir", "órdenes por decidir"),
@@ -222,7 +222,7 @@ def _visits(db: Session, network_id: int | None) -> AttentionItem | None:
         return None
     overdue, total = rows[0].overdue, rows[0].total
     return AttentionItem(
-        module="visitas",
+        module="visits",
         level="warning" if overdue else "notice",
         count=total,
         message=_count_text(total, "visita vencida sin cerrar", "visitas vencidas sin cerrar")
@@ -258,7 +258,7 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
         return None
     pending = rows[0].total
     return AttentionItem(
-        module="calibracion",
+        module="calibrations",
         level="notice",
         count=pending,
         message=_count_text(pending, "modelo calibrado por aprobar", "modelos calibrados por aprobar"),
@@ -293,7 +293,7 @@ def _flow_zones(db: Session, network_id: int | None) -> AttentionItem | None:
             return None
         chosen.sort(key=lambda x: -abs(x[0]["last_24h"]["loss_lps"] or 0.0))
         return AttentionItem(
-            module="balance",
+            module="water-balance",
             level=level,
             count=len(chosen),
             message=_count_text(len(chosen), one, many),
@@ -336,7 +336,7 @@ def _water_quality(db: Session, network_id: int | None) -> AttentionItem | None:
     ).scalar_one()
     if has_results:
         return None
-    return AttentionItem(module="calidad", level="no_data", message="Sin datos de cloro residual")
+    return AttentionItem(module="quality", level="no_data", message="Sin datos de cloro residual")
 
 
 def _signature(db: Session, _network_id: int | None) -> AttentionItem | None:
@@ -353,7 +353,7 @@ def _signature(db: Session, _network_id: int | None) -> AttentionItem | None:
         return None
     pending = rows[0].total
     return AttentionItem(
-        module="firma",
+        module="signatures",
         level="notice",
         count=pending,
         message=_count_text(pending, "documento por firmar", "documentos por firmar"),
@@ -370,15 +370,15 @@ class Check(NamedTuple):
 
 
 CHECKS: tuple[Check, ...] = (
-    Check("mapa", EVERYONE, _map),
-    Check("telemetria", EVERYONE, _telemetry),
+    Check("map", EVERYONE, _map),
+    Check("telemetry", EVERYONE, _telemetry),
     Check("stumpy", EVERYONE, _anomalies),
-    Check("telecontrol", ENGINEERING, _remote_control),
-    Check("visitas", FIELD_WORK, _visits),
-    Check("calibracion", ENGINEERING, _calibration),
-    Check("balance", EVERYONE, _flow_zones),
-    Check("calidad", MANAGEMENT, _water_quality),
-    Check("firma", ENGINEERING, _signature),
+    Check("remote-control", ENGINEERING, _remote_control),
+    Check("visits", FIELD_WORK, _visits),
+    Check("calibrations", ENGINEERING, _calibration),
+    Check("water-balance", EVERYONE, _flow_zones),
+    Check("quality", MANAGEMENT, _water_quality),
+    Check("signatures", ENGINEERING, _signature),
 )
 
 

@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import ShutdownMapOverlay from "@/features/watermain/ShutdownMapOverlay";
 import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
-import { useRedObligatoria } from "@/hooks/useRedObligatoria";
+import { useRedObligatoria } from "@/hooks/useRequiredNetwork";
 
 // Panel interactivo cargado en el cliente (usa window para el borrador imprimible)
 const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel"), {

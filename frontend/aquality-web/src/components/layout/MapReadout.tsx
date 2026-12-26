@@ -15,7 +15,7 @@ export default function MapReadout() {
   const cursorCoords = useUIStore((s) => s.cursorCoords);
   const mapZoom = useUIStore((s) => s.mapZoom);
 
-  const enMapa = pathname === "/mapa";
+  const enMapa = pathname === "/map";
 
   return (
     <div

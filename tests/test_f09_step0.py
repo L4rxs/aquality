@@ -7,7 +7,7 @@ Step 0 of F9 — fixes of the F6 + F12 check on the user's PC.
 2. Times in America/Bogota: the API sends the dates with an offset (TIMESTAMP columns without a
    zone are taken as UTC) and the PDFs show Colombian time; `src/lib/format.ts` always converts
    to Colombia.
-3. `/mapa`: a single source (`/network-elements/pressure-status`) for the panel, the counter and the ■/▲ of
+3. `/map`: a single source (`/network-elements/pressure-status`) for the panel, the counter and the ■/▲ of
    the map: the grouped alerts of F5 and RegulatoryService.
 5. Reasons without "sin banda Monte Carlo" when the point has a band, and with no repeated texts.
 6. PDF of the plan: "Por qué se mide" at 8 pt without repeating or cutting, and nodes without
@@ -46,13 +46,13 @@ class TestMapLayers:
         layers = [
             FRONT / "features" / p
             for p in (
-                "mapa/HydraulicMap.tsx",
-                "mapa/hooks/useAnomaliesLayer.ts",
+                "map/HydraulicMap.tsx",
+                "map/hooks/useAnomaliesLayer.ts",
                 "watermain/ShutdownMapOverlay.tsx",
-                "calibracion/CalibracionMapOverlay.tsx",
-                "visitas/VisitasMapOverlay.tsx",
-                "auditoria/HallazgosLayer.tsx",
-                "confianza/ConfianzaLayer.tsx",
+                "calibrations/CalibrationMapOverlay.tsx",
+                "visits/VisitsMapOverlay.tsx",
+                "audits/FindingsLayer.tsx",
+                "confidence/ConfidenceMapLayer.tsx",
             )
         ]
         for path in layers:
@@ -63,10 +63,10 @@ class TestMapLayers:
     def test_overlays_use_the_shared_hook_with_a_group(self):
         for p in (
             "watermain/ShutdownMapOverlay.tsx",
-            "calibracion/CalibracionMapOverlay.tsx",
-            "visitas/VisitasMapOverlay.tsx",
-            "auditoria/HallazgosLayer.tsx",
-            "confianza/ConfianzaLayer.tsx",
+            "calibrations/CalibrationMapOverlay.tsx",
+            "visits/VisitsMapOverlay.tsx",
+            "audits/FindingsLayer.tsx",
+            "confidence/ConfidenceMapLayer.tsx",
         ):
             code = (FRONT / "features" / p).read_text(encoding="utf-8")
             assert "useCapaGeoJSON(" in code, p
@@ -74,14 +74,14 @@ class TestMapLayers:
             assert "map.addLayer(" not in code, f"{p} agrega capas fuera del módulo común"
 
     def test_layers_module_defines_ordered_slots_and_beforeId(self):
-        code = (FRONT / "lib" / "maplibre" / "capas.ts").read_text(encoding="utf-8")
+        code = (FRONT / "lib" / "maplibre" / "layers.ts").read_text(encoding="utf-8")
         assert re.search(r'ORDEN_RANURAS: GrupoCapa\[\] = \["red", "resultados", "simbolos", "herramientas"\]', code)
         assert "map.addLayer(spec, RANURAS[grupo])" in code
         # Synchronous ■/▲ shapes (without waiting for an image to load)
         assert "getImageData" in code and "registrarFormas" in code
 
     def test_network_on_style_load_and_base_map_without_reload_on_mount(self):
-        code = (FRONT / "features" / "mapa" / "HydraulicMap.tsx").read_text(encoding="utf-8")
+        code = (FRONT / "features" / "map" / "HydraulicMap.tsx").read_text(encoding="utf-8")
         assert 'map.on("style.load"' in code
         assert "agregarCapa(map, filterToApply" in code and '"red")' in code
         assert "mapaBaseAplicado.current === baseMap" in code
@@ -89,9 +89,9 @@ class TestMapLayers:
         assert "diff: false" in code
 
     def test_icons_no_longer_register_separate_shapes(self):
-        # F24a: iconGenerator.ts became iconosHidraulicos.ts; ■/▲ are still only in capas.ts
+        # F24a: iconGenerator.ts became hydraulicIcons.ts; ■/▲ are still only in layers.ts
         assert not (FRONT / "lib" / "maplibre" / "iconGenerator.ts").exists()
-        code = (FRONT / "lib" / "maplibre" / "iconosHidraulicos.ts").read_text(encoding="utf-8")
+        code = (FRONT / "lib" / "maplibre" / "hydraulicIcons.ts").read_text(encoding="utf-8")
         assert "square-sdf" not in code and "triangle-sdf" not in code
 
     def test_tiles_up_to_z14(self):
@@ -100,8 +100,8 @@ class TestMapLayers:
         assert code.count("...LIMITES_TESELAS") == 2
 
     def test_layers_e2e_exists(self):
-        e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "capas-mapa.spec.ts").read_text(encoding="utf-8")
-        for screen in ("/mapa", "/watermain", "/calibrations", "/visits"):
+        e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "map-layers.spec.ts").read_text(encoding="utf-8")
+        for screen in ("/map", "/watermain", "/calibrations", "/visits"):
             assert screen in e2e
         assert "requestfailed" in e2e and "comprobarOrden" in e2e
 
@@ -278,10 +278,10 @@ class TestPressureStatus:
         )
 
     def test_map_uses_the_same_source(self):
-        panel = (FRONT / "features" / "mapa" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
+        panel = (FRONT / "features" / "map" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
         assert "useEstadoPresion" in panel and "querySourceFeatures" not in panel
         assert "useEstadoPresion" in (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
-        layer = (FRONT / "features" / "mapa" / "hooks" / "useAnomaliesLayer.ts").read_text(encoding="utf-8")
+        layer = (FRONT / "features" / "map" / "hooks" / "useAnomaliesLayer.ts").read_text(encoding="utf-8")
         assert "estadoPresion?.bajo_minimo.nodos" in layer and "estadoPresion?.sobre_maximo.nodos" in layer
 
 
@@ -377,7 +377,7 @@ class TestPlanPdf:
             ],
         }
         pdf = generate_plan_pdf(
-            plan, [], {"url": "https://ejemplo/visita#t=x", "expires_at": "2026-12-01T00:00:00+00:00"}, "prueba"
+            plan, [], {"url": "https://ejemplo/visit#t=x", "expires_at": "2026-12-01T00:00:00+00:00"}, "prueba"
         )
         path = tmp_path / "plan.pdf"
         path.write_bytes(pdf)

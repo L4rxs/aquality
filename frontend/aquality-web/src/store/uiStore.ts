@@ -48,7 +48,7 @@ type UIState = {
 // Store global para controlar la UI y los metadatos geográficos (R7: Zustand obligatorio)
 export const useUIStore = create<UIState>((set) => ({
   isSidebarExpanded: false,
-  activeModule: "/mapa",
+  activeModule: "/map",
   cursorCoords: null,
   mapZoom: 13.0,
   activeRedId: 1,

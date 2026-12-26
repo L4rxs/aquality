@@ -9,7 +9,7 @@ F12 — Preparing field visits from the office.
   sketch and QR to the online link.
 - Read-only link: token limited to the plan, with an expiry, revocable, in access_logs and with
   access to nothing else (see also the cross-cutting F2 test).
-- Readings in /campo against the plan, and closing with what was covered, what is pending and the
+- Readings in /field against the plan, and closing with what was covered, what is pending and the
   change in confidence. Roles: ingeniero/admin edit, operador reads.
 - "Hecho cuando": a 15-point plan is created, printed and closed with its readings, and the
   confidence summary reflects the nodes in N3.
@@ -592,7 +592,7 @@ class TestExpectedPressure:
             r = visit_tasks.simulate_visit_plan.run(plan["id"])
         finally:
             scenario._get_base_inp_path = real
-        assert r["status"] == "error"
+        assert r["estado"] == "error"
         with SessionLocal() as db:
             d = svc.plan_detail(db, plan["id"])
         assert d["simulation"]["status"] == "error"
@@ -622,7 +622,7 @@ class TestLink:
         r = client.post(f"/api/v1/visits/plans/{a['id']}/links", headers=_h(tokens["ingeniero"]), json={"days": 2})
         assert r.status_code == 201
         e = r.json()
-        assert e["url"].endswith(f"/visita#t={e['token']}") and len(e["token"]) >= 40
+        assert e["url"].endswith(f"/visit#t={e['token']}") and len(e["token"]) >= 40
         # Only the hash is stored
         with SessionLocal() as db:
             row = db.execute(text("SELECT token_sha256 FROM visit_plan_links WHERE id = :i"), {"i": e["id"]}).scalar()
@@ -877,7 +877,7 @@ class TestReadingsAndClosing:
         token = r.headers["x-visit-link"].split("#t=")[1]
         assert len(client.post("/api/v1/visits/link", json={"token": token}).json()["points"]) == 15
 
-        # Readings: 14 by the operador in /campo, transcribed at the simulated time
+        # Readings: 14 by the operador in /field, transcribed at the simulated time
         op = _h(tokens["operador"])
         for p in d["points"][:14]:
             t = _simulated_hour(network_id, p["node_id"]) + timedelta(minutes=10)
@@ -968,7 +968,7 @@ class TestScriptAndFrontend:
         script = (ROOT / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")
         step3 = script[script.index("## Paso 3") : script.index("## Paso 4")]
         i_plan = step3.find("Preparar la visita en `/visits`")
-        i_reading = step3.find("Registrar la lectura en `/campo`")
+        i_reading = step3.find("Registrar la lectura en `/field`")
         assert -1 < i_plan < i_reading
         assert "Sin simulación para esa hora" in step3 and "Imprimir hoja (PDF)" in step3
         assert "Cerrar plan" in step3
@@ -977,11 +977,11 @@ class TestScriptAndFrontend:
 
     def test_screens_and_link(self):
         fe = ROOT / "frontend" / "aquality-web" / "src"
-        assert (fe / "app" / "(platform)" / "visitas" / "page.tsx").exists()
-        public = fe / "app" / "(publico)" / "visita" / "page.tsx"
+        assert (fe / "app" / "(platform)" / "visits" / "page.tsx").exists()
+        public = fe / "app" / "(public)" / "visit" / "page.tsx"
         assert public.exists()
         # The public page uses neither the session nor the API client
-        code = "".join(p.read_text(encoding="utf-8") for p in (fe / "features" / "visitas").glob("VisitaPublica*.tsx"))
+        code = "".join(p.read_text(encoding="utf-8") for p in (fe / "features" / "visits").glob("PublicVisit*.tsx"))
         assert code and "apiClient" not in code and "AuthGuard" not in code
         assert 'credentials: "omit"' in code
         # F24b: the link is in the catalogue of the module launcher, used by the top bar

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import { asApiError } from "@/lib/api/errors";
 import AqualityLogo from "@/components/brand/AqualityLogo";
-import { destinoInterno } from "@/lib/destinoInterno";
+import { destinoInterno } from "@/lib/internalDestination";
 
 // Capacidades reales del producto (ver PRODUCT.md), con el motor que las respalda.
 const CAPACIDADES = [

@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import BarraProgreso, { type ProgresoTarea } from "@/components/estado/BarraProgreso";
+import BarraProgreso, { type ProgresoTarea } from "@/components/status/ProgressBar";
 import React, { useMemo } from "react";
 import { Check, Layers } from "lucide-react";
 import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtInt, fmtNum } from "@/lib/format";
-import ErrorConReintento from "@/components/ErrorConReintento";
-import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import ErrorConReintento from "@/components/ErrorWithRetry";
+import { OcupadoEnLinea } from "@/components/status/Busy";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;

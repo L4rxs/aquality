@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { progresoDeTarea } from "@/components/estado/BarraProgreso";
+import { progresoDeTarea } from "@/components/status/ProgressBar";
 import { describeApiError } from "@/lib/api/errors";
 import {
   PLAZOS_MS,
@@ -11,7 +11,7 @@ import {
   reintentarSiTransitorio,
   retrasoReintento,
   usePlazoEspera,
-} from "@/lib/tareas/espera";
+} from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
 // "Analizar un cierre" (/watermain) — F4: todo el cálculo en el backend.

@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 
 import { urlAbsoluta } from "@/lib/config/runtime";
 import { DEMO_MODE } from "@/lib/demo";
-import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
+import { PREFIJO_ICONO } from "@/lib/maplibre/hydraulicIcons";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FUENTES DE DATOS (MVT)
@@ -399,7 +399,7 @@ export const nodosIconLayerSpec: maplibregl.LayerSpecification = {
 // GeoJSON de la red (memoria acotada en redes grandes, D-F11-5).
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** Tipografías del mapa (glifos propios en /mapa/glifos, ver lib/maplibre/estiloBase.ts). */
+/** Tipografías del mapa (glifos propios en /map/glyphs, ver lib/maplibre/baseStyle.ts). */
 export const FUENTES_MAPA = {
   texto: ["AtkinsonNext-Regular"],
   negrita: ["AtkinsonNext-Bold"],

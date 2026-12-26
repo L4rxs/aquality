@@ -7,13 +7,13 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 | Paso | Tema | Vista | Tiempo |
 |---|---|---|---|
 | 1 | Inicio de sesión y roles | `/login` | 2 min |
-| 2 | Red operativa y confianza N0–N3 | `/mapa` | 5 min |
-| 3 | Plan de visita desde la oficina y lectura de manómetro → N3 | `/visitas` → `/campo` | 8 min |
-| 4 | Calibración protegida por aprobación | `/calibracion` | 4 min |
-| 5 | Auditoría normativa de un diseño nuevo | `/auditoria` | 8 min |
-| 5b | Firma del dictamen por el ingeniero y aval de reglas | `/firma` | 5 min |
-| 6 | Reporte regulatorio | `/reportes` | 4 min |
-| 7 | Proyecto rechazado y verificación del dictamen | `/auditoria` + QR | 4 min |
+| 2 | Red operativa y confianza N0–N3 | `/map` | 5 min |
+| 3 | Plan de visita desde la oficina y lectura de manómetro → N3 | `/visits` → `/field` | 8 min |
+| 4 | Calibración protegida por aprobación | `/calibrations` | 4 min |
+| 5 | Auditoría normativa de un diseño nuevo | `/audits` | 8 min |
+| 5b | Firma del dictamen por el ingeniero y aval de reglas | `/signatures` | 5 min |
+| 6 | Reporte regulatorio | `/reports` | 4 min |
+| 7 | Proyecto rechazado y verificación del dictamen | `/audits` + QR | 4 min |
 | 8 | Prueba de honestidad: motor caído | cualquier vista | 3 min |
 
 ---
@@ -23,9 +23,9 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 **Infraestructura** (detalle en `docs/horizonte/ROADMAP_EVOLUCION.md`, sección "Lista de verificación de despliegue"):
 
 - [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulation_interactive`, `default` y `audit`.
-- [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/auditoria`, todas las reglas deben aparecer como **Confirmado**.
-- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?red_id=…` (desde F13 el parámetro es `red_id`; `municipio_id` todavía se acepta como alias obsoleto).
-- [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organizacion_nombre`).
+- [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/audits`, todas las reglas deben aparecer como **Confirmado**.
+- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/network-elements/confidence/recompute?network_id=…`.
+- [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organization_name`).
 - [ ] **Nombres de red (desde F13):** cada red tiene un nombre visible único en la organización. Si al actualizar había dos redes con el mismo nombre, la segunda pasó a llamarse "… (2)": revisar el selector **Red / Proyecto** antes de la reunión.
 - [ ] El mapa base carga en la sala (probar la conexión del recinto; ver el riesgo "El mapa no carga sin internet" del ROADMAP).
 
@@ -33,7 +33,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 - [ ] Una cuenta con rol `admin` para el paso 1 (la primera la crea el `init` con `ADMIN_INICIAL_USUARIO`/`ADMIN_INICIAL_PASSWORD` del `.env`).
 - [ ] Una cuenta con rol `ingeniero` para conducir la demo: el `admin` entra a **Usuarios** (enlace de la barra superior, solo para `admin`), llena **Crear usuario** (usuario, correo, nombre, rol y una contraseña inicial de al menos 10 caracteres) y se la entrega a la persona por un canal aparte. Al entrar por primera vez, la plataforma le pide cambiarla antes de mostrar cualquier dato. Desde la misma pantalla el `admin` puede desactivar una cuenta (su sesión se cierra en el acto), reactivarla o poner una contraseña temporal.
-- [ ] **Firma (paso 5b):** el perfil profesional del ingeniero que conduce la demo, cargado en `/firma` (matrícula, certificado de vigencia vigente y firma escaneada) y **validado por el `admin`** con anticipación. En una demo con datos ficticios, la matrícula y el certificado deben decir que son de prueba. Si se quiere mostrar el aval, dejarlo para hacerlo en vivo (paso 5b); si no, avalar la versión vigente de las reglas antes de la reunión. **Desde F27b la versión vigente es nueva** (revisión `0013`: separación entre hidrantes del art. 71, proyectos acoplados y tolerancias en usuarios existentes) y queda **sin aval** aunque la anterior estuviera avalada: los dictámenes nuevos lo dicen hasta que un ingeniero la avale. Los documentos ya firmados no cambian (mismo SHA-256 y misma verificación pública). Un aval se puede revocar con motivo desde `/firma`.
+- [ ] **Firma (paso 5b):** el perfil profesional del ingeniero que conduce la demo, cargado en `/signatures` (matrícula, certificado de vigencia vigente y firma escaneada) y **validado por el `admin`** con anticipación. En una demo con datos ficticios, la matrícula y el certificado deben decir que son de prueba. Si se quiere mostrar el aval, dejarlo para hacerlo en vivo (paso 5b); si no, avalar la versión vigente de las reglas antes de la reunión. **Desde F27b la versión vigente es nueva** (revisión `0013`: separación entre hidrantes del art. 71, proyectos acoplados y tolerancias en usuarios existentes) y queda **sin aval** aunque la anterior estuviera avalada: los dictámenes nuevos lo dicen hasta que un ingeniero la avale. Los documentos ya firmados no cambian (mismo SHA-256 y misma verificación pública). Un aval se puede revocar con motivo desde `/signatures`.
 
 **Archivos en el portátil** (copiar de `epanet/ejemplos/`):
 
@@ -57,7 +57,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 ## Paso 2 — Red operativa y niveles de confianza (5 min)
 
-1. En `/mapa`, abrir el selector **Red / Proyecto** de la barra superior: las redes salen de la API, no de una lista fija.
+1. En `/map`, abrir el selector **Red / Proyecto** de la barra superior: las redes salen de la API, no de una lista fija.
 2. Elegir la red de la demo.
 3. Activar **Capas → Confianza del modelo** y abrir la leyenda:
    - **N0 · Topología:** el nodo está importado, pero no tiene simulación reciente.
@@ -68,13 +68,13 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Mensaje:** la banda es el intervalo p05–p95 de un Monte Carlo que perturba la rugosidad y la demanda. Es la sensibilidad del modelo, **no una medición**, y la plataforma lo dice. La mayoría de nodos en N1 es lo esperado antes de la campaña de campo: es la forma honesta de mostrar cuánto falta por validar.
 
-## Paso 3 — Plan de visita en `/visitas` y lectura de manómetro en `/campo` → N3 (8 min)
+## Paso 3 — Plan de visita en `/visits` y lectura de manómetro en `/field` → N3 (8 min)
 
 No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.**
 
-### 3.1 Preparar la visita en `/visitas` (3 min, con usuario `ingeniero`)
+### 3.1 Preparar la visita en `/visits` (3 min, con usuario `ingeniero`)
 
-1. En `/visitas`, pulsar **Nuevo plan**, escribir un nombre y la fecha y hora previstas (hora de Colombia).
+1. En `/visits`, pulsar **Nuevo plan**, escribir un nombre y la fecha y hora previstas (hora de Colombia).
 2. Mostrar las sugerencias y **por qué** se sugiere cada punto: confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red, alertas vigentes y nodos afectados en cierres recientes. Quitar uno y agregar otro a mano.
 3. **Crear plan**. La presión esperada de cada punto es la simulación del modelo activo **a la hora de la visita** con su banda p05–p95; mientras se calcula, o si no se puede, dice "Sin simulación para esa hora" (no estima).
 4. **Imprimir hoja (PDF)**: tabla con coordenadas, presión esperada y banda, instrumento, casillas para la lectura y la hora, croquis de la red sin mapa de fondo y un QR.
@@ -82,19 +82,19 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 
 **Mensaje:** quien sabe qué medir es la oficina; el sistema dice dónde el modelo es menos confiable y por qué.
 
-### 3.2 Registrar la lectura en `/campo` contra el plan (5 min)
+### 3.2 Registrar la lectura en `/field` contra el plan (5 min)
 
-1. Desde el plan, **Registrar lecturas en /campo** (o abrir `/campo` y elegir el plan). Elegir el punto pendiente: se ve su presión esperada. Sin plan, buscar el nodo directamente.
+1. Desde el plan, **Registrar lecturas en /campo** (o abrir `/field` y elegir el plan). Elegir el punto pendiente: se ve su presión esperada. Sin plan, buscar el nodo directamente.
 2. Escribir la presión leída, la fecha y la hora reales y el código del instrumento (la cuadrilla con usuario `operador`, o la oficina transcribiendo la hoja).
 3. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
    - medido frente a simulado a esa hora y Δ en mca;
    - la transición de confianza, por ejemplo "N1 · Simulado → N3 · Validado en campo".
-4. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲** o **■** según los umbrales `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` de "Reglas normativas" (2 y 5 mca heredados, pendientes de confirmar por el ingeniero civil). La forma acompaña al color, según `DESIGN.md`.
-5. Volver a `/visitas`: el punto aparece cubierto. Con las lecturas hechas, **Cerrar plan** muestra lo cubierto, lo pendiente y cuántos nodos pasaron a N3.
+4. Volver a `/map`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲** o **■** según los umbrales `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` de "Reglas normativas" (2 y 5 mca heredados, pendientes de confirmar por el ingeniero civil). La forma acompaña al color, según `DESIGN.md`.
+5. Volver a `/visits`: el punto aparece cubierto. Con las lecturas hechas, **Cerrar plan** muestra lo cubierto, lo pendiente y cuántos nodos pasaron a N3.
 
 **Qué esperar:** el nodo sube a N3 solo si existe una simulación guardada **a la hora de la lectura**. Si no la hay, la tarjeta dice "Guardada sin comparar" y el nodo no cambia de nivel: eso también es una respuesta honesta, no un error. Un Δ grande **no se oculta**: es justamente el hallazgo que motiva calibrar.
 
-## Paso 4 — Calibración que protege `red_activa.inp` en `/calibracion` (4 min)
+## Paso 4 — Calibración que protege `red_activa.inp` en `/calibrations` (4 min)
 
 1. Hacer clic en **Calibración** en la barra superior. La barra muestra la red de la demo (no "Todas las redes"), y el panel la repite.
 2. En **Nueva calibración**, elegir el CSV de facturación real y pulsar **Subir y calibrar**. La tarea corre en Celery y el panel la sigue hasta que termina ("Calibrando en el worker…").
@@ -115,7 +115,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 
 ## Paso 5 — Auditoría normativa de un diseño nuevo (8 min)
 
-1. En `/auditoria`, pulsar **Nuevo proyecto → Diseño nuevo** y cargar `proyecto_nuevo_epsg9377.inp`.
+1. En `/audits`, pulsar **Nuevo proyecto → Diseño nuevo** y cargar `proyecto_nuevo_epsg9377.inp`.
 2. Pulsar **Diagnosticar**:
    - el sistema de coordenadas se detecta solo: **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**;
    - la red se reproyecta a WGS84 y aparece sobre el mapa con sus vértices reales (el tramo T3 es curvo);
@@ -145,19 +145,19 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 
 **Mensaje:** el proyecto se audita **aislado**. Nunca toca la red operativa ni `epanet/modelos/`. Una ampliación se acopla a una copia en memoria solo para simular.
 
-## Paso 5b — Firma del dictamen por el ingeniero y aval de reglas en `/firma` (5 min)
+## Paso 5b — Firma del dictamen por el ingeniero y aval de reglas en `/signatures` (5 min)
 
 1. En la tarjeta del resultado, el estado del dictamen dice **Pendiente de firma**; pulsar **Ir a firmar** (o **Firma** en la barra).
 2. Mostrar el texto que la plataforma presenta siempre: *"Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. La responsabilidad técnica del dictamen corresponde al ingeniero que lo firma con su matrícula profesional."*
 3. **Perfil profesional:** estado **Validado** por el administrador, matrícula, vencimiento del certificado (aviso si vence en menos de 30 días) y la finalidad del tratamiento de los datos (Ley 1581). Un perfil sin validar o con el certificado vencido no puede firmar.
-4. **Aval del conjunto de reglas** (opcional en vivo): marcar la declaración, escribir la contraseña y **Avalar versión R-…**. Explicar que el aval es de una versión: si alguien cambia una regla, la versión cambia y los dictámenes nuevos vuelven a decir "reglas sin aval profesional". El panel **Reglas normativas** de `/auditoria` muestra el aval.
+4. **Aval del conjunto de reglas** (opcional en vivo): marcar la declaración, escribir la contraseña y **Avalar versión R-…**. Explicar que el aval es de una versión: si alguien cambia una regla, la versión cambia y los dictámenes nuevos vuelven a decir "reglas sin aval profesional". El panel **Reglas normativas** de `/audits` muestra el aval.
 5. **Firmar:** en el documento pendiente, descargar el PDF para revisarlo, marcar la **declaración de responsabilidad**, escribir la contraseña (reautenticación; una contraseña equivocada no firma, y tras 5 intentos se bloquea 15 min) y **Firmar documento**. El estado pasa a **Firmado** con la huella de la firma.
 6. Descargar el PDF firmado: bloque con nombre, profesión, matrícula, firma escaneada, fecha y hora, versión de las reglas y su aval, huella SHA-256 de la firma y **QR**. Escanear el QR: la verificación pública muestra **quién firmó y con qué matrícula**.
 7. **Inmutable:** un documento firmado no se edita. Para corregirlo, **Anular y reemplazar** con motivo: el anulado queda en el historial (su QR dice que fue anulado y por cuál se reemplazó) y el reemplazo nace pendiente de firma. Todo queda en la bitácora de accesos.
 
 **Mensaje:** la plataforma calcula; la responsabilidad técnica es del ingeniero que firma con su matrícula. La firma es electrónica (Ley 527 de 1999, Decreto 2364 de 2012); la firma digital con certificado de una entidad acreditada por el ONAC está prevista sin cambiar el flujo.
 
-## Paso 6 — Reporte regulatorio en `/reportes` (4 min)
+## Paso 6 — Reporte regulatorio en `/reports` (4 min)
 
 1. Hacer clic en **Reportes** en la barra superior.
 2. Elegir la red hidráulica y pulsar **Generar reporte de los últimos 7 días**. La tarea corre en Celery y el historial se actualiza solo.
@@ -165,7 +165,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    - IANC y cloro residual con su número de registros;
    - si no hubo balance o calidad en el periodo, aparece **"Sin datos en el periodo"**, nunca un 0 %;
    - estado **Bloqueado (inmutable)** y su SHA-256;
-   - estado de firma **Pendiente de firma**: se firma en `/firma` igual que el dictamen (paso 5b); el bloque "Elaboró / Revisó" del PDF es ahora el bloque de firma.
+   - estado de firma **Pendiente de firma**: se firma en `/signatures` igual que el dictamen (paso 5b); el bloque "Elaboró / Revisó" del PDF es ahora el bloque de firma.
 4. Descargar el PDF: la descarga se verifica contra la huella registrada. Si el archivo se hubiera alterado en el servidor, no se entrega.
 
 ## Paso 7 — Proyecto rechazado y verificación del dictamen (4 min)

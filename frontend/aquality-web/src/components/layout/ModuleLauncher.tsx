@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, LayoutGrid, Search, X } from "lucide-react";
 import { useModuleAttention, type AttentionItem } from "@/hooks/useModuleAttention";
-import { MOVIMIENTO } from "@/lib/movimiento";
+import { MOVIMIENTO } from "@/lib/motion";
 import { currentShift } from "@/lib/shift";
 import AttentionPanel, { LEVEL_MARK } from "./AttentionPanel";
 import { filterGroups, type Module, type ModuleGroup } from "./modules";

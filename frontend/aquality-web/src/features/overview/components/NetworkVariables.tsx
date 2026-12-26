@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import React from "react";
 import type { OverviewData, SeriesSimulacion } from "@/hooks/useOverviewDashboard";
-import Serie from "@/components/graficas/Serie";
-import type { SectorBalance } from "@/hooks/useBalanceHidrico";
+import Serie from "@/components/charts/Series";
+import type { SectorBalance } from "@/hooks/useWaterBalance";
 import { fmtHour, fmtNum } from "@/lib/format";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 

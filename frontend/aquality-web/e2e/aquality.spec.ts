@@ -1,6 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
-import { llenarLogin } from "./apoyo/login";
+import { llenarLogin } from "./support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E2E REALES contra FastAPI (Semana 2): sin ?test=true ni mocks.
@@ -58,8 +58,8 @@ async function abrirLanzador(page: Page) {
 
 test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("1. sin sesión → login obligatorio; credenciales malas muestran error", async ({ page }) => {
-    await page.goto("/mapa");
-    await expect(page).toHaveURL(/\/login\?next=%2Fmapa/);
+    await page.goto("/map");
+    await expect(page).toHaveURL(/\/login\?next=%2Fmap(?![a-z])/);
 
     await llenarLogin(page, USER, "clave-incorrecta-e2e");
     await expect(page.getByRole("alert").filter({ hasText: "Credenciales incorrectas" })).toBeVisible();
@@ -67,7 +67,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   });
 
   test("2. login → vuelve al mapa con las redes reales del backend", async ({ page }) => {
-    await login(page, "/mapa");
+    await login(page, "/map");
     const redes = await api<Array<{ nombre: string }>>(page, "/redes/");
     expect(redes.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
 
@@ -81,7 +81,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   });
 
   test("3. telecontrol → dispositivo real → simulación previa en Celery", async ({ page }) => {
-    await login(page, "/telecontrol");
+    await login(page, "/remote-control");
     const enlaces = await api<{ features: Array<{ properties: { id: string } }> }>(
       page,
       "/red/tuberias?red_id=1&tipo=valve,pump&limit=1000"
@@ -132,7 +132,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   });
 
   test("5. campo → lectura de manómetro → medido vs simulado y nivel de confianza", async ({ page }) => {
-    await login(page, "/campo");
+    await login(page, "/field");
     const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
       page,
       "/red/nodos?red_id=1&limit=5000"
@@ -159,7 +159,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
   test("7. auditoría → ejemplo limpio en EPSG:9377 → 5 escenarios → sin hallazgos → dictamen PDF", async ({ page }) => {
     test.setTimeout(180_000);
-    await login(page, "/auditoria");
+    await login(page, "/audits");
     await page.getByRole("button", { name: "Nuevo proyecto" }).click();
     // Mismo archivo que se usa en la demostración (docs/piloto/GUION_DEMO_MINVIVIENDA.md)
     await page.setInputFiles("#aud-archivo", path.join(__dirname, "..", "..", "..", "epanet", "ejemplos", "proyecto_nuevo_epsg9377.inp"));
@@ -213,9 +213,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
   test("8. reportes → lanzador de módulos → generar en Celery → historial honesto → PDF", async ({ page }) => {
     test.setTimeout(120_000);
-    await login(page, "/mapa");
+    await login(page, "/map");
     await (await abrirLanzador(page)).getByRole("menuitem", { name: "Reportes" }).click();
-    await page.waitForURL(/\/reportes$/);
+    await page.waitForURL(/\/reports$/);
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
 
     const redes = await api<Array<{ id: number; codigo: string }>>(page, "/redes/");
@@ -251,12 +251,12 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       for (const h of await page.getByRole("navigation", { name: nav }).locator("a[href^='/']").evaluateAll(
         (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     }
-    await page.goto("/mapa");
+    await page.goto("/map");
     const menu = await abrirLanzador(page);
     await expect(menu.getByRole("menuitem", { name: "Reportes" })).toBeVisible();
     for (const h of await menu.locator("a[href^='/']").evaluateAll(
       (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
-    expect(hrefs.has("/reportes")).toBeTruthy();
+    expect(hrefs.has("/reports")).toBeTruthy();
 
     const rotos: string[] = [];
     for (const h of hrefs) {
@@ -291,9 +291,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/overview");
     // Simula el vencimiento del token de acceso (30 min): queda solo el refresh
     await context.clearCookies({ name: "access_token" });
-    await page.goto("/reportes");
+    await page.goto("/reports");
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
-    await expect(page).toHaveURL(/\/reportes$/);
+    await expect(page).toHaveURL(/\/reports$/);
     const cookies = await context.cookies();
     expect(cookies.some((c) => c.name === "access_token"), "El refresh debe fijar un acceso nuevo").toBeTruthy();
   });
@@ -398,7 +398,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // confirmación, se comprueba la frase obligatoria y se cancela.
     test.setTimeout(180_000);
     const aprobarDeVerdad = process.env.E2E_APROBAR_CALIBRACION === "1";
-    await login(page, "/calibracion");
+    await login(page, "/calibrations");
 
     // Módulo propio en el lanzador y la red concreta (sin "Todas las redes")
     await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Calibración" }))
@@ -413,7 +413,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.getByTestId("calibracion-red")).toContainText(cerete!.nombre);
 
     // 1. Subir el CSV y seguir la tarea hasta el final
-    await page.getByTestId("calibracion-csv").setInputFiles(path.join(__dirname, "fixtures", "facturacion_prueba.csv"));
+    await page.getByTestId("calibracion-csv").setInputFiles(path.join(__dirname, "fixtures", "billing_test.csv"));
     await page.getByRole("button", { name: "Subir y calibrar" }).click();
     const fin = page.getByTestId("calibracion-tarea-fin");
     const fallo = page.getByTestId("calibracion-nueva").getByRole("alert");
@@ -480,7 +480,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
   test("17. visita de campo → plan desde la oficina → PDF → enlace de solo lectura → lecturas en /campo → cierre con confianza", async ({ page, browser }) => {
     test.setTimeout(180_000);
-    await login(page, "/visitas");
+    await login(page, "/visits");
     await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Visitas" }))
       .toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
@@ -522,13 +522,13 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const fs = await import("node:fs");
     expect(fs.readFileSync(ruta!).subarray(0, 5).toString()).toBe("%PDF-");
     const url = await page.getByTestId("enlace-url").inputValue();
-    expect(url).toMatch(/\/visita#t=[\w-]{40,}$/);
+    expect(url).toMatch(/\/visit#t=[\w-]{40,}$/);
     await expect(page.getByTestId("enlaces")).toContainText(/vence/);
 
     // El enlace en un navegador SIN sesión: solo ese plan, solo lectura, sin otras pantallas
     const anonimo = await browser.newContext();
     const cel = await anonimo.newPage();
-    await cel.goto(`/visita${new URL(url).hash}`);
+    await cel.goto(`/visit${new URL(url).hash}`);
     await expect(cel.getByTestId("visita-publica")).toContainText(nombre);
     await expect(cel.getByTestId("visita-punto")).toHaveCount(3);
     expect(await cel.locator('a[href^="/"]').count()).toBe(0);
@@ -538,7 +538,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
     // Lecturas contra el plan en /campo (dos de tres puntos)
     await page.getByTestId("ir-a-campo").click();
-    await page.waitForURL(/\/campo\?red=\d+&plan=\d+/);
+    await page.waitForURL(/\/field\?red=\d+&plan=\d+/);
     const puntos = page.getByTestId("campo-plan-punto");
     await expect(puntos).toHaveCount(3);
     const d = new Date(Date.now() - 3 * 3600e3);
@@ -555,7 +555,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     }
 
     // Cierre: lo cubierto, lo pendiente y el cambio de confianza
-    await page.goto("/visitas");
+    await page.goto("/visits");
     const valor = await page.locator("#plan-elegido option", { hasText: nombre }).getAttribute("value");
     await page.locator("#plan-elegido").selectOption(valor!);
     await expect(page.getByTestId("cobertura")).toContainText("Cubiertos 2 de 3");
@@ -574,7 +574,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("16. /docs y /openapi.json cerrados: sin sesión 401, rol ingeniero 403", async ({ page }) => {
     const sinSesion = await page.request.get(`${API}/openapi.json`);
     expect(sinSesion.status()).toBe(401);
-    await login(page, "/mapa");
+    await login(page, "/map");
     for (const ruta of ["/docs", "/openapi.json", "/redoc"]) {
       const r = await page.request.get(`${API}${ruta}`);
       expect(r.status(), ruta).toBe(403);
@@ -598,7 +598,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
     // Solo /api: con frontend y API en el mismo origen (Caddy) la página sigue cargando
     await page.route(`${API}/api/**`, (route) => route.abort("connectionrefused"));
-    await page.goto("/telecontrol");
+    await page.goto("/remote-control");
     const alerta = page.getByRole("alert").filter({ hasText: "No fue posible verificar la sesión" });
     await expect(alerta).toBeVisible();
     await expect(alerta).toContainText("Sin conexión con el motor");

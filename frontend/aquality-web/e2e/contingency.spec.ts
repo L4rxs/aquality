@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, test } from "@playwright/test";
-import { llenarLogin } from "./apoyo/login";
+import { llenarLogin } from "./support/login";
 
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";

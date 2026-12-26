@@ -128,7 +128,7 @@ flowchart LR
 
 ### Operación diaria y mapa hidráulico
 
-#### Mapa interactivo (`/mapa`)
+#### Mapa interactivo (`/map`)
 Visualiza la red mediante teselas vectoriales (MVT) versionadas por modelo, con presión y nivel de confianza **N0–N3** por nodo, sectores y alertas contra la norma (Res. 0330, art. 61). Cada alerta se comunica con forma y color (`■` alarma, `▲` advertencia), leyenda automática y línea de tiempo de 24 horas.
 
 <p align="center">
@@ -150,7 +150,7 @@ El **Centro de operaciones** resume lo que requiere atención inmediata en la re
 
 ### Ingesta de modelos y análisis de cierres
 
-#### Añadir red (`/anadir-red`)
+#### Añadir red (`/add-network`)
 Cualquier archivo EPANET `.inp` pasa por un **informe previo asíncrono** antes de entrar en producción: detecta codificación, unidades, sistema de coordenadas, elementos, diagnóstico topológico y corre una simulación de prueba. Informa con claridad qué se respeta del archivo y qué no se utiliza; nada se activa sin confirmación explícita de una persona.
 
 #### Análisis de cierres (`/watermain`)
@@ -167,7 +167,7 @@ Dada una tubería, el motor localiza las **válvulas reales de aislamiento** en 
 
 ### Auditoría normativa RAS y firma profesional
 
-#### Auditoría normativa (`/auditoria`) y Firma profesional (`/firma`)
+#### Auditoría normativa (`/audits`) y Firma profesional (`/signatures`)
 Los diseños nuevos y ampliaciones se acoplan a la red existente y se evalúan en cinco escenarios frente al texto literal de la **Res. 0330 de 2017** y la **Res. 0799 de 2021**, citando el artículo exacto de cada hallazgo y calculando el **impacto incremental sobre usuarios existentes** ([ADR 0017](docs/adr/0017-impacto-incremental-sobre-usuarios-existentes.md)). El dictamen PDF lo firma un ingeniero con matrícula **COPNIA** validada, previa reautenticación, quedando sellado con huella **SHA-256**, código QR de verificación pública e inmutabilidad por retención.
 
 <table>
@@ -181,9 +181,9 @@ Los diseños nuevos y ampliaciones se acoplan a la red existente y se evalúan e
 
 ### Telemetría, campo y calibración controlada
 
-#### Telemetría (`/telemetria`), Visitas de campo (`/visitas`, `/campo`) y Calibración (`/calibracion`)
+#### Telemetría (`/telemetry`), Visitas de campo (`/visits`, `/field`) y Calibración (`/calibrations`)
 - **Telemetría:** muestra cada sensor con su serie de 24 horas, tendencia, banda normal y estado textual (`■` fuera de banda o sin conexión). Si una red no tiene sensores activos, indica **«Sin datos de sensores»** y nunca dibuja datos simulados como si fueran lecturas reales.
-- **Visitas de campo:** desde la oficina se seleccionan los puntos a medir con su justificación (incertidumbre del modelo, alertas, auditorías) y la presión esperada a la hora de la visita. La cuadrilla sale con una hoja PDF con QR y un enlace de solo lectura para celular; al volver, las lecturas registradas en `/campo` elevan la confianza del modelo.
+- **Visitas de campo:** desde la oficina se seleccionan los puntos a medir con su justificación (incertidumbre del modelo, alertas, auditorías) y la presión esperada a la hora de la visita. La cuadrilla sale con una hoja PDF con QR y un enlace de solo lectura para celular; al volver, las lecturas registradas en `/field` elevan la confianza del modelo.
 - **Calibración:** a partir del CSV de facturación del último periodo se construye un **modelo candidato separado** sin tocar el modelo activo. Solo una aprobación explícita lo promueve atómicamente, conservando cada versión anterior en un historial inmutable con su huella.
 
 <p align="center">
@@ -218,22 +218,22 @@ El seguimiento gerencial y regulatorio integra el cálculo de **IANC** frente a 
 |---|---|---|
 | Centro de operaciones | `/overview` | Resumen ejecutivo de la red: alarmas, presión, telemetría y confianza del modelo. |
 | Lanzador de módulos | barra superior, `Ctrl+K` | Acceso rápido por teclado a todos los módulos agrupados por tarea. |
-| Mapa | `/mapa` | Teselas vectoriales por versión del modelo, presión, confianza N0–N3, sectores y alertas. |
-| Añadir red | `/anadir-red` | Ingesta de cualquier `.inp` con informe previo asíncrono antes de confirmar. |
+| Mapa | `/map` | Teselas vectoriales por versión del modelo, presión, confianza N0–N3, sectores y alertas. |
+| Añadir red | `/add-network` | Ingesta de cualquier `.inp` con informe previo asíncrono antes de confirmar. |
 | Análisis de cierre | `/watermain` | Válvulas reales de aislamiento, simulación base vs. cierre (WNTR) y zona afectada. |
 | Contingencias | `/contingency` | Falla de bomba, captación, tanque o tubería: quién se queda sin agua y cuándo, reserva de los tanques, orden de restablecimiento propuesto y borrador del aviso. |
-| Escenarios | `/escenarios` | Modificaciones virtuales de la red y comparación de presiones. |
-| Telecontrol | `/telecontrol` | Registro de órdenes con simulación previa y rechazo por riesgo (sin actuación física sobre OT/SCADA). |
-| Telemetría | `/telemetria` | Series de 24 h por sensor, banda normal y estado; sin lecturas muestra «Sin datos de sensores». |
-| Visitas de campo | `/visitas`, `/visita` | Puntos sugeridos, banda de presión esperada, hoja PDF con QR y enlace público de solo lectura. |
-| Campo | `/campo` | Captura de lecturas de manómetro y *data logger*; medido contra simulado. |
-| Calibración | `/calibracion` | CSV de facturación, modelo candidato, aprobación explícita e historial de versiones. |
-| Auditoría normativa | `/auditoria` | Diseños nuevos y ampliaciones en cinco escenarios contra RAS, con dictamen PDF firmado y QR. |
-| Firma profesional | `/firma` | Perfil COPNIA validado, firma de dictámenes/reportes, anulación con reemplazo y aval de reglas. |
-| Balance y calidad | `/balance`, `/calidad` | Indicador IANC y simulación de cloro residual / edad del agua. |
-| Reportes regulatorios | `/reportes` | Reporte semanal en PDF, firmado e inmutable, con huella SHA-256. |
+| Escenarios | `/scenarios` | Modificaciones virtuales de la red y comparación de presiones. |
+| Telecontrol | `/remote-control` | Registro de órdenes con simulación previa y rechazo por riesgo (sin actuación física sobre OT/SCADA). |
+| Telemetría | `/telemetry` | Series de 24 h por sensor, banda normal y estado; sin lecturas muestra «Sin datos de sensores». |
+| Visitas de campo | `/visits`, `/visit` | Puntos sugeridos, banda de presión esperada, hoja PDF con QR y enlace público de solo lectura. |
+| Campo | `/field` | Captura de lecturas de manómetro y *data logger*; medido contra simulado. |
+| Calibración | `/calibrations` | CSV de facturación, modelo candidato, aprobación explícita e historial de versiones. |
+| Auditoría normativa | `/audits` | Diseños nuevos y ampliaciones en cinco escenarios contra RAS, con dictamen PDF firmado y QR. |
+| Firma profesional | `/signatures` | Perfil COPNIA validado, firma de dictámenes/reportes, anulación con reemplazo y aval de reglas. |
+| Balance y calidad | `/water-balance`, `/quality` | Indicador IANC y simulación de cloro residual / edad del agua. |
+| Reportes regulatorios | `/reports` | Reporte semanal en PDF, firmado e inmutable, con huella SHA-256. |
 | IA (opcional) | `/stumpy`, `/nhits` | Anomalías y pronóstico **solo con telemetría real**; sin sensores muestra «Sin datos de sensores». |
-| Accesos | `/accesos` | Bitácora de auditoría y desbloqueo de accesos (solo `admin`). |
+| Accesos | `/access-logs` | Bitácora de auditoría y desbloqueo de accesos (solo `admin`). |
 
 ---
 
@@ -357,7 +357,7 @@ Aquality aplica un modelo de **defensa en profundidad con fronteras de confianza
 ```mermaid
 flowchart LR
     req["Solicitud HTTP / WS<br/>(Cookie httpOnly + JWT)"] --> caddy["Caddy TLS<br/>HSTS · sin Server"]
-    caddy -- "/tiles/*" --> fauth["forward_auth<br/>/api/v1/auth/teselas"]
+    caddy -- "/tiles/*" --> fauth["forward_auth<br/>/api/v1/auth/tiles"]
     fauth -- "200 OK (org/red autorizada)" --> martin["Martin MVT"]
     fauth -- "401 / 403" --> rechazo["Bloqueado antes<br/>de tocar Martin"]
 
@@ -374,7 +374,7 @@ flowchart LR
 |---|---|
 | **Perímetro y red** | Solo Caddy expone los puertos `80`/`443` con TLS automático y cabeceras defensivas (`HSTS`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). PostgreSQL, Valkey/Redis, Martin, SeaweedFS y workers quedan aislados en la red interna. |
 | **Identidad y sesiones** | Token de acceso de 30 minutos y *refresh token* rotativo en cookie `httpOnly`, revocables en Valkey/Redis. Límite de intentos de login por IP y por usuario (`429` con `Retry-After`). Usuarios de organizaciones inactivas reciben `401`. |
-| **Autorización (RBAC)** | `require_role([...])` obligatorio en todo endpoint no público, verificado por una prueba transversal sobre todas las rutas. Rutas públicas estrictamente acotadas: `/health`, `/auth/login`, `/auditoria/verificar/{huella}` y `POST /visitas/enlace` (solo con token vigente). `/docs`, `/redoc`, `/openapi.json` y `/accesos` exigen rol `admin`. |
+| **Autorización (RBAC)** | `require_role([...])` obligatorio en todo endpoint no público, verificado por una prueba transversal sobre todas las rutas. Rutas públicas estrictamente acotadas: `/health`, `/auth/login`, `/audits/verify/{fingerprint}`, `/auditoria/verificar/{huella}` (la dirección impresa en los códigos QR) y `POST /visits/link` (solo con token vigente). `/docs`, `/redoc`, `/openapi.json` y `/access-logs` exigen rol `admin`. |
 | **Aislamiento multi-tenant (RLS)** | PostgreSQL *Row-Level Security* ([ADR 0016](docs/adr/0016-organizaciones-y-rls.md)) con rol `aquality_rls` (sin `BYPASSRLS`) y modo por defecto **`cerrado`**: si una ruta o tarea olvida fijar contexto, ve cero filas y no puede escribir. Propagación automática a Celery (`before_task_publish` / `TrackedTask`), `forward_auth` para teselas Martin y prefijos `org/<id>/` en el almacén de objetos. |
 | **Integridad documental y auditoría** | Dictámenes y reportes firmados por ingeniero con matrícula COPNIA validada, reautenticación, huella SHA-256, QR público y bloqueo de retención. Bitácora `access_logs` para inicios de sesión, aprobaciones, cambios de reglas, telecontrol y enlaces de visita. |
 | **Seguridad OT/SCADA y código** | Sin escritura hacia infraestructura física OT/SCADA; `red_activa.inp` inmutable salvo aprobación humana; SQL exclusivamente parametrizado (`psycopg 3` + `text()`); respuestas de error en **RFC 9457** sin trazas internas; `gitleaks` activo en `pre-commit` y CI. |

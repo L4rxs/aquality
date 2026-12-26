@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useShutdownAnalysis } from "./useShutdownAnalysis";
 import { apiClient } from "@/lib/api/client";
-import { crearEnvoltorio, errorHttp, errorTiempoAgotado } from "@/test/utilidades";
+import { crearEnvoltorio, errorHttp, errorTiempoAgotado } from "@/test/utilities";
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
 

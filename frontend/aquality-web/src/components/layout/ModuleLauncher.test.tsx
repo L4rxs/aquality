@@ -34,7 +34,7 @@ function Launcher({ role = "admin", onSelect = vi.fn() }: { role?: string; onSel
   return (
     <ModuleLauncher
       groups={groups}
-      active={moduleForPath("/telemetria", groups)}
+      active={moduleForPath("/telemetry", groups)}
       open={open}
       onOpenChange={setOpen}
       onSelect={(m) => {
@@ -118,16 +118,16 @@ describe("ModuleLauncher", () => {
     expect(screen.getByText("Ningún módulo coincide con “zzz”.")).toBeTruthy();
     fireEvent.change(search, { target: { value: "cloro" } });
     fireEvent.keyDown(search, { key: "Enter" });
-    expect(onSelect).toHaveBeenCalledWith("/calidad");
+    expect(onSelect).toHaveBeenCalledWith("/quality");
   });
 
   it("lo pendiente se dice con forma y texto, y enciende la ficha del módulo", async () => {
     attention.value.data = {
       network_id: 1,
       items: [
-        { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender", details: [{ title: "Presión baja · nodo J-12", note: "3 mca", network: "Red A", since: null }] },
-        { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
-        { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
+        { module: "map", level: "alarm", count: 2, message: "2 alertas sin atender", details: [{ title: "Presión baja · nodo J-12", note: "3 mca", network: "Red A", since: null }] },
+        { module: "remote-control", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
+        { module: "quality", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
       ],
       unavailable: ["stumpy"],
     };
@@ -157,7 +157,7 @@ describe("ModuleLauncher", () => {
     // A routine task or missing data is not abnormal: no colour
     expect(screen.getByRole("menuitem", { name: "Telecontrol" }).style.getPropertyValue("--icon-accent")).toBe("");
     fireEvent.click(panel.getByRole("link", { name: "Ir al módulo Telecontrol" }), { button: 0 });
-    expect(onSelect).toHaveBeenCalledWith("/telecontrol");
+    expect(onSelect).toHaveBeenCalledWith("/remote-control");
   });
 
   it("distingue sin pendientes, cargando y error; nunca da por sano lo que no pudo consultar", async () => {
@@ -198,7 +198,7 @@ describe("catálogo de módulos", () => {
     const g = groupsForRole("admin");
     expect(moduleForPath("/", g)?.name).toBe("Mapa");
     expect(moduleForPath("/overview", g)?.name).toBe("Centro de operaciones");
-    expect(moduleForPath("/auditoria/3", g)?.name).toBe("Auditoría");
+    expect(moduleForPath("/audits/3", g)?.name).toBe("Auditoría");
     expect(moduleForPath("/desconocido", g)).toBeNull();
   });
 

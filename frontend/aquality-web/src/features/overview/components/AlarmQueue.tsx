@@ -3,12 +3,12 @@
 
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Anomalia } from "@/hooks/useAnomalias";
+import type { Anomalia } from "@/hooks/useAnomalies";
 import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { fmtHour, timeAgo } from "@/lib/format";
-import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
+import { nombreTipoAlerta } from "@/hooks/useActiveAlerts";
 
 const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
   presion_baja: "Presión baja",
@@ -76,7 +76,7 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
     if (a.lon != null && a.lat != null) {
       setMapFocusTarget({ center: [a.lon, a.lat], zoom: 16 });
     }
-    router.push("/mapa");
+    router.push("/map");
   };
 
   const tabs: Array<{ id: Filtro; label: string; count?: number }> = [

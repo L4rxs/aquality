@@ -4,8 +4,8 @@
 import { useEffect, useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
-import { EVENTO_CAPAS_LISTAS, EVENTO_RED_LISTA, encuadrarTrasMargenes, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
-import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
+import { EVENTO_CAPAS_LISTAS, EVENTO_RED_LISTA, encuadrarTrasMargenes, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/layers";
+import { useCapaSectores } from "@/features/map/hooks/useSectorsLayer";
 import type { ContingencyResult } from "@/hooks/useContingency";
 
 const SOURCE = "contingency-source";

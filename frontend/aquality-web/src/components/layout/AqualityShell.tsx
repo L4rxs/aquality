@@ -3,13 +3,13 @@
 
 import React from "react";
 import TopBar from "./TopBar";
-import AtribucionMapa from "./AtribucionMapa";
+import AtribucionMapa from "./MapAttribution";
 import MapReadout from "./MapReadout";
-import HydraulicMap from "@/features/mapa/HydraulicMap";
-import PropertiesPanel from "@/features/mapa/PropertiesPanel";
-import { RedesMapSync } from "@/hooks/useRedes";
-import ConfianzaLayer from "@/features/confianza/ConfianzaLayer";
-import ConfianzaLegend from "@/features/confianza/ConfianzaLegend";
+import HydraulicMap from "@/features/map/HydraulicMap";
+import PropertiesPanel from "@/features/map/PropertiesPanel";
+import { RedesMapSync } from "@/hooks/useNetworks";
+import ConfianzaLayer from "@/features/confidence/ConfidenceMapLayer";
+import ConfianzaLegend from "@/features/confidence/ConfidenceLegend";
 
 type AqualityShellProps = {
   children: React.ReactNode;

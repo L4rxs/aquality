@@ -368,12 +368,12 @@ class TestImporterAndSimulator:
 
 class TestScale:
     def test_frontend_without_fixed_caps(self):
-        nodes = (FRONT / "hooks/useNodosRed.ts").read_text(encoding="utf-8")
-        tele = (FRONT / "hooks/useTelecontrol.ts").read_text(encoding="utf-8")
+        nodes = (FRONT / "hooks/useNetworkNodes.ts").read_text(encoding="utf-8")
+        tele = (FRONT / "hooks/useRemoteControl.ts").read_text(encoding="utf-8")
         assert "limit: 5000" not in nodes and "traerTodasLasPaginas" in nodes
         assert "limit: 1000" not in tele and "traerTodasLasPaginas" in tele
-        # useTelecontrol.ts keeps its CRLF line endings
-        assert b"\r\n" in (FRONT / "hooks/useTelecontrol.ts").read_bytes()
+        # useRemoteControl.ts keeps its CRLF line endings
+        assert b"\r\n" in (FRONT / "hooks/useRemoteControl.ts").read_bytes()
 
     def test_cursor_pagination(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}

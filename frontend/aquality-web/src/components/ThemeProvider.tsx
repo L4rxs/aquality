@@ -2,7 +2,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { leerConMigracion } from "@/lib/clavesAntiguas";
+import { leerConMigracion } from "@/lib/legacyKeys";
 
 type Theme = "light" | "dark" | "system";
 

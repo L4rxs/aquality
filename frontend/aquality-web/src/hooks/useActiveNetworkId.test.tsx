@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 const networks = vi.hoisted(() => ({ data: undefined as { id: number }[] | undefined }));
-vi.mock("@/hooks/useRedes", () => ({ useRedes: () => networks }));
+vi.mock("@/hooks/useNetworks", () => ({ useRedes: () => networks }));
 import { useMapStore } from "@/store/mapStore";
 import { useActiveNetworkId } from "./useActiveNetworkId";
 

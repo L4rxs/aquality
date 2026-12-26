@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMapStore } from "@/store/mapStore";
-import { useRedes } from "@/hooks/useRedes";
+import { useRedes } from "@/hooks/useNetworks";
 
 /**
  * Network the single-network modules work on: the selected one or, without a selection,

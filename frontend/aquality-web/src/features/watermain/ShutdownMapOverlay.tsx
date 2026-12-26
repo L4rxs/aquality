@@ -6,15 +6,15 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { cargarConfigEjecucion } from "@/lib/config/runtime";
 import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO, urlTeselas } from "@/lib/maplibre/styles";
-import { encuadrarTrasMargenes, useCapaGeoJSON, useCapaTeselas, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
-import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
-import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
+import { encuadrarTrasMargenes, useCapaGeoJSON, useCapaTeselas, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/layers";
+import { PREFIJO_ICONO } from "@/lib/maplibre/hydraulicIcons";
+import { useCapaSectores } from "@/features/map/hooks/useSectorsLayer";
 import type { ColeccionTuberias, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 
 const SRC = "cierre-fuente";
 
 // Tubería, elementos y caídas en "resultados" (encima de la red); ■/▲ en
-// "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/capas.ts).
+// "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/layers.ts).
 const CAPAS: CapaEnGrupo[] = [
   // Zona de cierre (paso 0A de F27; lenguaje de F24a). Doble codificación de DESIGN.md:
   // con nodos sin servicio, trama diagonal roja con contorno continuo y el rótulo

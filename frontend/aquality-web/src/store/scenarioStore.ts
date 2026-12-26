@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/clavesAntiguas";
+import { almacenCompat } from "@/lib/legacyKeys";
 import { hoyColombia } from "@/lib/format";
-import type { EscenarioResultPoint } from "@/hooks/useSimulacion";
+import type { EscenarioResultPoint } from "@/hooks/useSimulation";
 
 type ScenarioState = {
   // Escenario en curso y sus resultados de simulación hidráulica

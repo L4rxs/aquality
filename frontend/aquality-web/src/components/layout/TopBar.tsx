@@ -8,18 +8,18 @@ import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "l
 import { motion, useReducedMotion } from "framer-motion";
 import ModuleLauncher from "@/components/layout/ModuleLauncher";
 import { groupsForRole, moduleForPath, type Module } from "@/components/layout/modules";
-import { MOVIMIENTO } from "@/lib/movimiento";
+import { MOVIMIENTO } from "@/lib/motion";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useAnomalias } from "@/hooks/useAnomalias";
-import { useEstadoPresion } from "@/hooks/useEstadoPresion";
-import { useRedes } from "@/hooks/useRedes";
-import InsigniaDemostracion from "@/components/InsigniaDemostracion";
-import { useUsuarioActual } from "@/hooks/useUsuarioActual";
-import { NOMBRE_ROL } from "@/hooks/useUsuarios";
+import { useAnomalias } from "@/hooks/useAnomalies";
+import { useEstadoPresion } from "@/hooks/usePressureStatus";
+import { useRedes } from "@/hooks/useNetworks";
+import InsigniaDemostracion from "@/components/DemoBadge";
+import { useUsuarioActual } from "@/hooks/useCurrentUser";
+import { NOMBRE_ROL } from "@/hooks/useUsers";
 import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { instanteColombia } from "@/lib/format";
@@ -33,7 +33,7 @@ import {
 
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
-const RUTAS_CON_RED = ["/watermain", "/contingency", "/calibracion", "/visitas", "/balance"];
+const RUTAS_CON_RED = ["/watermain", "/contingency", "/calibrations", "/visits", "/water-balance"];
 
 /** Primeras letras de hasta dos palabras del nombre. */
 function iniciales(nombre: string): string {
@@ -196,11 +196,11 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator className="bg-line" />
-          <DropdownMenuItem onClick={() => router.push("/anadir-red")} className="flex cursor-pointer items-center gap-2 px-2 py-2 text-steel">
+          <DropdownMenuItem onClick={() => router.push("/add-network")} className="flex cursor-pointer items-center gap-2 px-2 py-2 text-steel">
             <Plus className="h-4 w-4" aria-hidden />
             <span>Añadir red hidráulica</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push("/auditoria")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
+          <DropdownMenuItem onClick={() => router.push("/audits")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
             <ScanSearch className="h-4 w-4" aria-hidden />
             <span>Auditar proyecto nuevo</span>
           </DropdownMenuItem>
@@ -227,7 +227,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
         {conteo.critical > 0 && (
           <Link
-            href="/mapa"
+            href="/map"
             onClick={() => setLanzadorEn(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-alarm px-3 font-bold text-surface-base"
             aria-label={`${conteo.critical} alarmas críticas. Ver en el mapa`}
@@ -238,7 +238,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         )}
         {conteo.warning > 0 && (
           <Link
-            href="/mapa"
+            href="/map"
             onClick={() => setLanzadorEn(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-warning px-3 font-semibold text-status-warning"
             aria-label={`${conteo.warning} advertencias. Ver en el mapa`}

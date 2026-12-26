@@ -10,7 +10,7 @@ import { Check, ChevronsUpDown, Search, MapPin } from "lucide-react";
 import maplibregl from "maplibre-gl";
 
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
+import { useNodosRed, type NodoRed } from "@/hooks/useNetworkNodes";
 
 function describir(n: NodoRed): string {
   const elev = n.elevacion != null ? `Elev. ${n.elevacion.toFixed(1)} m` : "Elev. s/d";

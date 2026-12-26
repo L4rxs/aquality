@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
-import { API } from "./apoyo/ingeniero";
-import { ADMIN, entrarComo, mapaBaseVacio } from "./apoyo/pantallas";
+import { API } from "./support/engineer";
+import { ADMIN, entrarComo, mapaBaseVacio } from "./support/screens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F24b · regresión visual de las pantallas clave (toHaveScreenshot), en el CI.
@@ -57,17 +57,17 @@ async function mapaListo(page: Page) {
   await page.waitForTimeout(1500);
 }
 
-// Estado fijo del tablero de turno: aquí se compara el aspecto; los datos reales los prueba modulos.spec.ts.
+// Estado fijo del tablero de turno: aquí se compara el aspecto; los datos reales los prueba modules.spec.ts.
 const ATENCION = {
   network_id: null,
   items: [
-    { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender", details: [
+    { module: "map", level: "alarm", count: 2, message: "2 alertas sin atender", details: [
       { title: "Presión baja · nodo J-12", note: "3,3 mca. Por debajo de 15,0 mca", network: "Cereté", since: null },
       { title: "Presión alta · nodo J-20", note: "52,6 mca. Por encima de 50,0 mca", network: "Cereté", since: null },
     ] },
-    { module: "telemetria", level: "warning", count: 1, message: "1 sensor sin conexión", details: [{ title: "Presión · nodo J-3", note: "Sin lecturas recientes", network: "Cereté", since: null }] },
-    { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
-    { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
+    { module: "telemetry", level: "warning", count: 1, message: "1 sensor sin conexión", details: [{ title: "Presión · nodo J-3", note: "Sin lecturas recientes", network: "Cereté", since: null }] },
+    { module: "remote-control", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
+    { module: "quality", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
   ],
   unavailable: [],
 };
@@ -88,7 +88,7 @@ for (const tema of ["dark", "light"] as const) {
       await entrarComo(page, ADMIN, "/overview");
       await elegirCerete(page);
 
-      await page.goto("/telemetria");
+      await page.goto("/telemetry");
       await listo(page);
       await expect(page).toHaveScreenshot(`telemetria-${tema}.png`, { ...OPCIONES, mask: variable(page) });
 
@@ -105,13 +105,13 @@ for (const tema of ["dark", "light"] as const) {
       });
       await page.keyboard.press("Escape");
 
-      await page.goto("/mapa");
+      await page.goto("/map");
       await listo(page);
       await mapaListo(page);
       await expect(page).toHaveScreenshot(`mapa-${tema}.png`, { ...OPCIONES, mask: variable(page) });
 
       // Reportes también muestra el mapa a la derecha: se espera igual a sus teselas
-      await page.goto("/reportes");
+      await page.goto("/reports");
       await listo(page);
       await mapaListo(page);
       await expect(page).toHaveScreenshot(`reportes-${tema}.png`, {
