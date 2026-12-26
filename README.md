@@ -317,6 +317,7 @@ BASE_URL=https://<dominio> HUMO_USUARIO=<admin> HUMO_PASSWORD=<clave> scripts/hu
 - Variables principales: `POSTGRES_PASSWORD`, `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y el usuario `aquality_app`.
 - Perfil opcional de IA: `docker compose -f docker-compose.prod.yml --profile ml up -d` con `ML_HABILITADO=true`.
 - **Instalaciones anteriores a E0i3** (tareas y colas en español): vaciar las colas antes de actualizar. Pasos y nombres nuevos en [`docs/operacion/GUIA_ACTUALIZACION.md`](docs/operacion/GUIA_ACTUALIZACION.md).
+- **Instalaciones anteriores a E0i4** (API, teselas y páginas en español): base, API, Martin, Caddy y frontend se actualizan juntos, y los programas propios que llamen a la API deben usar las rutas nuevas. Misma guía, sección 6.
 - **Instalaciones anteriores a F10a** (base con el nombre antiguo): ejecutar `scripts/compat_nombres.sh --aplicar` antes de actualizar. Ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md), sección 5.5.
 
 Operación diaria e incidentes: [`docs/operacion/`](docs/operacion/).
