@@ -162,9 +162,9 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `hecha` | `PR #23` |
-| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `en curso` | `PR #24` |
-| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `en curso` | `HorizonF5` |
-| `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `pendiente` | `—` |
+| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `hecha` | `PR #24` |
+| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `hecha` | `PR #25` |
+| `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `en curso` | `PR #26` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `pendiente` | `—` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_bitacora_inmutable`, `0022_bitacora_encadenada`, `0023_orden_registrada` | `pendiente` | `—` |
 | `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `pendiente` | `—` |
@@ -204,7 +204,7 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 | `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Parcial |
 | `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07` | Carrera al aprobar órdenes; organización inactiva; memoria de *workers*; pruebas faltantes; registro de fallos | `S0` | Cerrado |
 | `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Parcial |
-| `P2-05` | SQL en 3 *routers* y 66 `any` en TypeScript | `E0i3` (*routers*) y `E0i4` (tipos, **antes** de cambiar el JSON) | Abierto |
+| `P2-05` | SQL en 3 *routers* y 66 `any` en TypeScript | `E0i3` (*routers*) y `E0i4` (tipos, **antes** de cambiar el JSON) | *Routers*: resuelto en `E0i3`. Tipos: abierto |
 | `P3-01` | Límite de `/health` sin purga; `--forwarded-allow-ips *` | `S0` (purga) y `E0b` (proxy de confianza) | Parcial |
 | `P3-02`, `P3-03` | Texto "ejecutado"; registro de WebSocket y redirección de `/login` | `S0` (mensaje de la API, registro y redirección) y `E0a` (estado en base de datos e interfaz) | Parcial |
 | `R-ING-01`–`08` | Acoplamientos que un renombre parcial rompe sin que lo detecten `ruff` ni `mypy` | `E0i1`–`E0i4` (alcance de cada una) | Abierto |
@@ -454,7 +454,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0i2. Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana
 
-- **Estado (`HorizonF5`):** hecha y probada; ver [`2026-12-26-e0i2-esquema-en-ingles.md`](../verificaciones/2026-12-26-e0i2-esquema-en-ingles.md). La revisión anterior es `0020a_flow_zones`, no `0020`. Falta que el usuario apruebe el PR.
+- **Estado (`HorizonF5`):** hecha y probada; ver [`2026-12-26-e0i2-esquema-en-ingles.md`](../verificaciones/2026-12-26-e0i2-esquema-en-ingles.md). La revisión anterior es `0020a_flow_zones`, no `0020`. Fusionada en el PR #25.
 
 - **Por qué:** el esquema vivo de PostgreSQL está en español (`redes`, `nodos`, `auditoria_*`, `bitacora_accesos`), lo que provoca fricción e inconsistencia contra el nuevo código en inglés. Renombrar todo el esquema en una sola migración reversible intermedia (`0020b_english_schema`, patrón exacto sin copia de filas de `0015_renombre_red.py`) preserva intacta la numeración `0021`–`0036` planeada en `00-INDICE.md` y no rompe datos ni SHA-256 existentes.
 - **Qué `R-…` cumple:** `R-ETA-00` (orden previo a `0021`), `R-CON-10`, `R-EST-03.04`.
@@ -495,6 +495,8 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 ---
 
 ### E0i3. Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings
+
+- **Estado (`HorizonF6`):** hecha y probada; ver [`2026-12-26-e0i3-codigo-python-en-ingles.md`](../verificaciones/2026-12-26-e0i3-codigo-python-en-ingles.md). Al actualizar una instalación, vaciar antes las colas: [`GUIA_ACTUALIZACION.md`](../operacion/GUIA_ACTUALIZACION.md). Falta que el usuario apruebe el PR.
 
 - **Por qué:** con el esquema de BD ya en inglés (`E0i2`), el backend Python aún mezcla módulos, funciones, variables, comentarios, docstrings y nombres de tareas/colas Celery en español y Spanglish (`src/api/services/aval_reglas.py`, `TareaRastreada`, `tasks.simulation_tasks.simulate_all_redes_task`, colas `simulacion_batch`/`auditoria`). Unificar todo el código Python interno elimina por completo la barrera de idioma antes de tocar contratos externos (`E0i4`).
 - **Qué `R-…` cumple:** `R-ETA-00`, `R-CON-10`, `R-PRI-05`, `R-PRI-06`.

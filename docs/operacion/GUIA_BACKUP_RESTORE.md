@@ -424,6 +424,8 @@ Probado en F13, a nivel de base (sin el compose de producción: Martin sigue blo
 
 **No se corrió en F13:** `restore.sh` completo con el compose de producción (el CI lo corre en el PR) ni la actualización de una instalación F27b real con Docker.
 
+Probado en E0i3 con Docker real (`docker-compose.prod.yml`, imágenes construidas localmente): instalación con el código de E0i2 y datos del humo, respaldo cifrado, actualización siguiendo la [guía de actualización](GUIA_ACTUALIZACION.md) y humo. Después, sobre la instalación actualizada: un respaldo nuevo y su simulacro (sección 6; 4 dictámenes, 2 reportes, 18 objetos); restauración en sitio del respaldo **anterior a E0i3** (1 dictamen, 1 reporte, 13 objetos; un token emitido antes quedó en 401) y del respaldo nuevo, las dos "verificadas" y con el humo correcto. Martin 1.16.1 corrió en una imagen propia, así que el humo incluyó las teselas.
+
 **Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real de AWS con Object Lock y Azure Blob con la política de inmutabilidad bloqueada (Azurite no la implementa: ADR 0015); un almacén de muchos GB (la exportación y la importación del almacén pasan por la memoria del contenedor `api`); un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---

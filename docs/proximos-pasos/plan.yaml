@@ -213,7 +213,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["tolerancia_balance_ingeniero_civil"]
     migraciones: ["0020a_flow_zones"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 24
     r_ids: ["R-ETA-00", "R-PRI-01", "R-PRI-05"]
     g_ids: []
@@ -228,8 +228,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: ["0020b_english_schema"]
-    estado: "en curso"
-    pr: "HorizonF5"
+    estado: "hecha"
+    pr: 25
     r_ids: ["R-ETA-00", "R-CON-10", "R-EST-03.04"]
     g_ids:
       - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
@@ -248,8 +248,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: 26
     r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-05", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
