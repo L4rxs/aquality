@@ -25,16 +25,16 @@ DEMO_POPULATION = 2900
 # area and the design values of the project (Cereté, ~15 m a.s.l.; K2 = 1.6 is the peak of the
 # PATRON pattern of the example).
 DEMO_DATA = {
-    "zona": "urbana",
-    "tipo_zona": "residencial_unifamiliar",
-    "dotacion_neta": "120",
-    "altitud_msnm": "15",
+    "zone": "urbana",
+    "zone_type": "residencial_unifamiliar",
+    "net_supply_rate": "120",
+    "altitude_masl": "15",
     "k1": "1.3",
     "k2": "1.6",
-    "perdidas_pct": "20",
+    "losses_pct": "20",
     # Art. 72: low-density residential area and pipes < 150 mm → 75 mm hydrants
-    "diametro_hidrante_mm": "75",
-    "densidad_hab_ha": "120",
+    "hydrant_diameter_mm": "75",
+    "density_pop_ha": "120",
 }
 
 

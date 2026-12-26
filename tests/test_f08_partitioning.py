@@ -410,7 +410,7 @@ class TestMaintenance:
             location = dict(
                 db.execute(
                     text("""
-                    SELECT value::int AS valor, tableoid::regclass::text FROM telemetry_raw WHERE timestamp >= '2041-01-01'
+                    SELECT value::int AS value, tableoid::regclass::text FROM telemetry_raw WHERE timestamp >= '2041-01-01'
                 """)
                 ).all()
             )
@@ -550,7 +550,7 @@ class TestPruningWithSyntheticVolume:
         until = datetime.fromisoformat("2039-03-15T12:00:00+00:00")
         plan = _plan(
             db,
-            """SELECT timestamp, pressure AS presion FROM simulation_results
+            """SELECT timestamp, pressure FROM simulation_results
                 WHERE network_id = :m AND node_id = :n AND timestamp > :d AND timestamp <= :h ORDER BY timestamp""",
             {"m": volume, "n": "V7", "d": until - timedelta(hours=24), "h": until},
         )
@@ -560,7 +560,7 @@ class TestPruningWithSyntheticVolume:
         since = datetime.fromisoformat("2039-04-30T18:00:00+00:00")
         plan = _plan(
             db,
-            """SELECT r.node_id AS nodo_id, MIN(r.pressure) FROM simulation_results r
+            """SELECT r.node_id, MIN(r.pressure) FROM simulation_results r
                  JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
                 WHERE r.network_id = :m AND r.timestamp >= :d AND r.timestamp < :h GROUP BY r.node_id""",
             {"m": volume, "d": since, "h": since + timedelta(hours=24)},
@@ -575,14 +575,14 @@ class TestPruningWithSyntheticVolume:
         from api.services import hydraulic_network
 
         r = hydraulic_network.node_series(db, volume, "V3", 24)
-        assert len(r["puntos"]) == 24
-        assert r["puntos"][-1]["timestamp"].startswith("2039-06-30T")
+        assert len(r["points"]) == 24
+        assert r["points"][-1]["timestamp"].startswith("2039-06-30T")
 
     def test_telemetry_by_range_prunes_and_uses_brin(self, db, volume):
         until = datetime.fromisoformat("2039-02-10T00:00:00+00:00")
         plan = _plan(
             db,
-            """SELECT node_id AS nodo_id, AVG(value) FROM telemetry_raw
+            """SELECT node_id, AVG(value) FROM telemetry_raw
                 WHERE timestamp >= :d AND timestamp < :h AND data_quality = 'valido' GROUP BY node_id""",
             {"d": until - timedelta(minutes=10), "h": until},
         )
@@ -606,7 +606,7 @@ class TestPruningWithSyntheticVolume:
 
 
 def _hours(n: int, since: datetime) -> list[tuple[datetime, list[dict]]]:
-    return [(since + timedelta(hours=h), [{"nodo_id": "A"}]) for h in range(n)]
+    return [(since + timedelta(hours=h), [{"node_id": "A"}]) for h in range(n)]
 
 
 class TestHoursToWrite:

@@ -12,11 +12,11 @@ type RowProps = {
   ok: boolean;
   title: string;
   detail: string;
-  /** Severidad cuando la fila no está bien. */
+  /** Severity when the row is not right. */
   severity?: "warning" | "alarm";
 };
 
-// Fila de comprobación: lo que está bien va en gris; solo lo anormal toma color.
+// Check row: what is right goes in grey; only the abnormal takes colour.
 function CheckRow({ ok, title, detail, severity = "warning" }: RowProps) {
   const tone = ok ? "" : severity === "alarm" ? "text-status-alarm" : "text-status-warning";
   return (
@@ -32,19 +32,20 @@ function CheckRow({ ok, title, detail, severity = "warning" }: RowProps) {
   );
 }
 
-/** Estado del modelo, del pronóstico, del detector de anomalías y de la telemetría. */
+/** Status of the model, the forecast, the anomaly detector and the telemetry. */
 export function TwinStatus({ data }: { data: OverviewData }) {
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);
-  const m = data.modelo_epanet;
-  const ia = data.ia;
-  const hayModelo = m.nodos > 0;
-  const sinTelemetria = ia.deteccion_disponible === false || ia.stumpy_anomalias_7d == null;
-  // F24c (D-M2-11): puede haber lecturas sin horas suficientes para la detección, y pueden ser de prueba
-  const sensores = ia.telemetria_sensores ?? 0;
-  const origenLecturas = ia.telemetria_solo_prueba ? " (solo datos de prueba)" : ia.telemetria_con_prueba ? " (incluye datos de prueba)" : "";
-  const faltanHoras =
-    sensores > 0 && ia.horas_requeridas_deteccion != null
-      ? `${fmtInt(sensores)} ${sensores === 1 ? "sensor" : "sensores"} con lecturas${origenLecturas}, pero la detección necesita ${fmtInt(ia.horas_requeridas_deteccion)} h de presión en 7 días (hay ${fmtInt(ia.horas_presion)} h)`
+  const m = data.epanet_model;
+  const ai = data.ai;
+  const hasModel = m.nodes > 0;
+  const noTelemetry = ai.detection_available === false || ai.stumpy_anomalies_7d == null;
+  // F24c (D-M2-11): there may be readings without enough hours for the detection, and they may be
+  // test ones
+  const sensors = ai.telemetry_sensors ?? 0;
+  const readingsOrigin = ai.telemetry_only_test ? " (solo datos de prueba)" : ai.telemetry_with_test ? " (incluye datos de prueba)" : "";
+  const missingHours =
+    sensors > 0 && ai.detection_required_hours != null
+      ? `${fmtInt(sensors)} ${sensors === 1 ? "sensor" : "sensores"} con lecturas${readingsOrigin}, pero la detección necesita ${fmtInt(ai.detection_required_hours)} h de presión en 7 días (hay ${fmtInt(ai.pressure_hours)} h)`
       : null;
 
   return (
@@ -52,62 +53,62 @@ export function TwinStatus({ data }: { data: OverviewData }) {
       <h2 className="mb-1.5 text-lg font-bold">Estado del gemelo</h2>
       <div className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 gap-y-3 pt-1.5">
         <CheckRow
-          ok={hayModelo && m.calibrado}
-          title={!hayModelo ? "Sin modelo cargado" : m.calibrado ? "Modelo calibrado" : "Modelo sin calibración aprobada"}
+          ok={hasModel && m.is_calibrated}
+          title={!hasModel ? "Sin modelo cargado" : m.is_calibrated ? "Modelo calibrado" : "Modelo sin calibración aprobada"}
           detail={
-            hayModelo
-              ? `${m.version} · ${fmtInt(m.nodos)} nodos · ${fmtInt(m.tuberias)} tuberías`
+            hasModel
+              ? `${m.version} · ${fmtInt(m.nodes)} nodos · ${fmtInt(m.pipes)} tuberías`
               : "Carga un archivo .inp desde Añadir red hidráulica"
           }
         />
         <CheckRow
-          ok={!!m.ultima_carga_inp}
-          title={m.ultima_carga_inp ? "Modelo cargado" : "Sin fecha de carga"}
-          detail={m.ultima_carga_inp ? `Última carga: ${fmtDateTime(m.ultima_carga_inp)}` : "No hay registro de la última carga"}
+          ok={!!m.last_inp_load}
+          title={m.last_inp_load ? "Modelo cargado" : "Sin fecha de carga"}
+          detail={m.last_inp_load ? `Última carga: ${fmtDateTime(m.last_inp_load)}` : "No hay registro de la última carga"}
         />
         <CheckRow
-          ok={!ia.ia_sin_datos && !!ia.ultima_prediccion}
-          title={ia.ia_sin_datos || !ia.ultima_prediccion ? "Sin pronóstico vigente" : "Pronóstico vigente"}
+          ok={!ai.ai_without_data && !!ai.last_forecast}
+          title={ai.ai_without_data || !ai.last_forecast ? "Sin pronóstico vigente" : "Pronóstico vigente"}
           detail={
-            ia.ia_sin_datos || !ia.ultima_prediccion
+            ai.ai_without_data || !ai.last_forecast
               ? "Lanza una predicción desde Pronóstico"
-              : `${ia.nhits_version ?? "N-HiTS"} · actualizado ${timeAgo(ia.ultima_prediccion)} · error ${ia.nhits_mape_7d == null ? "sin datos" : `${fmtNum(ia.nhits_mape_7d)} %`}`
+              : `${ai.nhits_version ?? "N-HiTS"} · actualizado ${timeAgo(ai.last_forecast)} · error ${ai.nhits_mape_7d == null ? "sin datos" : `${fmtNum(ai.nhits_mape_7d)} %`}`
           }
         />
-        {ia.deteccion_disponible === false || ia.stumpy_anomalias_7d == null || ia.stumpy_breakdown == null ? (
-          // F5: sin telemetría real no hay detección; no se muestra "sin anomalías"
+        {ai.detection_available === false || ai.stumpy_anomalies_7d == null || ai.stumpy_breakdown == null ? (
+          // F5: without real telemetry there is no detection; "sin anomalías" is not shown
           <>
             <span className="text-fg-muted" aria-hidden>—</span>
             <div>
-              <div className="font-semibold">{sensores > 0 ? "Detección sin datos suficientes" : "Sin datos de sensores"}</div>
+              <div className="font-semibold">{sensors > 0 ? "Detección sin datos suficientes" : "Sin datos de sensores"}</div>
               <div className="metric-value text-sm text-fg-muted">
-                {faltanHoras ?? ia.mensaje_sin_sensores ?? "Sin datos de sensores: la detección requiere telemetría real"}
+                {missingHours ?? ai.no_sensors_message ?? "Sin datos de sensores: la detección requiere telemetría real"}
               </div>
             </div>
           </>
         ) : (
           <CheckRow
-            ok={ia.stumpy_anomalias_7d === 0}
-            severity={ia.stumpy_breakdown.critical > 0 ? "alarm" : "warning"}
+            ok={ai.stumpy_anomalies_7d === 0}
+            severity={ai.stumpy_breakdown.critical > 0 ? "alarm" : "warning"}
             title={
-              ia.stumpy_anomalias_7d === 0
+              ai.stumpy_anomalies_7d === 0
                 ? "Sin anomalías en 7 días"
-                : `${ia.stumpy_anomalias_7d} anomalías en 7 días`
+                : `${ai.stumpy_anomalies_7d} anomalías en 7 días`
             }
-            detail={`STUMPY sobre telemetría · ${ia.stumpy_breakdown.critical} críticas · ${ia.stumpy_breakdown.warning} medias · ${ia.stumpy_breakdown.info} leves`}
+            detail={`STUMPY sobre telemetría · ${ai.stumpy_breakdown.critical} críticas · ${ai.stumpy_breakdown.warning} medias · ${ai.stumpy_breakdown.info} leves`}
           />
         )}
-        {/* F27b: la conexión con el servidor no es telemetría; sin sensores, se dice */}
-        {isBackendConnected && !DEMO_MODE && sinTelemetria ? (
+        {/* F27b: the connection to the server is not telemetry; without sensors, it says so */}
+        {isBackendConnected && !DEMO_MODE && noTelemetry ? (
           <>
             <span className="text-fg-muted" aria-hidden>—</span>
             <div>
               <div className="font-semibold">
-                {sensores > 0 ? `Servidor en línea · telemetría${origenLecturas}` : "Servidor en línea · sin telemetría"}
+                {sensors > 0 ? `Servidor en línea · telemetría${readingsOrigin}` : "Servidor en línea · sin telemetría"}
               </div>
               <div className="metric-value text-sm text-fg-muted" data-testid="estado-telemetria">
-                {sensores > 0
-                  ? `${fmtInt(sensores)} ${sensores === 1 ? "sensor" : "sensores"} con lecturas en 7 días${ia.telemetria_solo_prueba ? "; son datos de prueba sembrados, no de la red" : ""}`
+                {sensors > 0
+                  ? `${fmtInt(sensors)} ${sensors === 1 ? "sensor" : "sensores"} con lecturas en 7 días${ai.telemetry_only_test ? "; son datos de prueba sembrados, no de la red" : ""}`
                   : "No llegan datos de sensores de esta red"}
               </div>
             </div>
@@ -125,26 +126,26 @@ export function TwinStatus({ data }: { data: OverviewData }) {
   );
 }
 
-const ACCIONES = [
-  { href: "/escenarios", label: "Simular un escenario" },
+const ACTIONS = [
+  { href: "/scenarios", label: "Simular un escenario" },
   { href: "/watermain", label: "Analizar un cierre" },
-  { href: "/telecontrol", label: "Maniobra de válvulas" },
-  { href: "/reportes", label: "Reporte SSPD" },
+  { href: "/remote-control", label: "Maniobra de válvulas" },
+  { href: "/reports", label: "Reporte SSPD" },
 ];
 
-/** Accesos directos a las tareas del turno. */
+/** Shortcuts to the tasks of the shift. */
 export function ShiftActions() {
   return (
     <nav aria-label="Acciones de turno" className="flex flex-1 flex-col gap-2.5 rounded-lg bg-surface-card px-4 pt-3 pb-4">
       <h2 className="mb-0.5 text-lg font-bold">Acciones de turno</h2>
       <Link
-        href="/mapa"
+        href="/map"
         className="flex h-[52px] items-center justify-between rounded-md bg-fg px-4 text-base font-bold text-surface-base transition-colors hover:bg-fg/90"
       >
         Abrir el mapa
         <span aria-hidden>→</span>
       </Link>
-      {ACCIONES.map((a) => (
+      {ACTIONS.map((a) => (
         <Link
           key={a.href}
           href={a.href}

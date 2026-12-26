@@ -4,7 +4,7 @@
 import { useId, useState } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
-import { SIN_DATOS, fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
+import { NO_DATA, fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import type { ContingencyResult, ContingencyTank, ElementType } from "@/hooks/useContingency";
 
 const FAILED: Record<ElementType, [string, string]> = {
@@ -16,7 +16,7 @@ const FAILED: Record<ElementType, [string, string]> = {
 /** Nodes listed in the panel; the map shows them all. */
 const LISTED = 100;
 
-const m3 = (v: number | null | undefined) => (v == null ? SIN_DATOS : `${fmtNum(v, 0)} m³`);
+const m3 = (v: number | null | undefined) => (v == null ? NO_DATA : `${fmtNum(v, 0)} m³`);
 const sectorName = (name: string | null) => name ?? "Sin sector asignado";
 
 /** 2.91 → "2 h 55 min": an operator plans with hours and minutes. */
@@ -28,7 +28,7 @@ export function hoursAndMinutes(hours: number): string {
 
 function tankText(t: ContingencyTank, durationH: number): string {
   if (t.outcome === "failed") return "Fuera de servicio por la falla";
-  if (t.outcome === "no_data") return SIN_DATOS;
+  if (t.outcome === "no_data") return NO_DATA;
   if (t.outcome === "empties" && t.reserve_h != null)
     return `Dura ${hoursAndMinutes(t.reserve_h)}: se vacía a las ${t.empty_at_clock}`;
   return `Alcanza para las ${durationH} h de la falla`;
@@ -101,7 +101,7 @@ export default function ContingencyResults({ result }: { result: ContingencyResu
           {failure.start_clock} a {failure.end_clock}.
         </p>
         {result.min_pressure_mwc == null ? (
-          <p className="mt-1 text-xs text-fg-muted">Presión baja: {SIN_DATOS} (la red no tiene población registrada).</p>
+          <p className="mt-1 text-xs text-fg-muted">Presión baja: {NO_DATA} (la red no tiene población registrada).</p>
         ) : (
           summary.low_pressure > 0 && (
             <p className="mt-1 text-xs font-semibold text-status-warning">
@@ -121,7 +121,7 @@ export default function ContingencyResults({ result }: { result: ContingencyResu
           Resultado simulado, no medido. Modelo {model.version == null ? "sin versión registrada" : `versión ${model.version}`},{" "}
           {fmtDateTime(model.simulated_at)}.{" "}
           {confidence.total === 0
-            ? `Confianza del modelo: ${SIN_DATOS}.`
+            ? `Confianza del modelo: ${NO_DATA}.`
             : validated === 0
               ? "Ningún nudo está validado con mediciones de campo: tome las horas como una guía."
               : `${fmtInt(validated)} de ${fmtInt(confidence.total)} nudos validados con mediciones de campo.`}

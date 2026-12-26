@@ -127,7 +127,7 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     Creates a JWT token with an expiration.
 
     Args:
-        data: payload to encode (dict with claims such as sub, rol_id).
+        data: payload to encode (dict with claims such as sub, role_id).
         expires_delta: time until expiration (default: ACCESS_TOKEN_MINUTOS, 30 min).
 
     Returns:
@@ -135,7 +135,7 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
 
     Structure of the token:
         Header: {"alg": "HS256", "typ": "JWT"}
-        Payload: {"sub": username, "rol_id": 1, "exp": timestamp, "iat": timestamp}
+        Payload: {"sub": username, "role_id": 1, "exp": timestamp, "iat": timestamp}
         Signature: HMAC-SHA256 of header+payload with SECRET_KEY
 
     Note:
@@ -167,7 +167,7 @@ def decode_token(token: str) -> dict[str, Any]:
         token: JWT token (from the header Authorization: Bearer xxx).
 
     Returns:
-        dict: decoded payload with its claims (sub, rol_id, exp, iat).
+        dict: decoded payload with its claims (sub, role_id, exp, iat).
 
     Raises:
         HTTPException: 401 if the token is invalid, expired or corrupt, with the header
@@ -203,7 +203,7 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
 
     Returns:
         dict: the user's data if the credentials are valid:
-              {"id": int, "username": str, "email": str, "rol_id": int, "rol_nombre": str}
+              {"id": int, "username": str, "email": str, "role_id": int, "role_name": str}
         None: wrong credentials or inactive user (never a specific error, for security).
 
     Note:
@@ -215,9 +215,9 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
         row = db.execute(
             text("""
             SELECT u.id, u.username, u.email, u.hashed_password,
-                   u.role_id AS rol_id, u.is_active AND o.is_active AS activo, r.name as rol_nombre,
-                   u.must_change_password AS debe_cambiar_password,
-                   u.organization_id AS organizacion_id
+                   u.role_id, u.is_active AND o.is_active AS is_active, r.name as role_name,
+                   u.must_change_password,
+                   u.organization_id
             FROM users u
             JOIN organizations o ON o.id = u.organization_id
             LEFT JOIN roles r ON u.role_id = r.id
@@ -231,7 +231,7 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
             return None
 
         # Usuario inactivo (cuenta deshabilitada)
-        if not row.activo:
+        if not row.is_active:
             return None
 
         # Check the password
@@ -243,10 +243,10 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
             "id": row.id,
             "username": row.username,
             "email": row.email,
-            "rol_id": row.rol_id,
-            "rol_nombre": row.rol_nombre,
-            "debe_cambiar_password": bool(row.debe_cambiar_password),
-            "organizacion_id": row.organizacion_id,
+            "role_id": row.role_id,
+            "role_name": row.role_name,
+            "must_change_password": bool(row.must_change_password),
+            "organization_id": row.organization_id,
         }
 
 
@@ -273,7 +273,7 @@ def issue_tokens(user: dict[str, Any], sid: str | None = None, jti: str | None =
     access = create_access_token(
         {
             "sub": user["username"],
-            "rol_id": user.get("rol_id"),
+            "role_id": user.get("role_id"),
             "user_id": user["id"],
             "sid": sid,
             "typ": "access",
@@ -354,9 +354,9 @@ def user_from_token(token: str | None) -> dict[str, Any]:
     with system_session() as db:
         user = db.execute(
             text("""
-            SELECT u.id, u.username, u.email, u.role_id AS rol_id, u.is_active AS activo,
-                   u.must_change_password AS debe_cambiar_password,
-                   u.organization_id AS organizacion_id, o.is_active AS organizacion_activa
+            SELECT u.id, u.username, u.email, u.role_id, u.is_active,
+                   u.must_change_password,
+                   u.organization_id, o.is_active AS organization_active
             FROM users u
             JOIN organizations o ON o.id = u.organization_id
             WHERE u.username = :u
@@ -364,22 +364,22 @@ def user_from_token(token: str | None) -> dict[str, Any]:
             {"u": username},
         ).fetchone()
 
-    if not user or not user.activo or user.id != session_uid:
+    if not user or not user.is_active or user.id != session_uid:
         raise _not_authenticated("Usuario inactivo o no existe")
-    if not user.organizacion_activa:
+    if not user.organization_active:
         raise _not_authenticated("La organización del usuario está desactivada")
 
     # From here on, every transaction of the request is limited to their organization
-    rls.pin(rls.for_organization(user.organizacion_id, user.id))
+    rls.pin(rls.for_organization(user.organization_id, user.id))
 
     return {
         "id": user.id,
         "username": user.username,
         "email": user.email,
-        "rol_id": user.rol_id,
+        "role_id": user.role_id,
         "sid": sid,
-        "debe_cambiar_password": bool(user.debe_cambiar_password),
-        "organizacion_id": user.organizacion_id,
+        "must_change_password": bool(user.must_change_password),
+        "organization_id": user.organization_id,
     }
 
 
@@ -406,7 +406,7 @@ def user_role(user_id: int) -> str | None:
     with task_session() as db:
         return db.execute(
             text("""
-            SELECT r.name AS nombre FROM roles r
+            SELECT r.name FROM roles r
             JOIN users u ON u.role_id = r.id
             WHERE u.id = :uid
         """),
@@ -432,10 +432,10 @@ def accounts_only_in(values: list[str], organization_id: int) -> set[str]:
     with system_session() as db:
         rows = db.execute(
             text("""
-                SELECT v.valor
-                  FROM unnest(CAST(:valores AS text[])) AS v(valor)
-                  JOIN users u ON lower(u.username) = v.valor OR lower(u.email) = v.valor
-                 GROUP BY v.valor
+                SELECT v.value
+                  FROM unnest(CAST(:valores AS text[])) AS v(value)
+                  JOIN users u ON lower(u.username) = v.value OR lower(u.email) = v.value
+                 GROUP BY v.value
                 HAVING bool_and(u.organization_id = :org)
             """),
             {"valores": values, "org": organization_id},
@@ -452,7 +452,7 @@ def current_role(db: Session, user_id: int) -> str | None:
     """
     return db.execute(
         text("""
-        SELECT r.name AS nombre FROM users u
+        SELECT r.name FROM users u
         JOIN roles r ON r.id = u.role_id
         JOIN organizations o ON o.id = u.organization_id
         WHERE u.id = :uid AND u.is_active AND o.is_active AND NOT COALESCE(u.must_change_password, FALSE)
@@ -463,7 +463,7 @@ def current_role(db: Session, user_id: int) -> str | None:
 
 # F27b: with the initial password set by an admin, the API only allows seeing the profile, changing the password, and
 # checking or closing the session.
-INITIAL_PASSWORD_PATHS = ("/auth/me", "/auth/cambiar-password", "/auth/sesion")
+INITIAL_PASSWORD_PATHS = ("/auth/me", "/auth/change-password", "/auth/session")
 
 
 def require_role(allowed_roles: list):
@@ -489,11 +489,11 @@ def require_role(allowed_roles: list):
 
     async def role_checker(request: Request, user: dict = Depends(get_current_user)):
         """Checks that the user has one of the allowed roles."""
-        if user.get("debe_cambiar_password") and not request.url.path.endswith(INITIAL_PASSWORD_PATHS):
+        if user.get("must_change_password") and not request.url.path.endswith(INITIAL_PASSWORD_PATHS):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Debe cambiar la contraseña inicial antes de continuar",
-                headers={"X-Debe-Cambiar-Password": "1"},
+                headers={"X-Must-Change-Password": "1"},
             )
         role_name = user_role(user["id"])
         if not role_name:
@@ -505,7 +505,7 @@ def require_role(allowed_roles: list):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Acceso denegado. Rol '{role_name}' no autorizado. Se requieren roles: {allowed_roles}",
             )
-        return {**user, "rol_nombre": role_name}
+        return {**user, "role_name": role_name}
 
     # The cross-cutting test of F2 reads each route's roles from this attribute
     setattr(role_checker, "roles_permitidos", list(allowed_roles))  # noqa: B010

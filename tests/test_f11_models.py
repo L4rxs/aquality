@@ -161,7 +161,7 @@ class TestAtomicPromotion:
 
 
 class TestUnchangedHash:
-    def test_active_version_has_the_same_sha_as_red_activa_inp(self, db):
+    def test_active_version_has_the_same_sha_as_the_model_file(self, db):
         """The adoption does not change the model: same content, same SHA-256."""
         networks = [p.parent.name for p in (ROOT / "epanet" / "modelos").glob("*/red_activa.inp")]
         assert networks
@@ -247,7 +247,7 @@ def f27_install(tmp_path, monkeypatch, isolated_storage):
         ).scalar_one()
         s.commit()
     try:
-        yield {"vol": vol, "codigo": code, "red_id": network_id, "modelo": model}
+        yield {"vol": vol, "code": code, "network_id": network_id, "model": model}
     finally:
         with SessionLocal() as s:
             s.execute(text("UPDATE networks SET model_version_id = NULL WHERE id = :r"), {"r": network_id})
@@ -271,12 +271,12 @@ class TestDataMigration:
 
         r = storage_migration.migrate(engine)
 
-        assert f27_install["codigo"] in r["modelos_adoptados"]
+        assert f27_install["code"] in r["modelos_adoptados"]
         with SessionLocal() as s:
-            v = ModelStore(s).active_version(f27_install["codigo"])
+            v = ModelStore(s).active_version(f27_install["code"])
             assert v is not None and v.source == "migracion" and v.parent_id is None
             assert v.number == 1  # the current .inp files become version 1
-            assert v.sha256 == _sha(f27_install["modelo"])  # same hash as the file
+            assert v.sha256 == _sha(f27_install["model"])  # same hash as the file
         # The earlier path (the one stored in the signed row) is still read and checked
         assert documents.sha256(str(signed)) == signed_sha
         assert documents.is_immutable(str(signed))
@@ -284,7 +284,7 @@ class TestDataMigration:
         assert documents.read(str(report)) == b"%PDF-1.7 reporte"
         assert not storage().exists("auditoria/.oculto/x")
         # The files of the volume are not touched
-        assert (vol["INP_DIR"] / f27_install["codigo"] / "red_activa.inp").read_bytes() == f27_install["modelo"]
+        assert (vol["INP_DIR"] / f27_install["code"] / "red_activa.inp").read_bytes() == f27_install["model"]
 
         # Idempotent: a second pass adopts and uploads nothing; F27b: without changes in the volumes it does not even
         # read them again (mark with the hash of the listing)
@@ -458,18 +458,14 @@ class TestConfidenceByVersion:
             recompute_levels(db, mid)
             levels = dict(
                 db.execute(
-                    text(
-                        "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
-                    ),
+                    text("SELECT node_id, level FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"),
                     {"m": mid, "n": node},
                 ).all()
             )
             assert levels == {node[0]: 2, node[1]: 3}
             assert (
                 db.execute(
-                    text(
-                        "SELECT model_version_id AS modelo_version_id FROM node_confidence WHERE network_id = :m AND node_id = :n"
-                    ),
+                    text("SELECT model_version_id FROM node_confidence WHERE network_id = :m AND node_id = :n"),
                     {"m": mid, "n": node[0]},
                 ).scalar()
                 == is_active.id
@@ -480,9 +476,7 @@ class TestConfidenceByVersion:
             recompute_levels(db, mid)
             levels = dict(
                 db.execute(
-                    text(
-                        "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
-                    ),
+                    text("SELECT node_id, level FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"),
                     {"m": mid, "n": node},
                 ).all()
             )

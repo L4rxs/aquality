@@ -34,8 +34,8 @@ def simulate_visit_plan(plan_id: int) -> dict:
             p = (
                 db.execute(
                     text("""
-                SELECT p.id, p.status AS estado,
-                       m.code AS codigo FROM visit_plans p JOIN networks m ON m.id = p.network_id
+                SELECT p.id, p.status,
+                       m.code FROM visit_plans p JOIN networks m ON m.id = p.network_id
                  WHERE p.id = :p
             """),
                     {"p": plan_id},
@@ -47,10 +47,10 @@ def simulate_visit_plan(plan_id: int) -> dict:
                 return {"estado": "error", "mensaje": f"El plan {plan_id} no existe"}
             db.execute(text("UPDATE visit_plans SET simulation_status = 'ejecutando' WHERE id = :p"), {"p": plan_id})
             db.commit()
-            inp = _get_base_inp_path(p["codigo"])
+            inp = _get_base_inp_path(p["code"])
             if not inp or not os.path.exists(inp):
-                raise FileNotFoundError(f"No se encontró el modelo activo de la red '{p['codigo']}'")
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": p["codigo"]})
+                raise FileNotFoundError(f"No se encontró el modelo activo de la red '{p['code']}'")
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": p["code"]})
             temp_dir = tempfile.mkdtemp(prefix=f"visita_{plan_id}_")
             copied = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp, copied)

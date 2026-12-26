@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useColoresTema } from "@/lib/coloresTema";
+import { useThemeColors } from "@/lib/themeColors";
 import React, { useMemo } from "react";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";
@@ -15,11 +15,11 @@ import {
   LegendComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
-import { HistoricoPoint, PrediccionPoint } from "@/hooks/useForecast";
+import { HistoryPoint, ForecastPoint } from "@/hooks/useForecast";
 import { CHART_THEME } from "@/lib/echarts/theme";
-import { fmtDateTime, fmtDiaMes } from "@/lib/format";
+import { fmtDateTime, fmtDayMonth } from "@/lib/format";
 
-// Registrar componentes para cumplir estrictamente con la regla R5 (Canvas Renderer)
+// Register components to comply strictly with rule R5 (Canvas renderer)
 echarts.use([
   TitleComponent,
   TooltipComponent,
@@ -28,76 +28,80 @@ echarts.use([
   MarkLineComponent,
   LegendComponent,
   LineChart,
-  CanvasRenderer, // Renderer basado en GPU Canvas
+  CanvasRenderer, // GPU Canvas renderer
 ]);
 
 type ForecastChartProps = {
-  historico: HistoricoPoint[];
-  prediccion: PrediccionPoint[];
-  nodoId: string;
+  history: HistoryPoint[];
+  prediction: ForecastPoint[];
+  nodeId: string;
 };
 
-export default function ForecastChart({ historico, prediccion, nodoId }: ForecastChartProps) {
-  const c = useColoresTema();
+/** Point of a series in the chart balloon (ECharts, `trigger: "axis"`): [instant, value]. */
+type AxisPoint = { seriesName?: string; value: [number | string, number] };
+
+export default function ForecastChart({ history, prediction, nodeId }: ForecastChartProps) {
+  const c = useThemeColors();
   
-  // Transformar datos a series de tiempo de ECharts
+  // Transform the data into ECharts time series
   const seriesData = useMemo(() => {
-    // 1. Histórico
-    const histData = historico.map((pt) => [
+    // 1. History
+    const histData = history.map((pt) => [
       new Date(pt.timestamp).getTime(),
-      pt.demanda_ls,
+      pt.demand_ls,
     ]);
 
-    // 2. Predicción
-    const predData = prediccion.map((pt) => [
+    // 2. Forecast
+    const predData = prediction.map((pt) => [
       new Date(pt.timestamp).getTime(),
-      pt.demanda_pred_ls,
+      pt.predicted_demand_ls,
     ]);
 
-    // Para suavizar y conectar el histórico con la predicción, insertamos el último punto histórico al inicio
-    if (historico.length > 0 && prediccion.length > 0) {
-      const lastHist = historico[historico.length - 1];
+    // To smooth and join the history with the forecast, the last historical point is inserted at
+    // the start
+    if (history.length > 0 && prediction.length > 0) {
+      const lastHist = history[history.length - 1];
       predData.unshift([
         new Date(lastHist.timestamp).getTime(),
-        lastHist.demanda_ls,
+        lastHist.demand_ls,
       ]);
     }
 
-    // 3-4. Banda del intervalo de confianza: solo con IC reales del modelo
-    //      (el backend actual no los entrega → la banda no se dibuja).
-    const conIC = prediccion.filter(
-      (pt): pt is typeof pt & { lower_ic: number; upper_ic: number } =>
-        pt.lower_ic != null && pt.upper_ic != null
+    // 3-4. Band of the confidence interval: only with a real CI from the model (the current backend
+    // does not provide it → the band is not drawn).
+    const withCI = prediction.filter(
+      (pt): pt is typeof pt & { interval_lower: number; interval_upper: number } =>
+        pt.interval_lower != null && pt.interval_upper != null
     );
-    const icLowerData = conIC.map((pt) => [new Date(pt.timestamp).getTime(), pt.lower_ic]);
-    const icDiffData = conIC.map((pt) => [
+    const icLowerData = withCI.map((pt) => [new Date(pt.timestamp).getTime(), pt.interval_lower]);
+    const icDiffData = withCI.map((pt) => [
       new Date(pt.timestamp).getTime(),
-      parseFloat((pt.upper_ic - pt.lower_ic).toFixed(3)),
+      parseFloat((pt.interval_upper - pt.interval_lower).toFixed(3)),
     ]);
 
-    // Insertar punto de conexión con ancho 0 en el "presente" para que la banda inicie perfectamente
-    if (historico.length > 0 && conIC.length > 0) {
-      const lastHist = historico[historico.length - 1];
+    // Insert a connection point of width 0 in the "present" so the band starts exactly there
+    if (history.length > 0 && withCI.length > 0) {
+      const lastHist = history[history.length - 1];
       const t = new Date(lastHist.timestamp).getTime();
-      icLowerData.unshift([t, lastHist.demanda_ls]);
+      icLowerData.unshift([t, lastHist.demand_ls]);
       icDiffData.unshift([t, 0]);
     }
 
-    // Timestamp del "presente" (transición de histórico a predicción)
-    const presentTimestamp = historico.length > 0
-      ? new Date(historico[historico.length - 1].timestamp).getTime()
+    // Timestamp of the "present" (transition from history to forecast)
+    const presentTimestamp = history.length > 0
+      ? new Date(history[history.length - 1].timestamp).getTime()
       : new Date().getTime();
 
     return { histData, predData, icLowerData, icDiffData, presentTimestamp };
-  }, [historico, prediccion]);
+  }, [history, prediction]);
 
-  // Configuración de ECharts
+  // ECharts configuration
   const option = useMemo(() => {
     const { histData, predData, icLowerData, icDiffData, presentTimestamp } = seriesData;
 
     return {
       title: {
-        text: predData.length > 0 ? `N-HiTS — Nodo ${nodoId}` : `Demanda del nodo ${nodoId}`,
+        text: predData.length > 0 ? `N-HiTS — Nodo ${nodeId}` : `Demanda del nodo ${nodeId}`,
         left: "center",
         textStyle: {
           color: c.fgMuted,
@@ -126,7 +130,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
-        // Solo se listan las series que realmente tienen datos
+        // Only the series that really have data are listed
         data: [
           "Demanda simulada (48 h)",
           ...(predData.length > 0 ? ["Predicción N-HiTS (24h)"] : []),
@@ -143,27 +147,25 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontFamily: "var(--tabular-nums)",
           fontSize: 12,
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        formatter: (params: any) => {
+        formatter: (params: AxisPoint[]) => {
           let timestamp = "";
           let histVal = "N/A";
           let predVal = "N/A";
           let lowerVal = "N/A";
           let upperVal = "N/A";
 
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          params.forEach((item: any) => {
+          params.forEach((item) => {
             timestamp = fmtDateTime(new Date(item.value[0]).toISOString());
 
             if (item.seriesName === "Demanda simulada (48 h)") {
               histVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
             } else if (item.seriesName === "Predicción N-HiTS (24h)") {
               predVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
-            } else if (item.seriesName === "lower_ic_series") {
+            } else if (item.seriesName === "interval_lower_series") {
               lowerVal = item.value[1].toFixed(2);
             } else if (item.seriesName === "Intervalo Confianza (95%)") {
-              // El valor acumulado en el stack es lower_ic + diff = upper_ic
-              // item.value[1] es la diferencia, y necesitamos reconstruir upper_ic
+              // The accumulated value in the stack is interval_lower + diff = interval_upper;
+              // item.value[1] is the difference, and interval_upper has to be rebuilt
               const lower = parseFloat(lowerVal) || 0;
               const diff = item.value[1] || 0;
               upperVal = (lower + diff).toFixed(2);
@@ -202,7 +204,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: (value: number) => {
-            return fmtDiaMes(value);
+            return fmtDayMonth(value);
           },
         },
         splitLine: {
@@ -230,7 +232,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         },
       },
       series: [
-        // 1. Serie: Histórico (serie principal, en fg)
+        // 1. Series: history (main series, in fg)
         {
           name: "Demanda simulada (48 h)",
           type: "line",
@@ -243,7 +245,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             width: 1.5,
           },
         },
-        // 2. Serie: Predicción (secundaria, data-alt punteada)
+        // 2. Series: forecast (secondary, dotted data-alt)
         {
           name: "Predicción N-HiTS (24h)",
           type: "line",
@@ -255,7 +257,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             width: 2.0,
             type: "dashed",
           },
-          // MarkLine vertical en el timestamp del "Presente"
+          // Vertical MarkLine at the timestamp of the "present"
           markLine: {
             silent: true,
             symbol: ["none", "none"],
@@ -278,9 +280,9 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             ],
           },
         },
-        // 3. Serie: lower_ic (Invisible, sirve como base de apilamiento para la sombra)
+        // 3. Series: interval_lower (invisible, the stacking base for the shade)
         {
-          name: "lower_ic_series",
+          name: "interval_lower_series",
           type: "line",
           showSymbol: false,
           data: icLowerData,
@@ -291,7 +293,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             opacity: 0,
           },
         },
-        // 4. Serie: upper_ic (diferencia pintada como banda gris)
+        // 4. Series: interval_upper (difference painted as a grey band)
         {
           name: "Intervalo Confianza (95%)",
           type: "line",
@@ -304,17 +306,17 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             opacity: 0,
           },
           areaStyle: {
-            color: c.lineStrong, // IC 95%: banda gris (DESIGN: banda en line-strong)
+            color: c.lineStrong, // 95% CI: grey band (DESIGN: band in line-strong)
             opacity: 0.35,
           },
         },
       ],
-      // dataZoom (R13): Zoom y Paneo interactivo
+      // dataZoom (R13): interactive zoom and pan
       dataZoom: [
         {
           type: "inside",
           throttle: 50,
-          // Enfocar por defecto en los últimos 2 días históricos + predicción (para ver detalles al cargar)
+          // Focus by default on the last 2 historical days + forecast (to see details on load)
           startValue: new Date().getTime() - 48 * 3600 * 1000,
           endValue: new Date().getTime() + 24 * 3600 * 1000,
         },
@@ -340,7 +342,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         },
       ],
     };
-  }, [seriesData, nodoId, c]);
+  }, [seriesData, nodeId, c]);
 
   return (
     <div className="w-full h-full p-1 relative overflow-hidden flex flex-col justify-between">
@@ -349,7 +351,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           echarts={echarts}
           option={option}
           style={{ height: "100%", width: "100%" }}
-          opts={{ renderer: "canvas" }} // R5: GPU Canvas Renderer (NUNCA SVG)
+          opts={{ renderer: "canvas" }} // R5: GPU canvas renderer (NEVER SVG)
         />
       </div>
     </div>

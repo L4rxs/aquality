@@ -183,8 +183,8 @@ def _row(db, tid):
     return (
         db.execute(
             text("""
-            SELECT status AS estado, attempts AS intentos, result AS resultado, error, started_at AS iniciado_en,
-                   created_at AS creado_en, updated_at AS actualizado_en, reference_id AS referencia_id
+            SELECT status, attempts, result, error, started_at,
+                   created_at, updated_at, reference_id
               FROM async_tasks WHERE id = :t
         """),
             {"t": tid},
@@ -199,8 +199,8 @@ class TestTrackedTask:
         res = _echo.apply(args=[{"ok": 1}], task_id=recorded_task)
         assert res.successful()
         row = _row(db, recorded_task)
-        assert row["estado"] == "COMPLETED" and row["intentos"] == 1
-        assert row["resultado"] == {"ok": 1} and row["iniciado_en"] is not None
+        assert row["status"] == "COMPLETED" and row["attempts"] == 1
+        assert row["result"] == {"ok": 1} and row["started_at"] is not None
 
     def test_the_end_is_recorded_before_saving_the_result(self, db, recorded_task):
         """
@@ -215,7 +215,7 @@ class TestTrackedTask:
         finally:
             _echo.pop_request()
         row = _row(db, recorded_task)
-        assert row["estado"] == "COMPLETED" and row["resultado"] == "directo"
+        assert row["status"] == "COMPLETED" and row["result"] == "directo"
 
     def test_repeated_task_id_neither_duplicates_nor_repeats(self, db, recorded_task):
         tracked_task.register(db, recorded_task, "tests.f03.eco", "prueba", 0, None)
@@ -230,12 +230,12 @@ class TestTrackedTask:
         res = _echo.apply(args=["x"], kwargs={"fail": True}, task_id=recorded_task)
         assert res.failed()
         row = _row(db, recorded_task)
-        assert row["estado"] == "FAILED" and "fallo provocado" in row["error"]
+        assert row["status"] == "FAILED" and "fallo provocado" in row["error"]
 
     def test_result_with_error_status_ends_up_failed(self, db, recorded_task):
         _echo.apply(args=[{"estado": "error", "mensaje": "CSV sin filas válidas"}], task_id=recorded_task)
         row = _row(db, recorded_task)
-        assert row["estado"] == "FAILED" and row["error"] == "CSV sin filas válidas"
+        assert row["status"] == "FAILED" and row["error"] == "CSV sin filas válidas"
 
     def test_too_many_redeliveries_are_abandoned_explicitly(self, db, recorded_task):
         from api.core.sessions import redis_client
@@ -250,13 +250,13 @@ class TestTrackedTask:
         assert res.failed() and isinstance(res.result, tracked_task.AbandonedTask)
         assert _CALLS == []
         row = _row(db, recorded_task)
-        assert row["estado"] == "FAILED" and "abandonada" in row["error"].lower()
+        assert row["status"] == "FAILED" and "abandonada" in row["error"].lower()
 
     def test_failure_turns_the_domain_record_to_error(self, db, recorded_task, project):
         run_id = _run(db, project, recorded_task, "ejecutando")
         _echo.apply(args=["x"], kwargs={"fail": True}, task_id=recorded_task)
         db.rollback()
-        run = db.execute(text("SELECT status AS estado, error FROM audit_runs WHERE id = :r"), {"r": run_id}).fetchone()
+        run = db.execute(text("SELECT status, error FROM audit_runs WHERE id = :r"), {"r": run_id}).fetchone()
         assert run[0] == "error" and "fallo provocado" in run[1]
 
     def test_enqueue_records_before_sending(self, db, monkeypatch):
@@ -264,7 +264,7 @@ class TestTrackedTask:
 
         def send_task(name, args=None, kwargs=None, task_id=None, **opts):
             row = db.execute(
-                text("SELECT status AS estado, time_limit_s AS limite_s FROM async_tasks WHERE id = :t"), {"t": task_id}
+                text("SELECT status, time_limit_s FROM async_tasks WHERE id = :t"), {"t": task_id}
             ).fetchone()
             seen.append((name, task_id, row, opts))
             return SimpleNamespace(id=task_id)
@@ -297,7 +297,7 @@ class TestTrackedTask:
             tracked_task.enqueue(db, "tests.f03.eco", kind="prueba", reference_id=0, network_id=None, task_id=tid)
         try:
             row = _row(db, tid)
-            assert row["estado"] == "FAILED" and "broker caído" in row["error"]
+            assert row["status"] == "FAILED" and "broker caído" in row["error"]
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
             db.commit()
@@ -396,10 +396,10 @@ def foreign_rows(db):
 def _foreign_statuses(db, a):
     db.rollback()
     return (
-        db.execute(text("SELECT status AS estado FROM async_tasks WHERE id = :t"), {"t": a.tid}).scalar(),
-        db.execute(text("SELECT status AS estado FROM audit_runs WHERE id = :r"), {"r": a.run_id}).scalar(),
-        db.execute(text("SELECT status AS estado FROM audit_projects WHERE id = :p"), {"p": a.project}).scalar(),
-        db.execute(text("SELECT status AS estado FROM calibrations WHERE id = :c"), {"c": a.calibration}).scalar(),
+        db.execute(text("SELECT status FROM async_tasks WHERE id = :t"), {"t": a.tid}).scalar(),
+        db.execute(text("SELECT status FROM audit_runs WHERE id = :r"), {"r": a.run_id}).scalar(),
+        db.execute(text("SELECT status FROM audit_projects WHERE id = :p"), {"p": a.project}).scalar(),
+        db.execute(text("SELECT status FROM calibrations WHERE id = :c"), {"c": a.calibration}).scalar(),
     )
 
 
@@ -416,19 +416,14 @@ class TestCleanup:
         try:
             my_rows = {"tareas_async": [tid], "auditoria_corridas": [run_id]}
             clean(now=now + timedelta(seconds=double - 60), scope=my_rows)
-            assert _row(db, tid)["estado"] == "IN_PROGRESS"
+            assert _row(db, tid)["status"] == "IN_PROGRESS"
 
             clean(now=now + timedelta(seconds=double + 5), scope=my_rows)
             row = _row(db, tid)
-            assert row["estado"] == "FAILED" and f"{double} s" in row["error"]
-            run = db.execute(
-                text("SELECT status AS estado, error FROM audit_runs WHERE id=:r"), {"r": run_id}
-            ).fetchone()
+            assert row["status"] == "FAILED" and f"{double} s" in row["error"]
+            run = db.execute(text("SELECT status, error FROM audit_runs WHERE id=:r"), {"r": run_id}).fetchone()
             assert run[0] == "error" and "Sin respuesta del worker" in run[1]
-            assert (
-                db.execute(text("SELECT status AS estado FROM audit_projects WHERE id=:p"), {"p": project}).scalar()
-                == "error"
-            )
+            assert db.execute(text("SELECT status FROM audit_projects WHERE id=:p"), {"p": project}).scalar() == "error"
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
             db.commit()
@@ -441,7 +436,7 @@ class TestCleanup:
         try:
             # SCADA: hard limit 180 s
             clean(now=now + timedelta(seconds=2 * 180 + 5), scope={"tareas_async": [tid]})
-            assert _row(db, tid)["estado"] == "FAILED"
+            assert _row(db, tid)["status"] == "FAILED"
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
             db.commit()
@@ -451,9 +446,7 @@ class TestCleanup:
         now = db.execute(text("SELECT NOW()")).scalar()
         clean(now=now + timedelta(seconds=2 * task_limit(AUDIT) + 5), scope={"auditoria_corridas": [run_id]})
         db.rollback()
-        assert (
-            db.execute(text("SELECT status AS estado FROM audit_runs WHERE id=:r"), {"r": run_id}).scalar() == "error"
-        )
+        assert db.execute(text("SELECT status FROM audit_runs WHERE id=:r"), {"r": run_id}).scalar() == "error"
 
     def test_stuck_calibration_becomes_an_error(self, db):
         mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
@@ -469,19 +462,13 @@ class TestCleanup:
             now = db.execute(text("SELECT NOW()")).scalar()
             clean(now=now + timedelta(seconds=60), scope={"calibraciones": [cid]})
             db.rollback()
-            assert (
-                db.execute(text("SELECT status AS estado FROM calibrations WHERE id=:c"), {"c": cid}).scalar()
-                == "ejecutando"
-            )
+            assert db.execute(text("SELECT status FROM calibrations WHERE id=:c"), {"c": cid}).scalar() == "ejecutando"
             clean(
                 now=now + timedelta(seconds=2 * task_limit("api.tasks.calibration.run_calibration_pipeline") + 5),
                 scope={"calibraciones": [cid]},
             )
             db.rollback()
-            assert (
-                db.execute(text("SELECT status AS estado FROM calibrations WHERE id=:c"), {"c": cid}).scalar()
-                == "error"
-            )
+            assert db.execute(text("SELECT status FROM calibrations WHERE id=:c"), {"c": cid}).scalar() == "error"
         finally:
             db.execute(text("DELETE FROM calibrations WHERE id = :c"), {"c": cid})
             db.commit()
@@ -501,7 +488,7 @@ class TestCleanup:
                 "escenarios": 0,
                 "comandos_scada": 0,
             }
-            assert _row(db, tid)["estado"] == "FAILED"
+            assert _row(db, tid)["status"] == "FAILED"
             assert _foreign_statuses(db, foreign_rows) == ("IN_PROGRESS", "ejecutando", "auditando", "ejecutando")
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
@@ -526,12 +513,9 @@ class TestCleanup:
         try:
             clean()
             seen = lambda sql, p: conn.execute(text(sql), p).scalar()  # noqa: E731
-            assert seen("SELECT status AS estado FROM async_tasks WHERE id=:t", {"t": foreign_rows.tid}) == "FAILED"
-            assert seen("SELECT status AS estado FROM audit_runs WHERE id=:r", {"r": foreign_rows.run_id}) == "error"
-            assert (
-                seen("SELECT status AS estado FROM calibrations WHERE id=:c", {"c": foreign_rows.calibration})
-                == "error"
-            )
+            assert seen("SELECT status FROM async_tasks WHERE id=:t", {"t": foreign_rows.tid}) == "FAILED"
+            assert seen("SELECT status FROM audit_runs WHERE id=:r", {"r": foreign_rows.run_id}) == "error"
+            assert seen("SELECT status FROM calibrations WHERE id=:c", {"c": foreign_rows.calibration}) == "error"
         finally:
             external.rollback()
             conn.close()
@@ -544,7 +528,7 @@ class TestCleanup:
         try:
             now = db.execute(text("SELECT NOW()")).scalar()
             clean(now=now + timedelta(seconds=2 * task_limit(AUDIT) + 5), scope={"tareas_async": [tid]})
-            r = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token))
+            r = client.get(f"/api/v1/tasks/{tid}", headers=_auth(admin_token))
             assert r.status_code == 200
             assert r.json()["state"] == "FAILURE" and "Sin respuesta del worker" in r.json()["error"]
         finally:
@@ -728,9 +712,9 @@ def _queued_audit(client, token, db, queue):
     from fixtures.demo_examples import DEMO_POPULATION
 
     r = client.post(
-        "/api/v1/auditoria/proyectos",
+        "/api/v1/audits/projects",
         headers=_auth(token),
-        data={"nombre": "F3 worker caído", "tipo": "diseno_nuevo", "poblacion_diseno": str(DEMO_POPULATION)},
+        data={"name": "F3 worker caído", "type": "diseno_nuevo", "design_population": str(DEMO_POPULATION)},
         files={"file": ("proyecto.inp", EXAMPLE.read_bytes(), "text/plain")},
     )
     assert r.status_code == 201, r.text
@@ -750,9 +734,7 @@ def _queued_audit(client, token, db, queue):
 
 def _run_status(db, run_id):
     db.rollback()
-    return db.execute(
-        text("SELECT status AS estado, error, verdict AS veredicto FROM audit_runs WHERE id=:r"), {"r": run_id}
-    ).fetchone()
+    return db.execute(text("SELECT status, error, verdict FROM audit_runs WHERE id=:r"), {"r": run_id}).fetchone()
 
 
 @pytest.fixture
@@ -791,13 +773,13 @@ class TestWorkerDownMidAudit:
         # The run is completed inside the task; the async_tasks row, on leaving it (TrackedTask → mark_completed): both
         # are awaited, not only the run.
         _wait(
-            lambda: _run_status(db, aud.run_id)[0] == "completado" and _row(db, aud.tid)["estado"] == "COMPLETED",
+            lambda: _run_status(db, aud.run_id)[0] == "completado" and _row(db, aud.tid)["status"] == "COMPLETED",
             180,
             "el reintento",
         )
         assert (isolated_queue.folder / "inicio_2").exists()
         row = _row(db, aud.tid)
-        assert row["estado"] == "COMPLETED" and row["intentos"] == 2
+        assert row["status"] == "COMPLETED" and row["attempts"] == 2
         # Clean example: approved (with observations only if there are pending rules, F26)
         assert _run_status(db, aud.run_id)[2] in ("APROBADO", "APROBADO_CON_OBSERVACIONES")
 
@@ -811,24 +793,22 @@ class TestWorkerDownMidAudit:
         w.kill_all()  # SIGKILL to the worker and its children: nobody acknowledges or reports anything
 
         assert _run_status(db, aud.run_id)[0] == "ejecutando"
-        assert _row(db, aud.tid)["estado"] == "IN_PROGRESS"
+        assert _row(db, aud.tid)["status"] == "IN_PROGRESS"
 
         # Before the cleanup time it is not touched; past 2× the limit, explicit error. The run counts from its
         # creation and the task from when the worker started it.
-        created = db.execute(
-            text("SELECT started_at AS iniciado_en FROM audit_runs WHERE id=:r"), {"r": aud.run_id}
-        ).scalar()
-        started = _row(db, aud.tid)["iniciado_en"]
+        created = db.execute(text("SELECT started_at FROM audit_runs WHERE id=:r"), {"r": aud.run_id}).scalar()
+        started = _row(db, aud.tid)["started_at"]
         double = 2 * task_limit(AUDIT)
         my_rows = {"tareas_async": [aud.tid], "auditoria_corridas": [aud.run_id]}
         clean(now=created + timedelta(seconds=double - 1), scope=my_rows)
         assert _run_status(db, aud.run_id)[0] == "ejecutando"
-        assert _row(db, aud.tid)["estado"] == "IN_PROGRESS"
+        assert _row(db, aud.tid)["status"] == "IN_PROGRESS"
         clean(now=started + timedelta(seconds=double + 1), scope=my_rows)
         status, error, _ = _run_status(db, aud.run_id)
         assert status == "error" and "Sin respuesta del worker" in error
-        assert _row(db, aud.tid)["estado"] == "FAILED"
-        r = client.get(f"/api/v1/tareas/{aud.tid}", headers=_auth(admin_token))
+        assert _row(db, aud.tid)["status"] == "FAILED"
+        r = client.get(f"/api/v1/tasks/{aud.tid}", headers=_auth(admin_token))
         assert r.json()["state"] == "FAILURE"
 
         # Redis redelivers the unacknowledged message (here with a 3 s visibility instead of the production one) and
@@ -841,9 +821,9 @@ class TestWorkerDownMidAudit:
         # The run is completed inside the task; the async_tasks row, on leaving it (TrackedTask → mark_completed): both
         # are awaited, not only the run.
         _wait(
-            lambda: _run_status(db, aud.run_id)[0] == "completado" and _row(db, aud.tid)["estado"] == "COMPLETED",
+            lambda: _run_status(db, aud.run_id)[0] == "completado" and _row(db, aud.tid)["status"] == "COMPLETED",
             180,
             "la reentrega",
         )
         row = _row(db, aud.tid)
-        assert row["estado"] == "COMPLETED" and row["intentos"] == 2
+        assert row["status"] == "COMPLETED" and row["attempts"] == 2

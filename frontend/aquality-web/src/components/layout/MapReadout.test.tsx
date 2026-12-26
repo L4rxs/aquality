@@ -4,12 +4,12 @@ import { render, screen } from "@testing-library/react";
 import MapReadout from "./MapReadout";
 import { useUIStore } from "@/store/uiStore";
 
-let ruta = "/mapa";
-vi.mock("next/navigation", () => ({ usePathname: () => ruta }));
+let path = "/map";
+vi.mock("next/navigation", () => ({ usePathname: () => path }));
 
 describe("MapReadout (F27b)", () => {
   beforeEach(() => {
-    ruta = "/mapa";
+    path = "/map";
   });
 
   it("por debajo de la z13 avisa que solo se dibujan las troncales", () => {
@@ -25,7 +25,7 @@ describe("MapReadout (F27b)", () => {
   });
 
   it("en /watermain no avisa: allí se dibujan todas las tuberías", () => {
-    ruta = "/watermain";
+    path = "/watermain";
     useUIStore.setState({ mapZoom: 11.5, cursorCoords: null });
     render(<MapReadout />);
     expect(screen.queryByTestId("aviso-troncales")).toBeNull();

@@ -19,7 +19,7 @@ analizan cierres, calibran el modelo y auditan proyectos de ampliación.
 
 **Secundarios:** gerencia (indicadores, reportes regulatorios) y la cuadrilla de campo,
 que consulta el plan de visita en el celular por un enlace de solo lectura y registra
-lecturas en `/campo` (rol `operador`).
+lecturas en `/field` (rol `operador`).
 
 Roles: `admin`, `gerencia`, `ingeniero` y `operador`.
 
@@ -49,31 +49,31 @@ ni una nube atada a un proveedor.
 - **Sala de control:** monitores grandes; revisa alertas agrupadas, presión de la red y
   telecontrol (hoy un registro de órdenes, no una actuación física).
 - **Campo:** la cuadrilla sale sabiendo qué medir y dónde; consulta el plan en el
-  celular (en línea) y registra la lectura en `/campo` o la transcribe la oficina. **No
+  celular (en línea) y registra la lectura en `/field` o la transcribe la oficina. **No
   hay modo sin conexión** (decisión de producto, plan §1.2).
 
 ## Capabilities & Constraints
 ### Módulos
 1. **Resumen** (`/overview`): estado de la plataforma y de las redes.
-2. **Mapa** (`/mapa`): red con teselas de Martin, presión y confianza N0–N3 por nodo,
+2. **Mapa** (`/map`): red con teselas de Martin, presión y confianza N0–N3 por nodo,
    alertas de presión de la misma fuente que el panel.
 3. **Análisis de cierre** (`/watermain`): válvulas de aislamiento en la topología real,
    simulación base y con el cierre en el backend (WNTR) sobre todos los nodos.
-4. **Escenarios** (`/escenarios`): modificaciones virtuales y comparación de presiones.
-5. **Telecontrol** (`/telecontrol`): orden con simulación previa y rechazo por riesgo;
+4. **Escenarios** (`/scenarios`): modificaciones virtuales y comparación de presiones.
+5. **Telecontrol** (`/remote-control`): orden con simulación previa y rechazo por riesgo;
    en la interfaz dice "Orden registrada".
-6. **Visitas de campo** (`/visitas`, `/visita`): sugerencias con su porqué, presión
+6. **Visitas de campo** (`/visits`, `/visit`): sugerencias con su porqué, presión
    esperada a la hora de la visita, PDF con QR y enlace público de solo lectura.
-7. **Campo** (`/campo`): lecturas de manómetro y *data logger*, medido contra simulado.
-8. **Calibración** (`/calibracion`): CSV de facturación, comparación con el modelo
+7. **Campo** (`/field`): lecturas de manómetro y *data logger*, medido contra simulado.
+8. **Calibración** (`/calibrations`): CSV de facturación, comparación con el modelo
    activo y aprobación con confirmación explícita; versiones del modelo.
-9. **Auditoría normativa** (`/auditoria`): diseños nuevos y ampliaciones, cinco
+9. **Auditoría normativa** (`/audits`): diseños nuevos y ampliaciones, cinco
    escenarios, dictamen PDF con huella y verificación pública.
-10. **Balance y calidad** (`/balance`, `/calidad`): IANC y calidad del agua.
-11. **Reportes regulatorios** (`/reportes`): PDF semanal bloqueado con SHA-256.
+10. **Balance y calidad** (`/water-balance`, `/quality`): IANC y calidad del agua.
+11. **Reportes regulatorios** (`/reports`): PDF semanal bloqueado con SHA-256.
 12. **IA** (`/stumpy`, `/nhits`): detección de anomalías y pronóstico **solo sobre
     telemetría real**; sin sensores dicen "Sin datos de sensores".
-13. **Añadir red** (`/anadir-red`) y **accesos** (`/accesos`, solo `admin`).
+13. **Añadir red** (`/add-network`) y **accesos** (`/access-logs`, solo `admin`).
 
 ### Restricciones técnicas
 - Todo cálculo hidráulico en el backend (WNTR/EPANET 2.2, tareas Celery con colas

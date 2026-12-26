@@ -20,14 +20,14 @@ class TestINPConcurrency:
         """
         # 1. Create a valid base scenario
         payload = {
-            "nombre": "Concurrencia Escenario Base",
-            "red_codigo": "cerete",
-            "modificaciones": [
+            "name": "Concurrencia Escenario Base",
+            "network_code": "cerete",
+            "changes": [
                 {
-                    "tipo": "cerrar_valvula",
-                    "elemento_id": "V-001",
-                    "parametros": {},
-                    "descripcion": "Cierre test concurrente",
+                    "type": "cerrar_valvula",
+                    "element_id": "V-001",
+                    "parameters": {},
+                    "description": "Cierre test concurrente",
                 }
             ],
         }
@@ -35,7 +35,7 @@ class TestINPConcurrency:
         # Crear 3 escenarios
         scenario_ids = []
         for _ in range(3):
-            resp = client.post("/api/v1/escenarios/", headers=_auth(admin_token), json=payload)
+            resp = client.post("/api/v1/scenarios/", headers=_auth(admin_token), json=payload)
             assert resp.status_code == 201
             scenario_ids.append(resp.json()["id"])
 
@@ -43,7 +43,7 @@ class TestINPConcurrency:
 
         # 2. Simular peticiones concurrentes
         def trigger_simulation(esc_id):
-            resp = client.post(f"/api/v1/escenarios/{esc_id}/simular", headers=_auth(admin_token))
+            resp = client.post(f"/api/v1/scenarios/{esc_id}/simulate", headers=_auth(admin_token))
             return resp.status_code
 
         with ThreadPoolExecutor(max_workers=3) as executor:

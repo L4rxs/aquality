@@ -69,20 +69,20 @@ def _visit(db, network_id, days, hour="08:00"):
 
 def _sensor(status):
     return {
-        "estado": status,
-        "nombre": "Presión",
-        "nodo_id": "N1",
-        "unidad": "mca",
-        "valor": 8.25,
-        "banda": {"min": 15.0, "max": 50.0},
-        "ultima_lectura": "2026-12-22T10:00:00+00:00",
+        "status": status,
+        "name": "Presión",
+        "node_id": "N1",
+        "unit": "mca",
+        "value": 8.25,
+        "band": {"min": 15.0, "max": 50.0},
+        "last_reading": "2026-12-22T10:00:00+00:00",
     }
 
 
 def test_nothing_pending_only_reports_missing_data(db, network_id):
     items = _by_module(db, network_id)
-    assert items["telemetria"].level == "no_data" and items["telemetria"].count is None
-    assert {i.level for m, i in items.items() if m != "firma"} == {"no_data"}
+    assert items["telemetry"].level == "no_data" and items["telemetry"].count is None
+    assert {i.level for m, i in items.items() if m != "signatures"} == {"no_data"}
 
 
 def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_id):
@@ -93,8 +93,8 @@ def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_i
     _alert(db, network_id, "simulacion", "info")
     _alert(db, network_id, "ia_telemetria", "warning")
     items = _by_module(db, network_id)
-    assert (items["mapa"].level, items["mapa"].count) == ("alarm", 2)
-    assert items["mapa"].message == "2 alertas sin atender"
+    assert (items["map"].level, items["map"].count) == ("alarm", 2)
+    assert items["map"].message == "2 alertas sin atender"
     assert (items["stumpy"].level, items["stumpy"].message) == ("warning", "1 alerta sin atender")
 
 
@@ -102,22 +102,22 @@ def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_i
 def test_orders_waiting_for_a_decision(db, network_id, high_risk, level):
     _order(db, network_id, "simulacion_exitosa", high_risk)
     _order(db, network_id, "ejecutado", True)
-    item = _by_module(db, network_id)["telecontrol"]
+    item = _by_module(db, network_id)["remote-control"]
     assert (item.level, item.count, item.message) == (level, 1, "1 orden por decidir")
 
 
 def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, network_id):
     _visit(db, network_id, 1)
-    assert "visitas" not in _by_module(db, network_id)
+    assert "visits" not in _by_module(db, network_id)
     _visit(db, network_id, 0)
-    assert (_by_module(db, network_id)["visitas"].level, _by_module(db, network_id)["visitas"].message) == (
+    assert (_by_module(db, network_id)["visits"].level, _by_module(db, network_id)["visits"].message) == (
         "notice",
         "1 visita para hoy",
     )
     _visit(db, network_id, 0, "23:30")  # already tomorrow in UTC
-    assert _by_module(db, network_id)["visitas"].message == "2 visitas para hoy"
+    assert _by_module(db, network_id)["visits"].message == "2 visitas para hoy"
     _visit(db, network_id, -1, "23:30")
-    assert _by_module(db, network_id)["visitas"].message == "1 visita vencida sin cerrar"
+    assert _by_module(db, network_id)["visits"].message == "1 visita vencida sin cerrar"
 
 
 @pytest.mark.parametrize(
@@ -130,9 +130,9 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, network_i
     ],
 )
 def test_telemetry_uses_the_status_of_its_own_screen(db, network_id, monkeypatch, states, level, message):
-    sensors = {"sensores": [_sensor(s) for s in states]}
+    sensors = {"sensors": [_sensor(s) for s in states]}
     monkeypatch.setattr(svc.telemetry_summary, "summary", lambda _db, _network: sensors)
-    item = _by_module(db, network_id).get("telemetria")
+    item = _by_module(db, network_id).get("telemetry")
     assert (item and item.level, item and item.message) == (level, message)
 
 
@@ -145,10 +145,10 @@ def test_details_say_what_where_and_put_the_worst_first(db, network_id, monkeypa
         _alert(db, network_id, "simulacion", "warning")
     _order(db, network_id, "simulacion_exitosa", True)
     monkeypatch.setattr(
-        svc.telemetry_summary, "summary", lambda _db, _network: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+        svc.telemetry_summary, "summary", lambda _db, _network: {"sensors": [_sensor("sin_conexion"), _sensor("bajo")]}
     )
     items = _by_module(db, network_id)
-    alerts = items["mapa"]
+    alerts = items["map"]
     assert (alerts.level, alerts.count, len(alerts.details)) == ("alarm", svc.MAX_DETAILS + 2, svc.MAX_DETAILS)
     assert (alerts.details[0].title, alerts.details[0].note) == (
         "Presión baja",
@@ -156,10 +156,10 @@ def test_details_say_what_where_and_put_the_worst_first(db, network_id, monkeypa
     )
     assert alerts.details[1].note == "prueba"  # without both values, the alert's own text
     assert alerts.details[0].network and alerts.details[0].since
-    assert items["telecontrol"].details[0].title == "Cerrar la válvula V1"
-    assert "Riesgo alto" in items["telecontrol"].details[0].note
+    assert items["remote-control"].details[0].title == "Cerrar la válvula V1"
+    assert "Riesgo alto" in items["remote-control"].details[0].note
     # One kind at a time: the count, the message and the details always speak of the same thing
-    assert [d.note for d in items["telemetria"].details] == ["8,2 mca. Por debajo de 15,0 mca"]
+    assert [d.note for d in items["telemetry"].details] == ["8,2 mca. Por debajo de 15,0 mca"]
 
 
 def test_most_severe_first(db, network_id):
@@ -182,15 +182,15 @@ def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, network_id
         svc,
         "CHECKS",
         (
-            svc.Check("mapa", svc.EVERYONE, broken),
+            svc.Check("map", svc.EVERYONE, broken),
             svc.Check("stumpy", svc.EVERYONE, slow),
-            svc.Check("visitas", svc.FIELD_WORK, svc._visits),
+            svc.Check("visits", svc.FIELD_WORK, svc._visits),
         ),
     )
     _visit(db, network_id, 0)
     result = svc.module_attention(db, "admin", network_id)
-    assert result.unavailable == ["mapa", "stumpy"]
-    assert [i.module for i in result.items] == ["visitas"]
+    assert result.unavailable == ["map", "stumpy"]
+    assert [i.module for i in result.items] == ["visits"]
 
 
 @pytest.mark.parametrize(
@@ -198,8 +198,8 @@ def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, network_id
     [
         ("admin", set()),
         ("ingeniero", set()),
-        ("operador", {"telecontrol", "calibracion", "calidad", "firma"}),
-        ("gerencia", {"telecontrol", "calibracion", "visitas", "firma"}),
+        ("operador", {"remote-control", "calibrations", "quality", "signatures"}),
+        ("gerencia", {"remote-control", "calibrations", "visits", "signatures"}),
     ],
 )
 def test_each_role_only_runs_the_checks_of_its_modules(db, network_id, monkeypatch, role, hidden):

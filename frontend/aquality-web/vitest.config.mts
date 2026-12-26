@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Tests unitarios del frontend (F10a): hooks y lógica, con Testing Library y jsdom.
-// Los E2E siguen en Playwright (e2e/).
+// Frontend unit tests (F10a): hooks and logic, with Testing Library and jsdom. The E2E stay in
+// Playwright (e2e/).
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 

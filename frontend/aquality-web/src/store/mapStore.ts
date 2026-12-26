@@ -1,15 +1,16 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/clavesAntiguas";
+import { compatStorage } from "@/lib/legacyKeys";
+import { migrateMapStore, STORE_VERSION } from "@/lib/legacyStores";
 
 type ElementType = "nodo" | "tuberia";
 
 export type MapElement = {
   id: string;
   type: ElementType;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  properties: any;
+  /** Attributes of the tile or of the API; whoever reads them checks their type. */
+  properties: Record<string, unknown>;
 };
 
 type BaseMapType = "dark" | "satellite";
@@ -19,41 +20,41 @@ export type NetworkConfig = {
   name: string;
   center: [number, number];
   zoom: number;
-  /** Versión de las teselas de la red (cambia al importar; paso 0A de F27). */
-  teselasVersion?: string;
+  /** Version of the tiles of the network (it changes on import; step 0A of F27). */
+  tilesVersion?: string;
 };
 
 type MapState = {
-  // Elemento seleccionado (nodo o tubería) y sus propiedades
+  // Selected element (node or pipe) and its properties
   selectedElement: MapElement | null;
   
-  // Elemento sobre el que está el cursor
+  // Element under the cursor
   hoveredElement: MapElement | null;
   
-  // Capas espaciales activas en el mapa
+  // Spatial layers active on the map
   activeLayers: string[];
   
-  // Estilo del mapa base
+  // Style of the base map
   baseMap: BaseMapType;
   
-  // ID de la red seleccionada (null = todas)
+  // Id of the selected network (null = all)
   selectedNetworkId: number | null;
   
-  // Configuración de la red activa proveniente del backend
+  // Configuration of the active network from the backend
   activeNetworkConfig: NetworkConfig | null;
   
-  // Registro de configs conocidas (semilla offline + redes del backend)
+  // Registry of known configs (offline seed + networks of the backend)
   networkConfigs: Record<number, NetworkConfig>;
 
-  // Acciones de actualización de estado
+  // State update actions
   selectElement: (elem: MapElement | null) => void;
   setHoveredElement: (elem: MapElement | null) => void;
   toggleLayer: (layerId: string) => void;
   setBaseMap: (map: BaseMapType) => void;
   setNetworkId: (id: number | null) => void;
-  // Semana 2: niveles de confianza visibles en la capa "confianza"
-  confianzaNiveles: number[];
-  toggleConfianzaNivel: (nivel: number) => void;
+  // Week 2: confidence levels visible in the "confianza" layer
+  confidenceLevels: number[];
+  toggleConfidenceLevel: (level: number) => void;
   setActiveNetworkConfig: (config: NetworkConfig | null) => void;
   registerNetworkConfigs: (configs: NetworkConfig[]) => void;
 };
@@ -65,8 +66,8 @@ const NETWORK_CONFIGS: Record<number, NetworkConfig> = {
   4: { id: 4, name: "San Carlos", center: [-75.7831, 8.7997], zoom: 14.0 },
 };
 
-// Store de Zustand para la gestión de capas y selección del mapa (R7: Zustand obligatorio)
-// Persiste en sessionStorage para mantener el contexto del operador al recargar la página
+// Zustand store for the management of layers and selection of the map (R7: Zustand mandatory). It
+// persists in sessionStorage to keep the operator's context when the page reloads
 export const useMapStore = create<MapState>()(
   persist(
     (set, get) => ({
@@ -75,12 +76,12 @@ export const useMapStore = create<MapState>()(
       activeLayers: ["nodos", "tuberias", "sectores"],
       baseMap: "dark",
       selectedNetworkId: null,
-      confianzaNiveles: [0, 1, 2, 3],
-      toggleConfianzaNivel: (nivel) =>
+      confidenceLevels: [0, 1, 2, 3],
+      toggleConfidenceLevel: (level) =>
         set((state) => ({
-          confianzaNiveles: state.confianzaNiveles.includes(nivel)
-            ? state.confianzaNiveles.filter((n) => n !== nivel)
-            : [...state.confianzaNiveles, nivel].sort(),
+          confidenceLevels: state.confidenceLevels.includes(level)
+            ? state.confidenceLevels.filter((n) => n !== level)
+            : [...state.confidenceLevels, level].sort(),
         })),
       activeNetworkConfig: null,
       networkConfigs: { ...NETWORK_CONFIGS },
@@ -103,7 +104,7 @@ export const useMapStore = create<MapState>()(
         set((state) => {
           const merged = { ...state.networkConfigs };
           for (const c of configs) merged[c.id] = c;
-          // Si la red seleccionada ahora tiene config, activarla (centrado del mapa)
+          // If the selected network now has a config, activate it (centring of the map)
           const sel = state.selectedNetworkId;
           const active =
             sel != null && merged[sel] ? merged[sel] : state.activeNetworkConfig;
@@ -112,7 +113,9 @@ export const useMapStore = create<MapState>()(
     }),
     {
       name: "aq-map-store",
-      storage: createJSONStorage(almacenCompat(() => sessionStorage)),
+      storage: createJSONStorage(compatStorage(() => sessionStorage)),
+      version: STORE_VERSION,
+      migrate: (stored) => migrateMapStore(stored) as MapState,
     }
   )
 );

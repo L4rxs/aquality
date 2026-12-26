@@ -26,7 +26,7 @@ COMPATIBILITY_PATHS = (
     "docs/operacion/GUIA_BACKUP_RESTORE.md",
     "src/scripts/generate_alembic_base.py",
     "scripts/compat_nombres.sh",
-    "frontend/aquality-web/src/lib/clavesAntiguas.ts",
+    "frontend/aquality-web/src/lib/legacyKeys.ts",
     "tests/test_f10a_standard_layout.py",
     "tests/test_f07_backups.py",
     "tests/test_f09_alembic.py",
@@ -167,7 +167,7 @@ class TestSingleBrand:
         assert "5.5 Instalaciones y respaldos con los nombres antiguos" in guide
 
     def test_old_browser_keys_are_migrated(self) -> None:
-        compat = (ROOT / "frontend/aquality-web/src/lib/clavesAntiguas.ts").read_text(encoding="utf-8")
+        compat = (ROOT / "frontend/aquality-web/src/lib/legacyKeys.ts").read_text(encoding="utf-8")
         for key in ("theme", "alarm-acks", "map-store", "scenario-store"):
             assert f'"aq-{key}": "blue360-{key}"' in compat, key
 
@@ -265,13 +265,13 @@ class TestRfc9457Errors:
         assert c["title"] == "No encontrado"
 
     def test_422_with_fields_in_spanish(self, client, admin_token) -> None:
-        r = client.post("/api/v1/escenarios/", headers={"Authorization": f"Bearer {admin_token}"}, json={})
+        r = client.post("/api/v1/scenarios/", headers={"Authorization": f"Bearer {admin_token}"}, json={})
         c = self._is_problem(r, 422)
         assert c["detail"].startswith("La solicitud tiene datos no válidos")
-        assert any(e["mensaje"] == "Campo obligatorio" for e in c["errores"])
+        assert any(e["message"] == "Campo obligatorio" for e in c["errors"])
 
     def test_dictionary_detail_becomes_extensions(self, client, admin_token) -> None:
-        r = client.get("/api/v1/escenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/scenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
         c = self._is_problem(r, 404)
         assert c["error_code"] == "SCENARIO_NOT_FOUND"
 

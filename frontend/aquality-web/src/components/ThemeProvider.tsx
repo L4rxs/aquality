@@ -2,7 +2,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { leerConMigracion } from "@/lib/clavesAntiguas";
+import { readWithMigration } from "@/lib/legacyKeys";
 
 type Theme = "light" | "dark" | "system";
 
@@ -19,7 +19,7 @@ type ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
 
-// Proveedor de Tema que gestiona el modo oscuro (dark) y claro (light) de la plataforma
+// Theme provider that manages the dark and light modes of the platform
 export function ThemeProvider({
   children,
   defaultTheme = "system",
@@ -28,16 +28,16 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
 
-  // Cargar el tema persistido desde localStorage al montar
+  // Load the persisted theme from localStorage on mount
   useEffect(() => {
-    const storedTheme = leerConMigracion(localStorage, storageKey) as Theme;
+    const storedTheme = readWithMigration(localStorage, storageKey) as Theme;
     if (storedTheme) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setThemeState(storedTheme);
     }
   }, [storageKey]);
 
-  // Sincronizar el tema con las clases del elemento raíz (HTML)
+  // Keep the theme in sync with the classes of the root element (HTML)
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove("light", "dark");
@@ -71,7 +71,7 @@ export function ThemeProvider({
   );
 }
 
-// Hook personalizado para acceder de forma rápida al tema activo y cambiarlo
+// Hook to read the active theme quickly and change it
 export function useTheme() {
   const context = useContext(ThemeProviderContext);
   if (!context) {

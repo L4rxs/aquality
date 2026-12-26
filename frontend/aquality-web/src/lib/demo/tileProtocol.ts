@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Sustituto de Martin para el modo demo: registra el protocolo "demo://" en
-// MapLibre y genera teselas vectoriales (MVT) en el navegador a partir de la
-// red sintética. Así las capas, filtros y feature-state del mapa no cambian.
+// Stand-in for Martin in the demo mode: registers the "demo://" protocol in MapLibre and generates
+// vector tiles (MVT) in the browser from the synthetic network. This way the layers, filters and
+// feature-state of the map do not change.
 import maplibregl from "maplibre-gl";
 import { GeoJSONVT } from "@maplibre/geojson-vt";
 import { fromGeojsonVt } from "@maplibre/vt-pbf";
@@ -13,11 +13,11 @@ export function registerDemoTileProtocol() {
   if (registered) return;
   registered = true;
 
-  const { nodos, tuberias } = getAllDemoFeatures();
+  const { nodes, pipes } = getAllDemoFeatures();
   const opts = { maxZoom: 16, indexMaxZoom: 10, extent: 4096, buffer: 128, tolerance: 1 };
   const indices: Record<string, GeoJSONVT> = {
-    mvt_nodos: new GeoJSONVT(nodos, opts),
-    mvt_tuberias: new GeoJSONVT(tuberias, opts),
+    mvt_nodes: new GeoJSONVT(nodes, opts),
+    mvt_pipes: new GeoJSONVT(pipes, opts),
   };
 
   maplibregl.addProtocol("demo", async (params) => {
@@ -26,8 +26,7 @@ export function registerDemoTileProtocol() {
     const tile = index ? index.getTile(Number(m![2]), Number(m![3]), Number(m![4])) : null;
     if (!tile) return { data: new ArrayBuffer(0) };
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const pbf = fromGeojsonVt({ [m![1]]: tile } as any, { version: 2, extent: 4096 });
+    const pbf = fromGeojsonVt({ [m![1]]: tile } as unknown as Parameters<typeof fromGeojsonVt>[0], { version: 2, extent: 4096 });
     return { data: pbf.buffer.slice(pbf.byteOffset, pbf.byteOffset + pbf.byteLength) as ArrayBuffer };
   });
 

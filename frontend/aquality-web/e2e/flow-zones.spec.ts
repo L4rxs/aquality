@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, test } from "@playwright/test";
-import { llenarLogin } from "./apoyo/login";
+import { fillLogin } from "./support/login";
 
 const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
@@ -12,18 +12,18 @@ test.beforeAll(() => {
 
 /**
  * E0n: the real server refuses a stretch that its meters do not isolate, and says why.
- * Needs the test telemetry (scripts.sembrar_telemetria_prueba): it has one flow meter, on a looped network.
+ * Needs the test telemetry (scripts.seed_test_telemetry): it has one flow meter, on a looped network.
  */
 test("pérdidas por tramo: se rechaza el tramo con un camino sin medir", async ({ page }) => {
   if (process.env.E2E_MAPA_BASE_LOCAL === "1")
     await page.route("https://basemaps.cartocdn.com/**", (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: 8, sources: {}, layers: [] }) })
     );
-  await page.goto("/balance");
-  await llenarLogin(page, USER, PASS);
-  await page.waitForURL(/\/balance/);
-  const networks = (await (await page.request.get(`${API}/api/v1/redes/`)).json()) as { id: number; codigo: string }[];
-  const network = networks.find((n) => n.codigo === "cerete")!;
+  await page.goto("/water-balance");
+  await fillLogin(page, USER, PASS);
+  await page.waitForURL(/\/water-balance/);
+  const networks = (await (await page.request.get(`${API}/api/v1/networks/`)).json()) as { id: number; code: string }[];
+  const network = networks.find((n) => n.code === "cerete")!;
   await page.evaluate(
     (id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })),
     network.id

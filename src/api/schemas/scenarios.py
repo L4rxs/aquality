@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 class ScenarioChangeCreate(BaseModel):
     """Una modificación individual dentro del escenario."""
 
-    tipo: str = Field(
+    type: str = Field(
         ...,
         description=(
             "Tipo: cerrar_valvula, abrir_valvula, cambiar_diametro, "
@@ -17,65 +17,63 @@ class ScenarioChangeCreate(BaseModel):
             "cambiar_elevacion, cerrar_bomba"
         ),
     )
-    elemento_id: str = Field(..., description="ID del elemento (nodo, tubería, válvula o bomba en EPANET)")
-    parametros: dict[str, Any] = Field(
+    element_id: str = Field(..., description="ID del elemento (nodo, tubería, válvula o bomba en EPANET)")
+    parameters: dict[str, Any] = Field(
         default_factory=dict,
-        description="Parámetros específicos según tipo (ej: {diametro_mm: 300})",
+        description="Parámetros específicos según tipo (ej: {diameter_mm: 300})",
     )
-    descripcion: str | None = Field(None, max_length=500, description="Descripción legible de la modificación")
+    description: str | None = Field(None, max_length=500, description="Descripción legible de la modificación")
 
 
 class ScenarioCreate(BaseModel):
     """Payload para crear un nuevo escenario."""
 
-    nombre: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
-    descripcion: str | None = Field(None, max_length=1000)
-    red_codigo: str = Field(..., description="Código de la red")
-    modificaciones: list[ScenarioChangeCreate] = Field(
-        ..., min_length=1, description="Lista de modificaciones (mínimo 1)"
-    )
+    name: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
+    description: str | None = Field(None, max_length=1000)
+    network_code: str = Field(..., description="Código de la red")
+    changes: list[ScenarioChangeCreate] = Field(..., min_length=1, description="Lista de modificaciones (mínimo 1)")
 
 
 class ScenarioResponse(BaseModel):
     """Respuesta al crear/listar escenarios."""
 
     id: int
-    nombre: str
-    descripcion: str | None = None
-    red_codigo: str
-    estado: str
-    num_modificaciones: int
-    creado_en: str
-    simulado_en: str | None = None
+    name: str
+    description: str | None = None
+    network_code: str
+    status: str
+    change_count: int
+    created_at: str
+    simulated_at: str | None = None
 
 
 class ScenarioChangeResponse(BaseModel):
     """Detalle de una modificación."""
 
-    tipo: str
-    elemento_id: str
-    parametros: dict[str, Any]
-    descripcion: str | None = None
+    type: str
+    element_id: str
+    parameters: dict[str, Any]
+    description: str | None = None
 
 
 class ScenarioDetailResponse(BaseModel):
     """Detalle completo de un escenario con resultados."""
 
     id: int
-    nombre: str
-    descripcion: str | None = None
-    red_codigo: str
-    estado: str
-    modificaciones: list[ScenarioChangeResponse]
-    resultados: list[dict[str, Any]] | None = None
-    resumen_resultados: dict[str, Any] | None = None
-    notas_resultado: str | None = None
-    creado_en: str
-    simulado_en: str | None = None
+    name: str
+    description: str | None = None
+    network_code: str
+    status: str
+    changes: list[ScenarioChangeResponse]
+    results: list[dict[str, Any]] | None = None
+    results_summary: dict[str, Any] | None = None
+    result_notes: str | None = None
+    created_at: str
+    simulated_at: str | None = None
 
 
 class ShutdownRequest(BaseModel):
-    """Tubería a cerrar en una red (``red_id`` es el id de la tabla redes)."""
+    """Tubería a cerrar en una red (``network_id`` es el id de la tabla ``networks``)."""
 
-    red_id: int = Field(..., ge=1, description="Id de la red")
-    tuberia_id: str = Field(..., min_length=1, max_length=50, description="Id EPANET de la tubería")
+    network_id: int = Field(..., ge=1, description="Id de la red")
+    pipe_id: str = Field(..., min_length=1, max_length=50, description="Id EPANET de la tubería")

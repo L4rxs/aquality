@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""F11: performance of /auditoria when a project is reopened (F0.5 finding).
+"""F11: performance of /audits when a project is reopened (F0.5 finding).
 
 In F0.5 the findings took about 5–12 s to be drawn when a project was reopened. Here the server's
 part is measured with a project of 2,500 nodes and thousands of findings: the time and size of the
-two responses the screen asks for when reopening (``GET /auditoria/proyectos/{id}``, with the
+two responses the screen asks for when reopening (``GET /audits/projects/{id}``, with the
 GeoJSON of the network, and ``GET …/auditorias/{run}``, with the findings). The thresholds are loose
 (they detect a gross regression, they do not measure the computer); the values are printed for the
 record of the phase and for F13. The MapLibre part is measured in the browser (F11 record in the
@@ -61,9 +61,9 @@ def _measure(client, url, token, times=3):
 
 def test_reopen_large_project(client, admin_token, isolated_audit):  # noqa: F811
     r = client.post(
-        "/api/v1/auditoria/proyectos",
+        "/api/v1/audits/projects",
         headers=_auth(admin_token),
-        data={"nombre": "Rendimiento F11", "tipo": "diseno_nuevo", "poblacion_diseno": "20000"},
+        data={"name": "Rendimiento F11", "type": "diseno_nuevo", "design_population": "20000"},
         files={"file": ("malla.inp", large_network(), "text/plain")},
     )
     assert r.status_code == 201, r.text[:500]
@@ -72,15 +72,15 @@ def test_reopen_large_project(client, admin_token, isolated_audit):  # noqa: F81
     res = _audit(client, admin_token, pid)
     t_audit = time.perf_counter() - t
 
-    t_project, b_project, project = _measure(client, f"/api/v1/auditoria/proyectos/{pid}", admin_token)
-    t_res, b_res, res = _measure(client, f"/api/v1/auditoria/proyectos/{pid}/auditorias/{res['id']}", admin_token)
+    t_project, b_project, project = _measure(client, f"/api/v1/audits/projects/{pid}", admin_token)
+    t_res, b_res, res = _measure(client, f"/api/v1/audits/projects/{pid}/runs/{res['id']}", admin_token)
     junctions = len(
-        [f for f in (project.get("geojson_red") or {}).get("features", []) if f["geometry"]["type"] == "Point"]
+        [f for f in (project.get("network_geojson") or {}).get("features", []) if f["geometry"]["type"] == "Point"]
     )
-    findings = len(res["hallazgos"])
+    findings = len(res["findings"])
     measurement = {
-        "nudos": junctions,
-        "hallazgos": findings,
+        "junctions": junctions,
+        "findings": findings,
         "auditar_s": round(t_audit, 2),
         "proyecto_s": round(t_project, 3),
         "proyecto_mb": round(b_project / 1e6, 2),

@@ -36,7 +36,7 @@ const statusConfig = {
   },
 };
 
-// Indicador LED de estado dinámico con pulsaciones para alertas
+// Dynamic status LED indicator that pulses for alerts
 export default function StatusIndicator({
   status,
   label,
@@ -49,11 +49,11 @@ export default function StatusIndicator({
   const indicatorNode = (
     <div className="flex items-center gap-2 select-none">
       <div className="relative flex h-3 w-3 items-center justify-center">
-        {/* Halo animado con ping únicamente para estados activos de alarma o warning */}
+        {/* Animated ping halo only for active alarm or warning states */}
         {(status === "alarm" || status === "warning") && (
           <span className={`absolute inline-flex h-full w-full  rounded-full opacity-75 ${config.pulse}`} />
         )}
-        {/* Círculo LED interno */}
+        {/* Inner LED circle */}
         <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${config.color} border border-surface-base/10`} />
       </div>
       {showLabel && (
@@ -64,7 +64,7 @@ export default function StatusIndicator({
     </div>
   );
 
-  // Envolver en tooltip si se provee texto explicativo
+  // Wrap in a tooltip if an explanatory text is given
   if (tooltipText) {
     return (
       <Tooltip>

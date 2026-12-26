@@ -44,7 +44,7 @@ def signed_keys(conn: Any) -> set[str]:
     """Keys of the signed or voided PDFs (documents that were signed)."""
     rows = conn.execute(
         text("""
-        SELECT signed_pdf_path AS pdf_firmado_ruta FROM signed_documents
+        SELECT signed_pdf_path FROM signed_documents
          WHERE status IN ('firmado', 'anulado') AND signed_pdf_path IS NOT NULL
     """)
     ).scalars()
@@ -56,9 +56,7 @@ def adopt_models(engine: Engine) -> list[str]:
     from api.services.model_versions import ModelStore
 
     with engine.connect() as conn:
-        networks = [
-            r[0] for r in conn.execute(text("SELECT code AS codigo FROM networks WHERE model_version_id IS NULL"))
-        ]
+        networks = [r[0] for r in conn.execute(text("SELECT code FROM networks WHERE model_version_id IS NULL"))]
     adopted = []
     for code in networks:
         with engine.begin() as conn:

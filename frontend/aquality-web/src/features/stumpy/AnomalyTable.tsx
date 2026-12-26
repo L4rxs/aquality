@@ -11,22 +11,21 @@ import {
   flexRender,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Anomalia } from "@/hooks/useAnomalias";
+import { Anomaly } from "@/hooks/useAnomalies";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { AlertOctagon, ShieldAlert, Info, Locate } from "lucide-react";
-import { fmtHoraSegundosDia } from "@/lib/format";
+import { fmtTimeOfDay } from "@/lib/format";
 
 type AnomalyTableProps = {
-  data: Anomalia[];
-  onSelectAnomaly: (anomaly: Anomalia) => void;
+  data: Anomaly[];
+  onSelectAnomaly: (anomaly: Anomaly) => void;
 };
 
-// Tabla virtualizada de anomalías de alta densidad (R10)
-// Etiqueta visible de cada valor del filtro de severidad
-const SEVERIDAD_FILTRO: Record<string, string> = {
+// High-density virtualised anomaly table (R10). Visible label of each value of the severity filter
+const SEVERITY_FILTER: Record<string, string> = {
   all: "Todas",
   critical: "Crítica",
   warning: "Media",
@@ -39,14 +38,14 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
 
   const parentRef = useRef<HTMLDivElement>(null);
 
-  // Columnas de la tabla
-  const columns = useMemo<ColumnDef<Anomalia>[]>(
+  // Table columns
+  const columns = useMemo<ColumnDef<Anomaly>[]>(
     () => [
       {
-        accessorKey: "tipo",
+        accessorKey: "type",
         header: "Tipo",
         cell: ({ row }) => {
-          const val = row.original.tipo;
+          const val = row.original.type;
           let label = "Anomalía";
           let color = "text-fg-muted";
           
@@ -72,11 +71,11 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "nodo_id",
+        accessorKey: "node_id",
         header: "Nodo",
         cell: ({ row }) => (
           <span className="font-mono text-xs font-bold text-fg">
-            {row.original.nodo_id}
+            {row.original.node_id}
           </span>
         ),
       },
@@ -100,10 +99,10 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "severidad",
+        accessorKey: "severity",
         header: "Severidad",
         cell: ({ row }) => {
-          const sev = row.original.severidad;
+          const sev = row.original.severity;
           if (sev === "critical") {
             return (
               <Badge className="bg-status-alarm/15 text-status-alarm border border-status-alarm/25 text-xs font-bold py-0.5 px-2 hover:bg-status-alarm/15">
@@ -126,12 +125,12 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         },
       },
       {
-        accessorKey: "creada_en",
+        accessorKey: "created_at",
         header: "Detectada",
         cell: ({ row }) => {
           return (
             <span className="text-xs text-fg-muted tabular-nums">
-              {fmtHoraSegundosDia(row.original.creada_en)}
+              {fmtTimeOfDay(row.original.created_at)}
             </span>
           );
         },
@@ -143,7 +142,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
           <button
             type="button"
             onClick={(e) => {
-              e.stopPropagation(); // Evitar click en la fila
+              e.stopPropagation(); // Avoid the click on the row
               onSelectAnomaly(row.original);
             }}
             className="p-1 rounded bg-steel/10 hover:bg-steel text-steel hover:text-surface-base border border-steel/20 transition-all"
@@ -157,26 +156,26 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
     [onSelectAnomaly]
   );
 
-  // Filtrado personalizado por severidad y global
+  // Custom filtering by severity and global
   const filteredData = useMemo(() => {
     return data.filter((item) => {
-      // Filtro de severidad
-      if (severityFilter !== "all" && item.severidad !== severityFilter) {
+      // Severity filter
+      if (severityFilter !== "all" && item.severity !== severityFilter) {
         return false;
       }
-      // Filtro global de texto (búsqueda por ID de nodo o descripción)
+      // Global text filter (search by node id or description)
       if (globalFilter) {
         const query = globalFilter.toLowerCase();
-        const inNode = item.nodo_id.toLowerCase().includes(query);
-        const inDesc = item.descripcion.toLowerCase().includes(query);
-        const inType = item.tipo.toLowerCase().includes(query);
+        const inNode = item.node_id.toLowerCase().includes(query);
+        const inDesc = item.description.toLowerCase().includes(query);
+        const inType = item.type.toLowerCase().includes(query);
         return inNode || inDesc || inType;
       }
       return true;
     });
   }, [data, severityFilter, globalFilter]);
 
-  // Instancia de TanStack Table
+  // TanStack Table instance
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: filteredData,
@@ -189,23 +188,23 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     initialState: {
-      sorting: [{ id: "discord_score", desc: true }], // Ordenar por score descendente por defecto
+      sorting: [{ id: "discord_score", desc: true }], // Sort by score descending by default
     },
   });
 
   const { rows } = table.getRowModel();
 
-  // Virtualizador de filas (@tanstack/react-virtual) para R10
+  // Row virtualiser (@tanstack/react-virtual) for R10
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 40, // Altura estimada de fila en px
+    estimateSize: () => 40, // Estimated row height in px
     overscan: 10,
   });
 
   return (
     <div className="flex flex-col gap-3 h-full select-none">
-      {/* Controles de Búsqueda y Filtros */}
+      {/* Search and filter controls */}
       <div className="flex gap-2 w-full">
         <Input
           placeholder="Buscar nodo o tipo..."
@@ -216,7 +215,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         <Select value={severityFilter} onValueChange={(val) => setSeverityFilter(val ?? "all")}>
           <SelectTrigger className="w-32 bg-surface-base/40 border-fg/10 text-xs text-fg h-8 focus:ring-steel">
             <SelectValue placeholder="Severidad">
-              {(value: string) => SEVERIDAD_FILTRO[value] ?? "Todas"}
+              {(value: string) => SEVERITY_FILTER[value] ?? "Todas"}
             </SelectValue>
           </SelectTrigger>
           <SelectContent className="bg-surface-card text-fg border-fg/10 text-xs">
@@ -228,9 +227,9 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         </Select>
       </div>
 
-      {/* Tabla Virtualizada */}
+      {/* Virtualised table */}
       <div className="flex-1 border border-fg/10 bg-surface-base/35 rounded-lg overflow-hidden flex flex-col" data-testid="anomaly-table">
-        {/* Cabecera Estática */}
+        {/* Static header */}
         <div className="bg-surface-base/60 border-b border-fg/10 text-xs font-bold text-fg-muted grid grid-cols-[1.1fr_1.6fr_0.6fr_0.8fr_1.2fr_44px] px-4 py-2 text-left">
           {table.getFlatHeaders().map((header) => (
             <div key={header.id} className="truncate">
@@ -241,7 +240,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
           ))}
         </div>
 
-        {/* Contenedor del Cuerpo Virtualizado */}
+        {/* Container of the virtualised body */}
         <div
           ref={parentRef}
           className="flex-1 overflow-y-auto"

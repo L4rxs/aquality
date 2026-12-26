@@ -5,7 +5,7 @@ F24b · modules with charts and real progress.
 - Telemetry: cards only with measurements (test fixture), states normal/low/no connection, band and
   "Sin datos de sensores" without simulated series.
 - Operations centre: series of the simulation labelled as simulation.
-- Progress: ``report`` publishes stage and percentage; ``/tareas/{id}`` returns them.
+- Progress: ``report`` publishes stage and percentage; ``/tasks/{id}`` returns them.
 - Quality: the simulation no longer gives chlorine 0 or age 0 at every node.
 
 What the fixture seeds is deleted at the end (``samples = -1``).
@@ -54,21 +54,21 @@ class TestTelemetry:
         network_id, seeded = network_with_telemetry
         with SessionLocal() as db:
             r = telemetry_summary.summary(db, network_id)
-        assert r["sin_datos"] is False
-        by_node = {s["nodo_id"]: s for s in r["sensores"]}
+        assert r["no_data"] is False
+        by_node = {s["node_id"]: s for s in r["sensors"]}
         cases = {s["caso"]: s["nodo_id"] for s in seeded["sensores"]}
-        assert len(r["horas"]) == 24
+        assert len(r["hours"]) == 24
         normal = by_node[cases["presion_normal"]]
-        assert normal["estado"] == "normal" and normal["unidad"] == "mca"
-        assert normal["banda"]["min"] is not None and len(normal["serie"]) == 24
-        assert by_node[cases["presion_cae"]]["estado"] == "bajo"
-        assert by_node[cases["presion_cortada"]]["estado"] == "sin_conexion"
+        assert normal["status"] == "normal" and normal["unit"] == "mca"
+        assert normal["band"]["min"] is not None and len(normal["series"]) == 24
+        assert by_node[cases["presion_cae"]]["status"] == "bajo"
+        assert by_node[cases["presion_cortada"]]["status"] == "sin_conexion"
         flow = by_node[cases["caudal"]]
-        assert flow["banda"]["min"] is None and flow["banda"]["max"] is None and flow["unidad"] == "L/s"
-        assert by_node[cases["cloro_normal"]]["banda"]["min"] is not None
+        assert flow["band"]["min"] is None and flow["band"]["max"] is None and flow["unit"] == "L/s"
+        assert by_node[cases["cloro_normal"]]["band"]["min"] is not None
         # Gaps: the cut-off sensor invents no readings in the last hours
-        assert by_node[cases["presion_cortada"]]["serie"][-1] is None
-        assert all(s["lon"] is not None for s in r["sensores"])
+        assert by_node[cases["presion_cortada"]]["series"][-1] is None
+        assert all(s["lon"] is not None for s in r["sensors"])
 
     def test_network_without_readings_says_no_data_and_brings_no_series(self):
         with SessionLocal() as db:
@@ -84,17 +84,17 @@ class TestTelemetry:
             if found_count:
                 pytest.skip("La última red tiene telemetría real")
             r = telemetry_summary.summary(db, network_id)
-        assert r["sin_datos"] is True and r["sensores"] == [] and r["horas"] == []
-        assert "Sin datos de sensores" in r["mensaje"]
+        assert r["no_data"] is True and r["sensors"] == [] and r["hours"] == []
+        assert "Sin datos de sensores" in r["message"]
 
     def test_endpoint_requires_a_session_and_returns_cards(self, client, admin_token, network_with_telemetry):
         network_id, _ = network_with_telemetry
-        assert client.get(f"/api/v1/telemetria/sensores?red_id={network_id}").status_code == 401
+        assert client.get(f"/api/v1/telemetry/sensors?network_id={network_id}").status_code == 401
         resp = client.get(
-            f"/api/v1/telemetria/sensores?red_id={network_id}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/telemetry/sensors?network_id={network_id}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert resp.status_code == 200, resp.text
-        assert len(resp.json()["sensores"]) == len(fixture.CASES)
+        assert len(resp.json()["sensors"]) == len(fixture.CASES)
 
     def test_fixture_only_deletes_its_own(self, network_with_telemetry):
         network_id, _ = network_with_telemetry
@@ -132,13 +132,13 @@ class TestSimulationSeries:
         if network_id is None:
             pytest.skip("Sin red de Cereté")
         resp = client.get(
-            f"/api/v1/overview/series?red_id={network_id}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/overview/series?network_id={network_id}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()
-        assert data["origen"] == "simulacion"
-        if not data["sin_datos"]:
-            assert {"horas", "demanda_lps", "presion_min_mca", "presion_media_mca"} <= set(data)
+        assert data["origin"] == "simulacion"
+        if not data["no_data"]:
+            assert {"hours", "demand_lps", "min_pressure_mwc", "mean_pressure_mwc"} <= set(data)
 
 
 class TestProgress:
@@ -147,7 +147,7 @@ class TestProgress:
         task = SimpleNamespace(request=SimpleNamespace(id="t-1"), update_state=lambda **kw: calls.append(kw))
         progress.report(task, 40, "pdf", "Construyendo el PDF")
         assert calls == [
-            {"state": "IN_PROGRESS", "meta": {"progress": 40, "etapa": "pdf", "mensaje": "Construyendo el PDF"}}
+            {"state": "IN_PROGRESS", "meta": {"progress": 40, "stage": "pdf", "message": "Construyendo el PDF"}}
         ]
 
     def test_report_without_task_or_with_error_does_not_break(self):
@@ -165,7 +165,7 @@ class TestProgress:
         class Fake:
             def __init__(self, *_a, **_k):
                 self.state, self.result = "IN_PROGRESS", None
-                self.info = {"progress": 50, "etapa": "pdf", "mensaje": "Construyendo el PDF"}
+                self.info = {"progress": 50, "stage": "pdf", "message": "Construyendo el PDF"}
 
             def ready(self):
                 return False
@@ -177,9 +177,7 @@ class TestProgress:
         tid = f"f24b-{uuid.uuid4()}"
         with SessionLocal() as db:
             network_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
-            org = db.execute(
-                text("SELECT organization_id AS organizacion_id FROM networks WHERE id = :r"), {"r": network_id}
-            ).scalar()
+            org = db.execute(text("SELECT organization_id FROM networks WHERE id = :r"), {"r": network_id}).scalar()
             db.execute(
                 text("""
                 INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, organization_id)
@@ -189,8 +187,8 @@ class TestProgress:
             )
             db.commit()
         try:
-            data = client.get(f"/api/v1/tareas/{tid}", headers={"Authorization": f"Bearer {admin_token}"}).json()
-            assert data["progress"] == 50 and data["etapa"] == "pdf" and data["mensaje"] == "Construyendo el PDF"
+            data = client.get(f"/api/v1/tasks/{tid}", headers={"Authorization": f"Bearer {admin_token}"}).json()
+            assert data["progress"] == 50 and data["stage"] == "pdf" and data["message"] == "Construyendo el PDF"
         finally:
             with SessionLocal() as db:
                 db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
@@ -214,7 +212,7 @@ class TestQuality:
             n = _simulate_network(db, "cerete", str(inp), ts)
             rows = db.execute(
                 text("""
-                SELECT residual_chlorine AS cloro_residual, water_age_hours AS edad_agua_horas FROM quality_results
+                SELECT residual_chlorine, water_age_hours FROM quality_results
                  WHERE network_id = (SELECT id FROM networks WHERE code = 'cerete') AND timestamp = :t
             """),
                 {"t": ts},
@@ -237,11 +235,11 @@ class TestWatermainWithoutFullGeoJSON:
         if network_id is None:
             pytest.skip("Sin red de Cereté")
         h = {"Authorization": f"Bearer {admin_token}"}
-        items = client.get(f"/api/v1/escenarios/cierre/tuberias?red_id={network_id}", headers=h).json()
+        items = client.get(f"/api/v1/scenarios/shutdown/pipes?network_id={network_id}", headers=h).json()
         assert items["count"] > 2 and all(f["geometry"] is None for f in items["features"])
         two = [f["properties"]["id"] for f in items["features"][:2]]
         geo = client.get(
-            f"/api/v1/escenarios/cierre/tuberias?red_id={network_id}&geometria=true&ids={','.join(two)}", headers=h
+            f"/api/v1/scenarios/shutdown/pipes?network_id={network_id}&geometry=true&ids={','.join(two)}", headers=h
         ).json()
         assert geo["count"] == 2 and sorted(f["properties"]["id"] for f in geo["features"]) == sorted(two)
         assert all(f["geometry"]["type"] == "LineString" for f in geo["features"])
@@ -250,7 +248,7 @@ class TestWatermainWithoutFullGeoJSON:
         with SessionLocal() as db:
             row = db.execute(
                 text("""
-                SELECT p.network_id AS red_id, ST_X(c), ST_Y(c) FROM pipes p,
+                SELECT p.network_id, ST_X(c), ST_Y(c) FROM pipes p,
                        LATERAL (SELECT ST_Centroid(ST_Transform(p.geom, 3857)) AS c) g
                  WHERE p.is_active AND p.geom IS NOT NULL AND COALESCE(p.type, 'pipe') = 'pipe'
                    AND COALESCE(p.diameter_mm, 0) < 150
@@ -274,6 +272,6 @@ class TestWatermainWithoutFullGeoJSON:
                     or b""
                 )
 
-            trunk_mains = tile_bytes(f'{{"red": "{network_id}"}}')
-            all_rows = tile_bytes(f'{{"red": "{network_id}", "todas": "1"}}')
-        assert len(all_rows) > len(trunk_mains), "con todas=1 la tesela debe traer las tuberías de distribución"
+            trunk_mains = tile_bytes(f'{{"network": "{network_id}"}}')
+            all_rows = tile_bytes(f'{{"network": "{network_id}", "all": "1"}}')
+        assert len(all_rows) > len(trunk_mains), "con all=1 la tesela debe traer las tuberías de distribución"

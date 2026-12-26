@@ -2,10 +2,10 @@
 """
 Field measurements (Week 2 — answer to MinVivienda).
 
-POST /api/v1/campo/mediciones/puntual     gauge reading
-POST /api/v1/campo/mediciones/datalogger  data-logger CSV
-GET  /api/v1/campo/mediciones             history
-GET  /api/v1/campo/metricas               MAE/RMSE/bias of measured vs simulated
+POST /api/v1/field-measurements/spot     gauge reading
+POST /api/v1/field-measurements/datalogger  data-logger CSV
+GET  /api/v1/field-measurements             history
+GET  /api/v1/field-measurements/metrics               MAE/RMSE/bias of measured vs simulated
 """
 
 from datetime import datetime
@@ -18,7 +18,7 @@ from api.core.security import require_role
 from api.deps import get_db
 from api.services import field_measurements as svc
 
-router = APIRouter(prefix="/campo", tags=["Mediciones de campo"])
+router = APIRouter(prefix="/field-measurements", tags=["Mediciones de campo"])
 
 CAPTURE_ROLES = ["admin", "ingeniero", "operador"]
 READ_ROLES = CAPTURE_ROLES + ["gerencia"]
@@ -26,21 +26,21 @@ MAX_CSV_BYTES = 10 * 1024 * 1024
 
 
 class SpotMeasurementIn(BaseModel):
-    red_id: int
-    nodo_id: str | None = Field(None, max_length=50, description="Nodo; o use lat/lon")
+    network_id: int
+    node_id: str | None = Field(None, max_length=50, description="Nodo; o use lat/lon")
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
-    presion: float = Field(..., description="Valor leído en el manómetro")
-    unidad: str = Field("mca", description="mca | psi | bar | kpa (se convierte a mca)")
-    fecha_hora: datetime = Field(..., description="ISO 8601 con zona horaria")
-    instrumento_codigo: str = Field(..., min_length=2, max_length=60)
-    observaciones: str | None = Field(None, max_length=1000)
-    plan_visita_id: int | None = Field(None, description="F12: plan de visita contra el que se registra")
+    pressure: float = Field(..., description="Valor leído en el manómetro")
+    unit: str = Field("mca", description="mca | psi | bar | kpa (se convierte a mca)")
+    measured_at: datetime = Field(..., description="ISO 8601 con zona horaria")
+    instrument_code: str = Field(..., min_length=2, max_length=60)
+    remarks: str | None = Field(None, max_length=1000)
+    visit_plan_id: int | None = Field(None, description="F12: plan de visita contra el que se registra")
 
     @model_validator(mode="after")
     def _node_or_gps(self):
-        if not self.nodo_id and (self.lat is None or self.lon is None):
-            raise ValueError("Indique nodo_id o la coordenada GPS (lat y lon)")
+        if not self.node_id and (self.lat is None or self.lon is None):
+            raise ValueError("Indique el nodo o la coordenada GPS (lat y lon)")
         return self
 
 
@@ -48,7 +48,7 @@ def _http(e: svc.MeasurementError) -> HTTPException:
     return HTTPException(status_code=e.http_status, detail=str(e))
 
 
-@router.post("/mediciones/puntual", status_code=201, summary="Registrar Medicion Puntual")
+@router.post("/spot", status_code=201, summary="Registrar Medicion Puntual")
 def record_spot_measurement(
     body: SpotMeasurementIn,
     db: Session = Depends(get_db),
@@ -61,34 +61,34 @@ def record_spot_measurement(
     try:
         return svc.record_spot(
             db,
-            network_id=body.red_id,
-            pressure=body.presion,
-            unit=body.unidad,
-            measured_at=body.fecha_hora,
-            instrument_code=body.instrumento_codigo,
+            network_id=body.network_id,
+            pressure=body.pressure,
+            unit=body.unit,
+            measured_at=body.measured_at,
+            instrument_code=body.instrument_code,
             field_worker_id=current_user["id"],
-            node_id=body.nodo_id,
+            node_id=body.node_id,
             lat=body.lat,
             lon=body.lon,
-            remarks=body.observaciones,
-            visit_plan_id=body.plan_visita_id,
+            remarks=body.remarks,
+            visit_plan_id=body.visit_plan_id,
         )
     except svc.MeasurementError as e:
         db.rollback()
         raise _http(e) from e
 
 
-@router.post("/mediciones/datalogger", status_code=201, summary="Registrar Datalogger")
+@router.post("/datalogger", status_code=201, summary="Registrar Datalogger")
 async def record_datalogger(
-    red_id: int = Form(...),
-    instrumento_codigo: str = Form(..., min_length=2, max_length=60),
-    unidad: str = Form("mca"),
-    zona_horaria: str = Form("America/Bogota", description="Para fechas sin zona en el CSV"),
-    nodo_id: str | None = Form(None),
+    network_id: int = Form(...),
+    instrument_code: str = Form(..., min_length=2, max_length=60),
+    unit: str = Form("mca"),
+    time_zone: str = Form("America/Bogota", description="Para fechas sin zona en el CSV"),
+    node_id: str | None = Form(None),
     lat: float | None = Form(None),
     lon: float | None = Form(None),
-    observaciones: str | None = Form(None),
-    plan_visita_id: int | None = Form(None),
+    remarks: str | None = Form(None),
+    visit_plan_id: int | None = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(CAPTURE_ROLES)),
@@ -108,41 +108,41 @@ async def record_datalogger(
     try:
         return svc.record_datalogger(
             db,
-            network_id=red_id,
+            network_id=network_id,
             content=content,
-            unit=unidad,
-            instrument_code=instrumento_codigo,
+            unit=unit,
+            instrument_code=instrument_code,
             field_worker_id=current_user["id"],
-            time_zone=zona_horaria,
-            node_id=nodo_id or None,
+            time_zone=time_zone,
+            node_id=node_id or None,
             lat=lat,
             lon=lon,
-            remarks=observaciones,
-            visit_plan_id=plan_visita_id,
+            remarks=remarks,
+            visit_plan_id=visit_plan_id,
         )
     except svc.MeasurementError as e:
         db.rollback()
         raise _http(e) from e
 
 
-@router.get("/mediciones", summary="Listar Mediciones")
+@router.get("", summary="Listar Mediciones")
 def list_measurements(
-    red_id: int = Query(...),
-    nodo_id: str | None = Query(None),
+    network_id: int = Query(...),
+    node_id: str | None = Query(None),
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(READ_ROLES)),
 ):
-    return svc.list_measurements(db, red_id, nodo_id, limit)
+    return svc.list_measurements(db, network_id, node_id, limit)
 
 
-@router.get("/metricas", summary="Metricas Campo")
+@router.get("/metrics", summary="Metricas Campo")
 def field_metrics(
-    red_id: int = Query(...),
+    network_id: int = Query(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(READ_ROLES)),
 ):
     """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
-    if not svc.network_exists(db, red_id):
+    if not svc.network_exists(db, network_id):
         raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
-    return svc.metrics(db, red_id)
+    return svc.metrics(db, network_id)

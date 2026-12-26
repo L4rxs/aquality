@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { almacenCompat } from "@/lib/clavesAntiguas";
+import { compatStorage } from "@/lib/legacyKeys";
 
 type AlarmAckState = {
-  /** id de anomalía -> instante en que se reconoció (ISO). */
+  /** anomaly id -> instant when it was acknowledged (ISO). */
   acks: Record<number, string>;
   acknowledge: (id: number) => void;
 };
 
-// Reconocimiento de alarmas del operador.
-// LIMITACIÓN: hoy se guarda solo en este navegador (localStorage). El backend aún
-// no expone un endpoint de reconocimiento, así que otro puesto de la sala no lo ve.
-// Cuando exista, este store pasa a ser una caché de esa fuente.
+// Alarm acknowledgement by the operator. LIMITATION: today it is only stored in this browser
+// (localStorage). The backend does not expose an acknowledgement endpoint yet, so another
+// workstation of the room does not see it. When it exists, this store becomes a cache of that
+// source.
 export const useAlarmAckStore = create<AlarmAckState>()(
   persist(
     (set) => ({
@@ -22,7 +22,7 @@ export const useAlarmAckStore = create<AlarmAckState>()(
     }),
     {
       name: "aq-alarm-acks",
-      storage: createJSONStorage(almacenCompat(() => localStorage)),
+      storage: createJSONStorage(compatStorage(() => localStorage)),
     }
   )
 );

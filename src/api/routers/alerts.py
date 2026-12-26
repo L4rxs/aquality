@@ -16,19 +16,19 @@ from api.deps import get_db
 from api.schemas.alerts import AlertCreate, AlertUpdate
 from api.services import alerts as svc
 
-router = APIRouter(prefix="/alertas", tags=["Alertas"])
+router = APIRouter(prefix="/alerts", tags=["Alertas"])
 
 ROLES = ["admin", "operador", "ingeniero", "gerencia"]
 
 
 @router.get("/", response_model=dict, summary="Listar Alertas")
 def list_alerts(
-    severidad: str | None = Query(None, pattern=r"^(info|warning|critical|alta)$"),
-    tipo: str | None = Query(None),
-    atendida: bool | None = Query(None),
-    red_id: int | None = Query(None, description="Filtrar por red"),
-    activa: bool | None = Query(None, description="True = solo alertas vigentes"),
-    origen: str | None = Query(
+    severity: str | None = Query(None, pattern=r"^(info|warning|critical|alta)$"),
+    type: str | None = Query(None),
+    is_acknowledged: bool | None = Query(None),
+    network_id: int | None = Query(None, description="Filtrar por red"),
+    is_active: bool | None = Query(None, description="True = solo alertas vigentes"),
+    origin: str | None = Query(
         None,
         pattern=r"^(simulacion|telemetria|ia_telemetria|ia_sobre_simulacion|manual)$",
         description="simulacion, telemetria, ia_telemetria, ia_sobre_simulacion o manual",
@@ -41,31 +41,31 @@ def list_alerts(
     """
     Lista alertas paginadas con filtros opcionales.
 
-    Semana 1: el filtro red_id ahora se aplica (antes se ignoraba y se
+    Semana 1: el filtro network_id ahora se aplica (antes se ignoraba y se
     mezclaban redes) y cada alerta incluye las coordenadas REALES de su
     nodo (lat/lon desde nodos.geom, null si el nodo no tiene geometría).
     """
     return svc.list_items(
         db,
-        severity=severidad,
-        kind=tipo,
-        acknowledged=atendida,
-        network_id=red_id,
-        active=activa,
-        source=origen,
+        severity=severity,
+        kind=type,
+        acknowledged=is_acknowledged,
+        network_id=network_id,
+        active=is_active,
+        source=origin,
         limit=limit,
         offset=offset,
     )
 
 
-@router.get("/{alerta_id}", response_model=dict, summary="Get Alerta Detalle")
+@router.get("/{alert_id}", response_model=dict, summary="Get Alerta Detalle")
 def get_alert_detail(
-    alerta_id: int,
+    alert_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
 ) -> dict[str, Any]:
     """Detalle completo de una alerta (404 si no existe)."""
-    return svc.detail(db, alerta_id)
+    return svc.detail(db, alert_id)
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=dict, summary="Crear Alerta")
@@ -78,9 +78,9 @@ def create_alert(
     return svc.create(db, alert, current_user)
 
 
-@router.patch("/{alerta_id}/atender", response_model=dict, summary="Marcar Alerta Atendida")
+@router.patch("/{alert_id}/acknowledge", response_model=dict, summary="Marcar Alerta Atendida")
 def mark_alert_acknowledged(
-    alerta_id: int,
+    alert_id: int,
     update: AlertUpdate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
@@ -90,4 +90,4 @@ def mark_alert_acknowledged(
 
     Roles: admin, operador, ingeniero, gerencia.
     """
-    return svc.attend(db, alerta_id, update, current_user)
+    return svc.attend(db, alert_id, update, current_user)

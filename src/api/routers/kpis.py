@@ -25,36 +25,36 @@ MODEL_PATH = "/app/ia/modelos/global_nhits"
 SCALER_PATH = "/app/ia/modelos/scaler_global.pkl"
 
 
-# F5: GET /kpis/resumen was removed: it returned fixed example figures (pressure, NRW, alerts, chlorine) and nobody
+# F5: GET /kpis/summary was removed: it returned fixed example figures (pressure, NRW, alerts, chlorine) and nobody
 # used it.
 
 
 class HourForecast(BaseModel):
-    hora: int
-    demanda_ls: float
-    demanda_normalizada: float
+    hour: int
+    demand_ls: float
+    normalized_demand: float
 
 
 class NodeForecast(BaseModel):
-    nodo_id: str
-    predicciones: list[HourForecast]
+    node_id: str
+    forecasts: list[HourForecast]
 
 
 class ForecastResponse(BaseModel):
-    modelo_entrenado: bool
-    fecha_entrenamiento: str | None = None
-    nodos_solicitados: int
-    nodos_encontrados: int
-    predicciones: list[NodeForecast]
+    model_trained: bool
+    trained_at: str | None = None
+    nodes_requested: int
+    nodes_found: int
+    forecasts: list[NodeForecast]
     # F5: the forecast only uses real flow telemetry
-    sin_telemetria: bool = False
-    mensaje: str | None = None
+    without_telemetry: bool = False
+    message: str | None = None
 
 
-@router.get("/prediccion_demanda", response_model=ForecastResponse, summary="Predecir Demanda")
+@router.get("/demand-forecast", response_model=ForecastResponse, summary="Predecir Demanda")
 async def forecast_demand(
-    nodos: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
-    red_id: int | None = Query(None, description="Red de los sensores de caudal"),
+    nodes: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
+    network_id: int | None = Query(None, description="Red de los sensores de caudal"),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ):
@@ -63,28 +63,28 @@ async def forecast_demand(
 
     Retorna las predicciones des-normalizadas (L/s reales) para cada nodo solicitado.
     """
-    node_list = [n.strip() for n in nodos.split(",") if n.strip()]
+    node_list = [n.strip() for n in nodes.split(",") if n.strip()]
 
     # F5: without enough flow telemetry there is no forecast (it used to "forecast" the demand simulated by the model
     # itself).
-    status = ai_telemetry.telemetry_status(db, red_id)["pronostico"] if red_id is not None else None
-    if status is None or not status["disponible"]:
+    status = ai_telemetry.telemetry_status(db, network_id)["forecast"] if network_id is not None else None
+    if status is None or not status["is_available"]:
         return ForecastResponse(
-            modelo_entrenado=os.path.exists(MODEL_PATH),
-            nodos_solicitados=len(node_list),
-            nodos_encontrados=0,
-            predicciones=[],
-            sin_telemetria=True,
-            mensaje=(status or {}).get("mensaje") or ai_telemetry.NO_SENSORS_FORECAST_MESSAGE,
+            model_trained=os.path.exists(MODEL_PATH),
+            nodes_requested=len(node_list),
+            nodes_found=0,
+            forecasts=[],
+            without_telemetry=True,
+            message=(status or {}).get("message") or ai_telemetry.NO_SENSORS_FORECAST_MESSAGE,
         )
 
     # 1. Check that the model exists
     if not os.path.exists(MODEL_PATH):
         return ForecastResponse(
-            modelo_entrenado=False,
-            nodos_solicitados=len(node_list),
-            nodos_encontrados=0,
-            predicciones=[],
+            model_trained=False,
+            nodes_requested=len(node_list),
+            nodes_found=0,
+            forecasts=[],
         )
 
     # 2. Cargar scaler
@@ -106,12 +106,12 @@ async def forecast_demand(
 
     # 3. Last 48 hours of MEASURED flow of the requested sensors. The series of each sensor is identified as
     #    "red_id:node_id", as in training (api.tasks.ai_tasks).
-    assert red_id is not None  # without a network there is no status and it already answered above
-    series = ai_telemetry.hourly_series(db, red_id, "caudal", 2)
-    rows = [(f"{red_id}:{n}", ts, v) for n in node_list for ts, v in series.get(n, [])]
+    assert network_id is not None  # without a network there is no status and it already answered above
+    series = ai_telemetry.hourly_series(db, network_id, "caudal", 2)
+    rows = [(f"{network_id}:{n}", ts, v) for n in node_list for ts, v in series.get(n, [])]
 
     if not rows:
-        raise HTTPException(status_code=404, detail=f"No hay caudal medido en las últimas 48 h para los nodos: {nodos}")
+        raise HTTPException(status_code=404, detail=f"No hay caudal medido en las últimas 48 h para los nodos: {nodes}")
 
     df_recent = pd.DataFrame(rows, columns=["unique_id", "ds", "y"])
     df_recent["ds"] = pd.to_datetime(df_recent["ds"], utc=True).dt.tz_localize(None)
@@ -142,7 +142,7 @@ async def forecast_demand(
     found_nodes = set()
 
     for node_id in node_list:
-        key = f"{red_id}:{node_id}"
+        key = f"{network_id}:{node_id}"
         scaler = scalers.get(key)
         if scaler is None:
             continue
@@ -169,16 +169,16 @@ async def forecast_demand(
 
             forecast_hours.append(
                 HourForecast(
-                    hora=hour,
-                    demanda_ls=round(max(0, actual_value), 4),
-                    demanda_normalizada=round(normalized_value, 6),
+                    hour=hour,
+                    demand_ls=round(max(0, actual_value), 4),
+                    normalized_demand=round(normalized_value, 6),
                 )
             )
 
         response_forecasts.append(
             NodeForecast(
-                nodo_id=node_id,
-                predicciones=forecast_hours,
+                node_id=node_id,
+                forecasts=forecast_hours,
             )
         )
 
@@ -190,12 +190,12 @@ async def forecast_demand(
 
         with open(meta_path) as f:
             meta = json.load(f)
-            trained_on = meta.get("fecha_entrenamiento")
+            trained_on = meta.get("trained_at")
 
     return ForecastResponse(
-        modelo_entrenado=True,
-        fecha_entrenamiento=trained_on,
-        nodos_solicitados=len(node_list),
-        nodos_encontrados=len(found_nodes),
-        predicciones=response_forecasts,
+        model_trained=True,
+        trained_at=trained_on,
+        nodes_requested=len(node_list),
+        nodes_found=len(found_nodes),
+        forecasts=response_forecasts,
     )

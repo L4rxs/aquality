@@ -75,13 +75,13 @@ class TestFusionEndpoint:
         _mean(db, cerete, h + timedelta(minutes=55), 29.0)
         db.commit()
 
-        res = client.get(f"/api/v1/telemetria/fusion/{NODE}", params={"red_id": cerete}, headers=_auth(admin_token))
+        res = client.get(f"/api/v1/telemetry/fusion/{NODE}", params={"network_id": cerete}, headers=_auth(admin_token))
         assert res.status_code == 200
-        data = res.json()["datos"]
+        data = res.json()["data"]
         # One row per measured window (no cartesian product with the 3 hours)
         assert len(data) == 2
         for d in data:
-            assert float(d["simulado"]) == pytest.approx(30.0)
+            assert float(d["simulated"]) == pytest.approx(30.0)
         deltas = sorted(float(d["delta"]) for d in data)
         assert deltas == pytest.approx([-1.0, 1.0])
 
@@ -93,32 +93,32 @@ class TestFusionEndpoint:
         _mean(db, cerete, h + timedelta(minutes=5), 41.0)
         db.commit()
         data = client.get(
-            f"/api/v1/telemetria/fusion/{NODE}", params={"red_id": cerete}, headers=_auth(admin_token)
-        ).json()["datos"]
-        row = [d for d in data if d["tiempo"].startswith("2025-03-11T03:10")]
-        assert len(row) == 1 and row[0]["simulado"] is None
+            f"/api/v1/telemetry/fusion/{NODE}", params={"network_id": cerete}, headers=_auth(admin_token)
+        ).json()["data"]
+        row = [d for d in data if d["time"].startswith("2025-03-11T03:10")]
+        assert len(row) == 1 and row[0]["simulated"] is None
 
 
 class TestIngestionValidatesNodes:
     def test_unknown_node_is_rejected_without_failing_the_batch(self, client, admin_token, cerete):
         ts = datetime.now(UTC).isoformat()
         body = [
-            {"red_id": cerete, "nodo_id": NODE, "timestamp": ts, "tipo_sensor": "presion", "valor": 25.0},
+            {"network_id": cerete, "node_id": NODE, "timestamp": ts, "sensor_type": "presion", "value": 25.0},
             {
-                "red_id": cerete,
-                "nodo_id": "NODO_FANTASMA",
+                "network_id": cerete,
+                "node_id": "NODO_FANTASMA",
                 "timestamp": ts,
-                "tipo_sensor": "presion",
-                "valor": 25.0,
+                "sensor_type": "presion",
+                "value": 25.0,
             },
         ]
-        res = client.post("/api/v1/telemetria/ingesta", json=body, headers=_auth(admin_token))
+        res = client.post("/api/v1/telemetry/ingestion", json=body, headers=_auth(admin_token))
         assert res.status_code == 200
         data = res.json()
-        assert data["recibidos"] == 1
-        assert data["rechazados"] == 1
-        assert data["errores"][0]["nodo_id"] == "NODO_FANTASMA"
-        assert data["errores"][0]["error"] == "nodo_inexistente"
+        assert data["received"] == 1
+        assert data["rejected"] == 1
+        assert data["errors"][0]["node_id"] == "NODO_FANTASMA"
+        assert data["errors"][0]["error"] == "nodo_inexistente"
 
 
 class TestFusionTask:
@@ -143,7 +143,7 @@ class TestFusionTask:
 
         desc = db.execute(
             text("""
-            SELECT description AS descripcion FROM alerts
+            SELECT description FROM alerts
             WHERE network_id = :m AND node_id = :n AND type = 'desviacion_telemetria'
             ORDER BY id DESC LIMIT 1
         """),

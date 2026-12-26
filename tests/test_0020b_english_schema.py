@@ -12,7 +12,6 @@ import pytest
 from sqlalchemy import text
 
 from alembic import command
-from api.core import column_lists
 from api.core.connection import build_engine
 from api.services import partitioning, signature
 from scripts import backup
@@ -116,10 +115,7 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
         assert dict(conn.execute(text(SIGNED.format("signed_documents"))).mappings().one()) == english_row(signed)
         assert conn.execute(text("SELECT pg_relation_filenode('nodes')")).scalar() == file_nodes  # nothing copied
         found = signature.verify(conn, "c" * 64)
-        assert found and found["valido"] and found["pdf_sha256"] == "d" * 64
-        # The application still reads the names its fingerprints and JSON are made with
-        listed = conn.execute(text(f"SELECT {column_lists.columns('signed_documents')} FROM signed_documents"))  # noqa: S608
-        assert dict(listed.mappings().one()) == signed
+        assert found and found["is_valid"] and found["pdf_sha256"] == "d" * 64
     # A month created while in English also goes back to its old name
     with engine.begin() as conn:
         conn.execute(text("SELECT aq_ensure_month_partition('telemetry_raw', DATE '2043-01-01')"))
@@ -248,15 +244,3 @@ def test_the_counts_of_an_old_manifest_find_their_table():
     assert backup.current_name("audit_runs") == "audit_runs"
     english = set(migration().TABLES.values())
     assert set(backup.COUNTED_TABLES) <= english
-
-
-def test_column_lists_have_every_column(db):
-    for table, listed in column_lists._COLUMNS.items():
-        real = db.execute(
-            text("""
-            SELECT column_name FROM information_schema.columns
-             WHERE table_schema = 'public' AND table_name = :t ORDER BY ordinal_position
-        """),
-            {"t": table},
-        ).scalars()
-        assert [c.split(" AS ")[0] for c in listed.split(", ")] == list(real), table

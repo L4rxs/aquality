@@ -191,7 +191,7 @@ def pump_network():
     with SessionLocal() as s:
         row = s.execute(
             text("""
-            SELECT t.network_id AS red_id, t.id FROM pipes t JOIN networks r ON r.id = t.network_id
+            SELECT t.network_id, t.id FROM pipes t JOIN networks r ON r.id = t.network_id
              WHERE t.type = 'pump' AND t.is_active AND r.code = 'cerete' ORDER BY t.id LIMIT 1
         """)
         ).one()
@@ -220,13 +220,13 @@ def test_api_runs_the_whole_flow(client, operator_token, pump_network):
     assert queued.status_code == 202, queued.text
     limit = time.monotonic() + 100
     while True:
-        task = client.get(f"/api/v1/tareas/{queued.json()['task_id']}", headers=_headers(operator_token)).json()
-        if task["estado_db"] in ("COMPLETED", "FAILED"):
+        task = client.get(f"/api/v1/tasks/{queued.json()['task_id']}", headers=_headers(operator_token)).json()
+        if task["db_status"] in ("COMPLETED", "FAILED"):
             break
         assert time.monotonic() < limit, "La tarea no terminó (¿trabajador de simulation_interactive corriendo?)"
         time.sleep(0.5)
     r = task["result"]
-    assert task["estado_db"] == "COMPLETED" and r["estado"] == "completado", task
+    assert task["db_status"] == "COMPLETED" and r["status"] == "completado", task
     # Every result says with which model and when it was simulated, and how reliable it is
     assert len(r["model"]["sha256"]) == 64 and r["model"]["simulated_at"]
     assert r["confidence"]["levels"].keys() and r["failure"]["start_clock"] == "06:00"

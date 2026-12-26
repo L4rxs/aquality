@@ -25,7 +25,6 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
 from api.services import documents, professional_profile, signature
 from api.services.audit import opinion, rules_engine
@@ -53,7 +52,7 @@ def issue(
         )
     run = (
         db.execute(
-            text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :r AND project_id = :p FOR UPDATE"),
+            text("SELECT * FROM audit_runs WHERE id = :r AND project_id = :p FOR UPDATE"),
             {"r": run_id, "p": pid},
         )
         .mappings()
@@ -61,18 +60,18 @@ def issue(
     )
     if not run:
         raise DomainError(404, "Auditoría no encontrada")
-    if run["estado"] != "completado" or run["veredicto"] != "RECHAZADO":
+    if run["status"] != "completado" or run["verdict"] != "RECHAZADO":
         raise DomainError(409, "La excepción justificada solo se emite sobre un dictamen RECHAZADO")
-    if run["excepcion"]:
+    if run["exception"]:
         raise DomainError(409, "Esta auditoría ya tiene una excepción justificada")
-    if not (run["resumen"] or {}).get("excepcion_posible"):
+    if not (run["summary"] or {}).get("excepcion_posible"):
         raise DomainError(
             409,
             "La excepción solo cabe cuando lo único que rechaza el dictamen son usuarios existentes llevados por "
             "debajo del límite absoluto del art. 61; un incumplimiento del propio proyecto no admite excepción",
         )
     doc = signature.reference_items(db, "dictamen_auditoria", run_id)
-    if not doc or doc["estado"] != "pendiente_firma":
+    if not doc or doc["status"] != "pendiente_firma":
         raise DomainError(
             409, "El dictamen ya está firmado: anúlelo y reemplácelo antes de emitir una excepción justificada"
         )
@@ -82,9 +81,7 @@ def issue(
     if not ok or profile is None:
         raise DomainError(403, reason or "Solo un ingeniero que puede firmar emite una excepción justificada")
 
-    complete = db.execute(
-        text("SELECT render_data AS datos_render FROM signed_documents WHERE id = :i"), {"i": doc["id"]}
-    )
+    complete = db.execute(text("SELECT render_data FROM signed_documents WHERE id = :i"), {"i": doc["id"]})
     render_data = complete.scalar_one()
     result = render_data["resultado"]
     users = sorted(
@@ -97,20 +94,20 @@ def issue(
         "mitigacion": mitigation[:4000],
         "usuario_id": user_id,
         "perfil_id": profile["id"],
-        "nombre": profile["nombre_completo"],
-        "profesion": profile["profesion"],
-        "matricula": profile["matricula"],
+        "nombre": profile["full_name"],
+        "profesion": profile["profession"],
+        "matricula": profile["license_number"],
         "emitida_en": datetime.now(UTC).isoformat(),
-        "veredicto_automatico": run["veredicto"],
+        "veredicto_automatico": run["verdict"],
         "usuarios_existentes": users,
     }
     result = {
         **result,
-        "veredicto_automatico": run["veredicto"],
+        "veredicto_automatico": run["verdict"],
         "veredicto": "APROBADO_CON_OBSERVACIONES",
         "excepcion": exception,
     }
-    fp = rules_engine.fingerprint({"huella_original": run["huella_sha256"], "excepcion": exception})
+    fp = rules_engine.fingerprint({"huella_original": run["fingerprint_sha256"], "excepcion": exception})
     render_data = {
         **render_data,
         "resultado": result,
@@ -121,19 +118,19 @@ def issue(
 
     work = Path(tempfile.mkdtemp(prefix="aq_excepcion_"))
     try:
-        path = str(work / f"dictamen_{run['id_visible']}_excepcion.pdf")
+        path = str(work / f"dictamen_{run['public_id']}_excepcion.pdf")
         opinion.generate_pdf(
             path,
             {
                 **render_data,
                 "firma": None,
-                "aval": signature.endorsement_status(db, doc["reglas_version"]),
-                "reglas_version": doc["reglas_version"],
+                "aval": signature.endorsement_status(db, doc["rules_version"]),
+                "reglas_version": doc["rules_version"],
             },
         )
         pdf_sha = opinion.file_sha256(path)
         ref = documents.save_file(
-            path, f"auditoria/{pid}/dictamen_{run['id_visible']}_excepcion.pdf", content_type="application/pdf"
+            path, f"auditoria/{pid}/dictamen_{run['public_id']}_excepcion.pdf", content_type="application/pdf"
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -144,7 +141,7 @@ def issue(
                 exception = CAST(:e AS jsonb), fingerprint_sha256 = :h, pdf_path = :p, pdf_sha256 = :s
             WHERE id = :i
         """),
-        {"va": run["veredicto"], "e": json.dumps(exception), "h": fp, "p": ref, "s": pdf_sha, "i": run_id},
+        {"va": run["verdict"], "e": json.dumps(exception), "h": fp, "p": ref, "s": pdf_sha, "i": run_id},
     )
     db.execute(
         text("""

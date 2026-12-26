@@ -4,101 +4,99 @@ import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import type { SeriesPoint } from "@/hooks/useNetworkNodes";
 
-export type HistoricoPoint = {
+export type HistoryPoint = {
   timestamp: string;
-  demanda_ls: number;
+  demand_ls: number;
 };
 
-export type PrediccionPoint = {
+export type ForecastPoint = {
   timestamp: string;
-  demanda_pred_ls: number;
-  /** El backend actual no calcula intervalos de confianza → null */
-  lower_ic: number | null;
-  upper_ic: number | null;
+  predicted_demand_ls: number;
+  /** The current backend does not compute confidence intervals → null */
+  interval_lower: number | null;
+  interval_upper: number | null;
 };
 
 export type ForecastResponse = {
-  nodo_id: string;
-  /** false si no existe un modelo N-HiTS entrenado en el servidor */
-  modelo_entrenado: boolean;
-  fecha_entrenamiento: string | null;
-  /** Demanda simulada real (resultados_simulacion) de las últimas 48 h */
-  historico: HistoricoPoint[];
-  prediccion: PrediccionPoint[];
-  modelo_version: string | null;
-  /** Métricas de validación: el backend aún no las expone → null (nunca se estiman) */
-  mae_validacion: number | null;
-  rmse_validacion: number | null;
-  cobertura_ic: number | null;
-  /** F5: sin telemetría de caudal suficiente no hay pronóstico */
-  sin_telemetria: boolean;
-  mensaje: string | null;
+  node_id: string;
+  /** false if there is no trained N-HiTS model on the server */
+  model_trained: boolean;
+  trained_at: string | null;
+  /** Real simulated demand (simulation_results) of the last 48 h */
+  history: HistoryPoint[];
+  prediction: ForecastPoint[];
+  modelVersion: string | null;
+  /** Validation metrics: the backend does not expose them yet → null (never estimated) */
+  validation_mae: number | null;
+  validation_rmse: number | null;
+  interval_coverage: number | null;
+  /** F5: without enough flow telemetry there is no forecast */
+  without_telemetry: boolean;
+  message: string | null;
 };
 
-type RespuestaPrediccion = {
-  modelo_entrenado: boolean;
-  fecha_entrenamiento?: string | null;
-  sin_telemetria?: boolean;
-  mensaje?: string | null;
-  predicciones: Array<{ nodo_id: string; predicciones: Array<{ hora: number; demanda_ls: number }> }>;
+type ForecastPayload = {
+  model_trained: boolean;
+  trained_at?: string | null;
+  without_telemetry?: boolean;
+  message?: string | null;
+  forecasts: Array<{ node_id: string; forecasts: Array<{ hour: number; demand_ls: number }> }>;
 };
 
 /**
- * Predicción N-HiTS del nodo (GET /kpis/prediccion_demanda?nodos=...) + histórico
- * real del nodo (GET /red/nodos/{id}/serie). Si no hay modelo entrenado se
- * devuelve modelo_entrenado=false y listas vacías; si la API falla, la consulta
- * queda en error. Nunca se rellenan valores.
+ * N-HiTS forecast of the node (GET /kpis/demand-forecast?nodes=...) + real history of the node (GET
+ * /network-elements/nodes/{id}/series). If there is no trained model it returns model_trained=false
+ * and empty lists; if the API fails, the query stays in error. Values are never filled in.
  */
-export function useForecast(nodoId: string) {
-  const redId = useActiveNetworkId();
+export function useForecast(nodeId: string) {
+  const networkId = useActiveNetworkId();
 
   return useQuery<ForecastResponse>({
-    queryKey: ["forecast", redId, nodoId],
+    queryKey: ["forecast", networkId, nodeId],
     queryFn: async () => {
-      if (DEMO_MODE) return getDemoForecast(nodoId);
+      if (DEMO_MODE) return getDemoForecast(nodeId);
 
-      const [predRes, serieRes] = await Promise.all([
-        apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId, red_id: redId } }),
-        apiClient.get(`/red/nodos/${encodeURIComponent(nodoId)}/serie`, {
-          params: { red_id: redId, horas: 48 },
+      const [predRes, seriesResponse] = await Promise.all([
+        apiClient.get<ForecastPayload>("/kpis/demand-forecast", { params: { nodes: nodeId, network_id: networkId } }),
+        apiClient.get<{ points: SeriesPoint[] }>(`/network-elements/nodes/${encodeURIComponent(nodeId)}/series`, {
+          params: { network_id: networkId, hours: 48 },
         }),
       ]);
 
-      const historico: HistoricoPoint[] = (serieRes.data?.puntos ?? [])
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .filter((p: any) => typeof p.demanda_lps === "number")
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((p: any) => ({ timestamp: p.timestamp, demanda_ls: p.demanda_lps }));
+      const history: HistoryPoint[] = (seriesResponse.data?.points ?? [])
+        .filter((p): p is SeriesPoint & { demand_lps: number } => typeof p.demand_lps === "number")
+        .map((p) => ({ timestamp: p.timestamp, demand_ls: p.demand_lps }));
 
-      const delNodo = predRes.data.predicciones.find((p) => p.nodo_id === nodoId);
-      const base = historico.length > 0 ? new Date(historico[historico.length - 1].timestamp) : null;
-      const prediccion: PrediccionPoint[] =
-        delNodo && base
-          ? delNodo.predicciones.map((p) => ({
-              timestamp: new Date(base.getTime() + p.hora * 3600000).toISOString(),
-              demanda_pred_ls: p.demanda_ls,
-              lower_ic: null,
-              upper_ic: null,
+      const ofNode = predRes.data.forecasts.find((p) => p.node_id === nodeId);
+      const base = history.length > 0 ? new Date(history[history.length - 1].timestamp) : null;
+      const prediction: ForecastPoint[] =
+        ofNode && base
+          ? ofNode.forecasts.map((p) => ({
+              timestamp: new Date(base.getTime() + p.hour * 3600000).toISOString(),
+              predicted_demand_ls: p.demand_ls,
+              interval_lower: null,
+              interval_upper: null,
             }))
           : [];
 
       return {
-        nodo_id: nodoId,
-        modelo_entrenado: predRes.data.modelo_entrenado,
-        fecha_entrenamiento: predRes.data.fecha_entrenamiento ?? null,
-        historico,
-        prediccion,
-        modelo_version: predRes.data.modelo_entrenado ? "N-HiTS global" : null,
-        mae_validacion: null,
-        rmse_validacion: null,
-        cobertura_ic: null,
-        sin_telemetria: predRes.data.sin_telemetria ?? false,
-        mensaje: predRes.data.mensaje ?? null,
+        node_id: nodeId,
+        model_trained: predRes.data.model_trained,
+        trained_at: predRes.data.trained_at ?? null,
+        history,
+        prediction,
+        modelVersion: predRes.data.model_trained ? "N-HiTS global" : null,
+        validation_mae: null,
+        validation_rmse: null,
+        interval_coverage: null,
+        without_telemetry: predRes.data.without_telemetry ?? false,
+        message: predRes.data.message ?? null,
       };
     },
     refetchInterval: 3600000,
     staleTime: 1800000,
-    enabled: !!nodoId && (DEMO_MODE || redId != null),
+    enabled: !!nodeId && (DEMO_MODE || networkId != null),
   });
 }

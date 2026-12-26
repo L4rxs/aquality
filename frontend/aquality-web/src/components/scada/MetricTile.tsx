@@ -8,19 +8,19 @@ type MetricTileProps = {
   title: string;
   value: string | number;
   unit?: string;
-  delta?: number; // Delta porcentual (ej. +4.2 o -1.5)
-  deltaType?: "positive" | "negative" | "neutral"; // positive = subir es bueno, negative = subir es malo (ej: fugas)
+  delta?: number; // Percentage delta (e.g. +4.2 or -1.5)
+  deltaType?: "positive" | "negative" | "neutral"; // positive = going up is good, negative = going up is bad (e.g. leaks)
   iconName: keyof typeof Lucide;
   sparklineData?: number[];
   className?: string;
 };
 
-// Mapeo seguro de iconos de Lucide
+// Safe mapping of Lucide icons
 const getIcon = (name: keyof typeof Lucide) => {
   return Lucide[name] as React.ComponentType<{ className?: string }>;
 };
 
-// Tarjeta de KPI de alta densidad con minigráfico (Sparkline) dinámico
+// High-density KPI card with a dynamic mini chart (sparkline)
 export default function MetricTile({
   title,
   value,
@@ -28,14 +28,14 @@ export default function MetricTile({
   delta,
   deltaType = "positive",
   iconName,
-  // Sin datos no se dibuja tendencia (antes había una serie decorativa fija)
+  // Without data no trend is drawn (there used to be a fixed decorative series)
   sparklineData = [],
   className = "",
 }: MetricTileProps) {
    
   const IconComponent = getIcon(iconName);
 
-  // Determinar color y flecha de tendencia (R13)
+  // Work out the colour and the trend arrow (R13)
   const getTrendColor = () => {
     if (delta === undefined || delta === 0) return "text-fg-muted";
     
@@ -44,17 +44,17 @@ export default function MetricTile({
     if (deltaType === "neutral") return "text-steel"; // Cyan neutral
     
     if (deltaType === "positive") {
-      // Subir es bueno (ej. presiones, rendimientos)
+      // Going up is good (e.g. pressures, yields)
       return isUp ? "text-fg" : "text-status-alarm";
     } else {
-      // Subir es malo (ej. pérdidas de agua, anomalías)
+      // Going up is bad (e.g. water losses, anomalies)
       return isUp ? "text-status-alarm" : "text-fg";
     }
   };
 
   const trendColor = getTrendColor();
 
-  // Generación matemática de las coordenadas del sparkline SVG
+  // Computes the coordinates of the SVG sparkline
   const generateSparkline = (data: number[]) => {
     if (data.length < 2) return { line: "", area: "" };
 
@@ -68,7 +68,7 @@ export default function MetricTile({
 
     const points = data.map((val, index) => {
       const x = (index / (data.length - 1)) * width;
-      // Invertir Y para colocar máximos arriba
+      // Flip Y so the maxima are on top
       const y = height - padding - ((val - min) / range) * (height - 2 * padding);
       return `${x},${y}`;
     });
@@ -83,7 +83,7 @@ export default function MetricTile({
 
   return (
     <div className={`flex flex-col justify-between rounded-lg bg-surface-card/85 border border-fg/10 p-4   transition-all duration-300 hover:border-fg/20 relative overflow-hidden w-[220px] select-none ${className}`}>
-      {/* Cabecera del KPI */}
+      {/* KPI header */}
       <div className="flex justify-between items-start">
         <span className="text-xs font-bold text-fg-muted truncate max-w-[150px]">
           {title}
@@ -96,7 +96,7 @@ export default function MetricTile({
         )}
       </div>
 
-      {/* Lectura Principal */}
+      {/* Main reading */}
       <div className="flex items-baseline gap-1 mt-3">
         <span className="text-2xl font-bold tabular-nums tracking-tight tabular-nums text-fg">
           {typeof value === "number" && !Number.isInteger(value) ? value.toFixed(2) : value}
@@ -108,9 +108,9 @@ export default function MetricTile({
         )}
       </div>
 
-      {/* Tendencia & Sparkline */}
+      {/* Trend and sparkline */}
       <div className="flex items-end justify-between mt-3 gap-2">
-        {/* Delta numérico */}
+        {/* Numeric delta */}
         {delta !== undefined ? (
           <div className={`flex items-center gap-0.5 text-xs font-bold tabular-nums ${trendColor}`}>
             <span>{delta > 0 ? "▲" : "▼"}</span>
@@ -120,7 +120,7 @@ export default function MetricTile({
           <div className="h-4"></div>
         )}
 
-        {/* Minigráfico en fg (serie principal) */}
+        {/* Mini chart in fg (main series) */}
         {sparklineData.length > 1 && (
           <div className="w-[100px] h-[30px] opacity-75">
             <svg viewBox="0 0 120 30" width="100%" height="100%" className="overflow-visible">
@@ -130,9 +130,9 @@ export default function MetricTile({
                   <stop offset="100%" className="[stop-color:var(--fg)]" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {/* Degradado translúcido de relleno */}
+              {/* Translucent fill gradient */}
               <path d={area} fill={`url(#spark-grad-${title.replace(/\s+/g, "-")})`} />
-              {/* Trazo */}
+              {/* Stroke */}
               <path d={line} fill="none" className="stroke-fg" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>

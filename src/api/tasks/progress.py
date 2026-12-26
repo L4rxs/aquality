@@ -3,8 +3,8 @@
 Real progress of long tasks (F24b).
 
 Each task reports the stage it starts and the percentage done, with stages that match real work
-(reading the model, simulating, building the PDF…), never a timer. ``GET /api/v1/tareas/{id}``
-returns ``progress``, ``etapa`` and ``mensaje`` and the interface draws them in ``BarraProgreso``.
+(reading the model, simulating, building the PDF…), never a timer. ``GET /api/v1/tasks/{id}``
+returns ``progress``, ``stage`` and ``message`` and the interface draws them in ``ProgressBar``.
 
 It is tolerant: without a Celery task (direct call in tests) it does nothing, and a failure when
 writing the state does not interrupt the work.
@@ -25,7 +25,7 @@ def report(task: Any, percentage: int, stage: str, message: str) -> None:
     try:
         task.update_state(
             state="IN_PROGRESS",
-            meta={"progress": max(0, min(100, int(percentage))), "etapa": stage, "mensaje": message},
+            meta={"progress": max(0, min(100, int(percentage))), "stage": stage, "message": message},
         )
     except Exception:  # the progress is informative: it must never bring the task down
         logger.warning("No se pudo publicar el progreso de la tarea (%s)", stage, exc_info=True)

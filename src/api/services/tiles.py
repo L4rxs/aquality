@@ -4,12 +4,12 @@ Authorization of Martin's tiles by organization (F13, ADR 0016).
 
 Martin serves the tiles with its own connection and cannot set the organization of each
 request, so it does not go through RLS. Caddy asks the API first (``forward_auth`` against
-``/api/v1/auth/teselas``) with the original URI, and the decision is made here:
+``/api/v1/auth/tiles``) with the original URI, and the decision is made here:
 
-- only the functions ``mvt_red_nodos`` and ``mvt_red_tuberias`` are published; the views of
-  all networks (``mvt_nodos``, ``mvt_tuberias``) are no longer in Martin's configuration and
+- only the functions ``mvt_network_nodes`` and ``mvt_network_pipes`` are published; the views of
+  all networks (``mvt_nodes``, ``mvt_pipes``) are no longer in Martin's configuration and
   are rejected here;
-- a tile (``/<function>/{z}/{x}/{y}``) needs ``red=<id>`` of a network visible to the user
+- a tile (``/<function>/{z}/{x}/{y}``) needs ``network=<id>`` of a network visible to the user
   (those of their organization, or their list in ``user_networks``) or ``org=<id>`` of their
   own organization (view of all its networks), the latter only if the user's list is not
   limited;
@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from api.core import rls
 from api.core.errors import DomainError
 
-FUNCTIONS = frozenset({"mvt_red_nodos", "mvt_red_tuberias"})
+FUNCTIONS = frozenset({"mvt_network_nodes", "mvt_network_pipes"})
 NO_DATA = frozenset({"catalog", "health"})
 
 
@@ -57,7 +57,7 @@ def authorize(db: Session, user: dict[str, Any], uri: str) -> None:
     if len(segments) == 1:  # TileJSON: describes the source, carries no geometries
         return
     query = parse_qs(parts.query)
-    network = _whole_number(query.get("red"))
+    network = _whole_number(query.get("network"))
     org = _whole_number(query.get("org"))
     # The session is already in the context of the user's organization (RLS)
     visible_items = set(db.execute(text("SELECT unnest(aq_visible_networks())")).scalars())

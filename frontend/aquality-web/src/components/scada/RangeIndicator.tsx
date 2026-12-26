@@ -3,22 +3,22 @@ import React from "react";
 
 type Props = {
   label: string;
-  /** Valor ya formateado para mostrar. */
+  /** Value already formatted for display. */
   display: string;
   unit?: string;
-  /** null = sin datos: no se dibuja el puntero ni se evalúa la banda. */
+  /** null = no data: the pointer is not drawn and the band is not evaluated. */
   value: number | null;
-  /** Extremos de la escala. */
+  /** Ends of the scale. */
   min: number;
   max: number;
-  /** Banda normal dentro de la escala; `null` si la red no tiene ese límite configurado. */
+  /** Normal band within the scale; `null` if the network does not have that limit configured. */
   bandFrom: number | null;
   bandTo: number | null;
-  /** Rango observado en la red (se dibuja como corchete), opcional. */
+  /** Range observed in the network (drawn as a bracket), optional. */
   observed?: { from: number; to: number };
-  /** Severidad que toma el indicador si el valor sale de la banda normal. */
+  /** Severity the indicator takes if the value leaves the normal band. */
   outOfBand?: "alarm" | "warning";
-  /** Texto corto cuando está fuera de banda, p. ej. "alto". */
+  /** Short text when it is outside the band, e.g. "alto". */
   outLabel?: string;
   caption: string;
 };
@@ -27,8 +27,8 @@ const clampPct = (v: number, min: number, max: number) =>
   Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
 
 /**
- * Indicador analógico: una escala con la banda normal marcada y un puntero.
- * El puntero y la cifra solo toman color cuando el valor sale de la banda.
+ * Analogue indicator: a scale with the normal band marked and a pointer. The pointer and the figure
+ * only take colour when the value leaves the band.
  */
 export default function RangeIndicator({
   label, display, unit, value, min, max, bandFrom, bandTo, observed, outOfBand = "alarm", outLabel, caption,

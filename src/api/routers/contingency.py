@@ -18,7 +18,7 @@ def get_elements(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ) -> ContingencyElements:
-    """Elementos activos de la red. Las tuberías se piden en `/escenarios/cierre/tuberias`."""
+    """Elementos activos de la red. Las tuberías se piden en `/scenarios/shutdown/pipes`."""
     return ContingencyElements(**svc.list_elements(db, network_id))
 
 

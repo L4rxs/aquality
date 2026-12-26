@@ -160,9 +160,9 @@ class TestDeactivations:
 
     def test_confidence_panel_only_on_the_map(self):
         source = (
-            ROOT / "frontend" / "aquality-web" / "src" / "features" / "confianza" / "ConfianzaLegend.tsx"
+            ROOT / "frontend" / "aquality-web" / "src" / "features" / "confidence" / "ConfidenceLegend.tsx"
         ).read_text(encoding="utf-8")
-        assert "usePathname" in source and '"/mapa"' in source
+        assert "usePathname" in source and '"/map"' in source
 
 
 def _versions(lock):

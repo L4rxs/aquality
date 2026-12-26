@@ -25,7 +25,7 @@ test("la configuración que llega tarde no deshace un encuadre", () => {
   expect(shouldFlyToNetwork(map, 1, false)).toBe(false);
   markFramed(map);
   expect(shouldFlyToNetwork(map, 1, true)).toBe(false);
-  // Al cambiar de red el encuadre anterior ya no cuenta
+  // When the network changes the previous framing no longer counts
   expect(shouldFlyToNetwork(map, 2, true)).toBe(true);
 });
 

@@ -47,9 +47,7 @@ def get_default_inp_path(network_code: str) -> Path:
 
 def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:
     """Active networks (id, code and name), ordered by id."""
-    rows = db.execute(
-        text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE is_active = TRUE ORDER BY id")
-    ).mappings()
+    rows = db.execute(text("SELECT id, code, name FROM networks WHERE is_active = TRUE ORDER BY id")).mappings()
     return [dict(f) for f in rows]
 
 
@@ -257,12 +255,12 @@ def extract_results(results: Any, wn: Any, hour: int) -> list[dict[str, Any]]:
 
 # Columns of the results load (temporary table; binary COPY requires the type).
 _RESULT_COLUMNS = (
-    ("nodo_id", "text"),
+    ("node_id", "text"),
     ("timestamp", "timestamptz"),
-    ("presion", "float8"),
-    ("demanda", "float8"),
-    ("calidad", "float8"),
-    ("edad_agua", "float8"),
+    ("pressure", "float8"),
+    ("demand", "float8"),
+    ("quality", "float8"),
+    ("water_age", "float8"),
 )
 
 
@@ -307,7 +305,7 @@ def save_results(
         text("""
         INSERT INTO simulation_results
             (network_id, node_id, simulation_id, timestamp, pressure, demand, quality, water_age)
-        SELECT :mun, nodo_id, :sim, timestamp, presion, demanda, calidad, edad_agua
+        SELECT :mun, node_id, :sim, timestamp, pressure, demand, quality, water_age
           FROM _carga_resultados
         ON CONFLICT (network_id, node_id, timestamp) DO UPDATE SET
             simulation_id = EXCLUDED.simulation_id,
@@ -326,9 +324,9 @@ def saved_hours(db: Session, network_id: int, since: datetime, until: datetime) 
     rows = db.execute(
         text("""
         SELECT DISTINCT timestamp FROM simulation_results
-         WHERE network_id = :mun AND timestamp >= :desde AND timestamp < :hasta
+         WHERE network_id = :mun AND timestamp >= :since AND timestamp < :until
     """),
-        {"mun": network_id, "desde": since, "hasta": until},
+        {"mun": network_id, "since": since, "until": until},
     ).scalars()
     return set(rows)
 
@@ -400,7 +398,7 @@ def create_simulation_record(
         INSERT INTO simulations
             (network_id, timestamp, duration_hours, inp_file, simulated_nodes,
              status, error_message, parameters)
-        VALUES (:mun, :ts, :dur, :inp, :nodos, :estado, :error, CAST(:parametros AS JSONB))
+        VALUES (:mun, :ts, :dur, :inp, :nodes, :status, :error, CAST(:parameters AS JSONB))
         RETURNING id
     """),
         {
@@ -408,10 +406,10 @@ def create_simulation_record(
             "ts": timestamp,
             "dur": duration_hours,
             "inp": inp_path,
-            "nodos": simulated_nodes,
-            "estado": status,
+            "nodes": simulated_nodes,
+            "status": status,
             "error": error_message,
-            "parametros": json.dumps(
+            "parameters": json.dumps(
                 {"engine": f"WNTR {engine_version}", "version": engine_version, **(extra_parameters or {})}
             ),
         },
@@ -537,14 +535,14 @@ def check_alerts(
     # 0 or the water level, and the standard does not apply.
     query = db.execute(
         text("""
-        SELECT r.node_id AS nodo_id, MIN(r.pressure), MAX(r.pressure)
+        SELECT r.node_id, MIN(r.pressure), MAX(r.pressure)
           FROM simulation_results r
           JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
-         WHERE r.network_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
+         WHERE r.network_id = :mun AND r.timestamp >= :ini AND r.timestamp < :end
            AND r.pressure IS NOT NULL AND n.type = 'junction'
          GROUP BY r.node_id
     """),
-        {"mun": network_id, "ini": timestamp, "fin": day_end},
+        {"mun": network_id, "ini": timestamp, "end": day_end},
     )
     rows = [(n, float(pmin), float(pmax)) for n, pmin, pmax in query.all()]
     evaluated = len(rows)
@@ -570,17 +568,17 @@ def check_alerts(
             INSERT INTO alerts
                 (network_id, node_id, type, severity, threshold_used, current_value,
                  description, suggested_action, origin, detail)
-            VALUES (:mun, NULL, :tipo, :sev, :umbral, :valor, :desc, :accion, 'simulacion', CAST(:detalle AS JSONB))
+            VALUES (:mun, NULL, :type, :sev, :threshold, :value, :desc, :action, 'simulacion', CAST(:detail AS JSONB))
         """),
             {
                 "mun": network_id,
-                "tipo": a["tipo"],
+                "type": a["tipo"],
                 "sev": a["severidad"],
-                "umbral": a["umbral"],
-                "valor": a["valor"],
+                "threshold": a["umbral"],
+                "value": a["valor"],
                 "desc": a["descripcion"],
-                "accion": a["accion"],
-                "detalle": json.dumps(a["detalle"]),
+                "action": a["accion"],
+                "detail": json.dumps(a["detalle"]),
             },
         )
         logger.warning("Alerta %s: %s", a["tipo"], a["descripcion"])
@@ -740,10 +738,10 @@ def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> list[dict
     results = []
     for network in networks:
         try:
-            result = simulate_network(network["codigo"], duration_hours=duration_hours, test_mode=test_mode)
+            result = simulate_network(network["code"], duration_hours=duration_hours, test_mode=test_mode)
             results.append(result)
         except Exception as e:
-            logger.error(f"Error simulando {network['codigo']}: {e}", exc_info=True)
-            results.append({"success": False, "red": network["codigo"], "error": str(e)})
+            logger.error(f"Error simulando {network['code']}: {e}", exc_info=True)
+            results.append({"success": False, "red": network["code"], "error": str(e)})
 
     return results

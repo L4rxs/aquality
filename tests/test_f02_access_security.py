@@ -7,7 +7,7 @@ F2 — Access security.
 - Sessions: 30-minute access tied to a session in Redis, rotating refresh, revocation on
   sign-out and on password change.
 - SCADA WebSocket: session of the httpOnly cookie and allowed role.
-- /auth/sesion (Caddy's forward_auth for /tiles) and Martin configuration.
+- /auth/session (Caddy's forward_auth for /tiles) and Martin configuration.
 - Access log.
 """
 
@@ -33,10 +33,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_ROUTES = {
     ("GET", "/health"),
     ("POST", "/api/v1/auth/login"),
+    ("GET", "/api/v1/audits/verify/{fingerprint}"),
+    # The address printed in the QR of the documents delivered before E0i4
     ("GET", "/api/v1/auditoria/verificar/{huella}"),
     # F12: visit plan through a read-only link. It requires a valid token in the body (without it, it answers 422/404)
     # and that token opens no other route: covered by test_visit_token_opens_no_other_route.
-    ("POST", "/api/v1/visitas/enlace"),
+    ("POST", "/api/v1/visits/link"),
 }
 # They authenticate with the refresh cookie (the access may have expired), not with require_role. Without cookies they
 # answer 401 like the rest.
@@ -149,7 +151,7 @@ class TestCrossCutting:
     def test_require_role_roles_exist_in_the_roles_table(self, db):
         from api.main import app  # noqa: F401  (imports every router)
 
-        existing_items = {r[0] for r in db.execute(text("SELECT name AS nombre FROM roles"))}
+        existing_items = {r[0] for r in db.execute(text("SELECT name FROM roles"))}
         used_items = set(USED_ROLES)
         for _, r in _api_routes():
             used_items |= _roles_of(r.dependant)
@@ -159,8 +161,8 @@ class TestCrossCutting:
 
     def test_public_visit_route_requires_a_current_token(self, client):
         """F12: the only new public route answers nothing useful without a valid token."""
-        assert client.post("/api/v1/visitas/enlace").status_code == 422
-        r = client.post("/api/v1/visitas/enlace", json={"token": "x" * 43})
+        assert client.post("/api/v1/visits/link").status_code == 422
+        r = client.post("/api/v1/visits/link", json={"token": "x" * 43})
         assert r.status_code == 404
         assert "venció o fue revocado" in r.json()["detail"]
 
@@ -211,15 +213,15 @@ class TestCrossCutting:
             client.cookies.clear()
             assert reviewed > 100
             assert not open_items, "El token de visita abrió rutas:\n" + "\n".join(open_items)
-            r = client.post("/api/v1/visitas/enlace", json={"token": token})
-            assert r.status_code == 200 and r.json()["nombre"] == "F2 token de visita"
+            r = client.post("/api/v1/visits/link", json={"token": token})
+            assert r.status_code == 200 and r.json()["name"] == "F2 token de visita"
         finally:
             db.execute(text("DELETE FROM visit_plans WHERE id = :p"), {"p": plan["id"]})
             db.commit()
 
     def test_websocket_scada_is_the_only_ws_route_and_is_protected(self, client):
         ws = _ws_routes()
-        assert len(ws) == 1 and ws[0].endswith("/scada/control/ws/{red_id}"), ws
+        assert len(ws) == 1 and ws[0].endswith("/scada/control/ws/{network_id}"), ws
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect("/api/v1/scada/control/ws/1"):
                 pass
@@ -227,7 +229,7 @@ class TestCrossCutting:
 
     def test_node_endpoints_removed(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        for path in ("/api/v1/redes/1/nodos", "/api/v1/redes/1/nodos/geojson", "/api/v1/redes/1/stats"):
+        for path in ("/api/v1/networks/1/nodes", "/api/v1/networks/1/nodes/geojson", "/api/v1/networks/1/stats"):
             assert client.get(path, headers=h).status_code == 404, path
         assert not (ROOT / "src" / "api" / "routers" / "nodos.py").exists()
 
@@ -331,7 +333,7 @@ class TestSessions:
         assert client.post("/api/v1/auth/logout", headers=h).status_code == 204
         # The signature and the exp are still valid, but the session no longer exists
         assert client.get("/api/v1/auth/me", headers=h).status_code == 401
-        assert client.get("/api/v1/red/nodos", params={"red_id": 1}, headers=h).status_code == 401
+        assert client.get("/api/v1/network-elements/nodes", params={"network_id": 1}, headers=h).status_code == 401
 
     def test_logout_by_cookie_clears_cookies(self, client):
         assert _login(client, self.USER, self.PASSWORD).status_code == 200
@@ -372,12 +374,12 @@ class TestSessions:
         other = tokens_for(self.USER)["access_token"]
         current = tokens_for(self.USER)["access_token"]
         r = client.post(
-            "/api/v1/auth/cambiar-password",
+            "/api/v1/auth/change-password",
             json={"current_password": self.PASSWORD, "new_password": "OtraClaveF2!2026"},
             headers={"Authorization": f"Bearer {current}"},
         )
         assert r.status_code == 200, r.text
-        assert r.json()["sesiones_revocadas"] >= 1
+        assert r.json()["revoked_sessions"] >= 1
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {current}"}).status_code == 200
 
@@ -431,13 +433,13 @@ class TestWebSocketAndTiles:
         client.cookies.set("access_token", f"Bearer {admin_token}")
         with client.websocket_connect("/api/v1/scada/control/ws/1") as ws:
             data = ws.receive_json()
-        assert data["tipo"] == "scada_update"
-        assert data["red_id"] == 1
+        assert data["type"] == "scada_update"
+        assert data["network_id"] == 1
 
     def test_session_for_tiles(self, client, admin_token):
-        assert client.get("/api/v1/auth/sesion").status_code == 401
+        assert client.get("/api/v1/auth/session").status_code == 401
         client.cookies.set("access_token", f"Bearer {admin_token}")
-        assert client.get("/api/v1/auth/sesion").status_code == 204
+        assert client.get("/api/v1/auth/session").status_code == 204
 
     def test_caddy_protects_tiles_with_forward_auth(self):
         caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
@@ -445,7 +447,7 @@ class TestWebSocketAndTiles:
         block = block[: block.index("\n\t}\n")]
         assert "forward_auth" in block
         # F13: the API also decides whether the requested network (or organization) belongs to the user
-        assert "uri /api/v1/auth/teselas" in block
+        assert "uri /api/v1/auth/tiles" in block
         assert block.index("forward_auth") < block.index("reverse_proxy {$MARTIN_UPSTREAM")
 
     def test_martin_only_publishes_the_tile_views(self):
@@ -456,7 +458,7 @@ class TestWebSocketAndTiles:
         # the functions per network or organization
         assert not pg.get("tables")
         # Step 0A of F27: only the two tile functions per network (same attributes as the views)
-        assert set(pg.get("functions") or {}) == {"mvt_red_nodos", "mvt_red_tuberias"}
+        assert set(pg.get("functions") or {}) == {"mvt_network_nodes", "mvt_network_pipes"}
         for compose in ("docker-compose.prod.yml", "docker-compose.yml"):
             martin = yaml.safe_load((ROOT / compose).read_text(encoding="utf-8"))["services"]["martin"]
             assert "--config" in martin["command"], compose
@@ -479,34 +481,34 @@ class TestAccessLog:
         assert _login(client, self.USER, self.PASSWORD).status_code == 200
         rows = db.execute(
             text("""
-            SELECT action AS accion, succeeded AS exito, username, ip FROM access_logs
+            SELECT action, succeeded, username, ip FROM access_logs
             WHERE id > :m AND username = :u ORDER BY id
         """),
             {"m": mark, "u": self.USER},
         ).fetchall()
-        assert [(f.accion, f.exito) for f in rows] == [("login_fallido", False), ("login", True)]
+        assert [(f.action, f.succeeded) for f in rows] == [("login_fallido", False), ("login", True)]
         assert all(f.ip for f in rows)
 
     def test_only_admin_queries_the_access_log(self, client, admin_token, operator_token):
-        r = client.get("/api/v1/auth/accesos", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/auth/access-logs", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
         assert r.json()["total"] >= 1
-        r = client.get("/api/v1/auth/accesos", headers={"Authorization": f"Bearer {operator_token}"})
+        r = client.get("/api/v1/auth/access-logs", headers={"Authorization": f"Bearer {operator_token}"})
         assert r.status_code == 403
 
     def test_rule_edit_is_logged(self, client, admin_token, db):
         h = {"Authorization": f"Bearer {admin_token}"}
-        current = client.get("/api/v1/auditoria/reglas", headers=h).json()["reglas"][0]
-        code = current["codigo"]
+        current = client.get("/api/v1/audits/rules", headers=h).json()["rules"][0]
+        code = current["code"]
         mark = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
-        body = {k: current.get(k) for k in ("valor_min", "valor_max", "estado_confirmacion", "articulo", "nota")}
-        body["activo"] = current.get("activo", True)
-        r = client.put(f"/api/v1/auditoria/reglas/{code}", json=body, headers=h)
+        body = {k: current.get(k) for k in ("min_value", "max_value", "confirmation_status", "article", "note")}
+        body["is_active"] = current.get("is_active", True)
+        r = client.put(f"/api/v1/audits/rules/{code}", json=body, headers=h)
         assert r.status_code == 200, r.text
         row = db.execute(
             text("""
-            SELECT action AS accion, detail AS detalle FROM access_logs WHERE id > :m AND action = 'regla_editada'
+            SELECT action, detail FROM access_logs WHERE id > :m AND action = 'regla_editada'
         """),
             {"m": mark},
         ).fetchone()
-        assert row is not None and row.detalle["codigo"] == code
+        assert row is not None and row.detail["codigo"] == code

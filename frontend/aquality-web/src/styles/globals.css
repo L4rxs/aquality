@@ -5,43 +5,42 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ─────────────────────────────────────────────────────────────────────────
-   Sistema "Sala de Control" (ver DESIGN.md)
-   Grafito neutro. El color solo aparece en estados anormales.
-   Los valores viven en :root / .light; @theme solo los expone como utilidades.
+   "Sala de Control" system (see DESIGN.md). Neutral graphite. Colour only appears in abnormal
+   states. The values live in :root / .light; @theme only exposes them as utilities.
    ───────────────────────────────────────────────────────────────────────── */
 @theme inline {
   --font-sans: var(--font-atkinson), -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: var(--font-atkinson-mono), ui-monospace, "Cascadia Code", Consolas, monospace;
 
-  /* Superficies */
+  /* Surfaces */
   --color-surface-base: var(--surface-base);
   --color-surface-card: var(--surface-card);
   --color-surface-raised: var(--surface-raised);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
 
-  /* Texto */
+  /* Text */
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
   --color-fg-subtle: var(--fg-subtle);
 
-  /* Interacción (foco, enlaces, selección) */
+  /* Interaction (focus, links, selection) */
   --color-steel: var(--steel);
 
-  /* Semáforo operacional */
+  /* Operational traffic light */
   --color-status-warning: var(--status-warning);
   --color-status-alarm: var(--status-alarm);
   --color-status-info: var(--status-info);
 
-  /* Datos: segunda serie neutra para gráficas */
+  /* Data: second neutral series for charts */
   --color-data-alt: var(--data-alt);
 
-  /* Marca: gris en reposo, azul solo al pasar el cursor o pulsar */
+  /* Brand: grey at rest, blue only on hover or press */
   --color-brand-rest: var(--brand-rest);
   --color-brand-a: var(--brand-a);
   --color-brand-drop: var(--brand-drop);
 
-  /* Mapeos para componentes shadcn/ui */
+  /* Mappings for shadcn/ui components */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -62,11 +61,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Movimiento */
+  /* Motion */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Tema oscuro: el principal (sala de control, luz artificial constante) */
+/* Dark theme: the main one (control room, constant artificial light) */
 :root,
 .dark {
   --surface-base: #141618;
@@ -91,9 +90,8 @@
   --brand-a: #3B8FE8;
   --brand-drop: #8EE3FF;
   --brand-drop-glow: rgb(142 227 255 / 0.55);
-  /* Módulo activo (F24b): único uso del azul además del logo. En oscuro el
-     blanco sobre brand-a no llega a AA (3,3:1): fondo translúcido, borde
-     azul (5,0:1) y texto claro (10,1:1). */
+  /* Active module (F24b): the only use of blue besides the logo. In dark, white over brand-a does
+     not reach AA (3.3:1): translucent background, blue border (5.0:1) and light text (10.1:1). */
   --modulo-activo-bg: rgb(59 143 232 / 0.22);
   --modulo-activo-fg: var(--fg);
   --modulo-activo-borde: var(--brand-a);
@@ -124,7 +122,7 @@
   --radius: 0.375rem;
 }
 
-/* Tema claro: uso en campo con luz directa. Gris claro, no blanco puro. */
+/* Light theme: field use with direct light. Light grey, not pure white. */
 .light {
   --surface-base: #E6E8EA;
   --surface-card: #F2F3F4;
@@ -148,7 +146,7 @@
   --brand-a: #1E6FC4;
   --brand-drop: #12A4EE;
   --brand-drop-glow: transparent;
-  /* En claro, blanco sobre brand-a #1E6FC4: 5,1:1 (AA). */
+  /* In light, white over brand-a #1E6FC4: 5.1:1 (AA). */
   --modulo-activo-bg: var(--brand-a);
   --modulo-activo-fg: #FFFFFF;
   --modulo-activo-borde: var(--brand-a);
@@ -164,7 +162,7 @@
     outline-offset: 2px;
   }
 
-  /* Pantalla completa: el mapa del gemelo ocupa todo el viewport */
+  /* Full screen: the map of the twin takes the whole viewport */
   html, body, #root, [data-nextjs-scroll-focus-boundary] {
     margin: 0;
     padding: 0;
@@ -176,7 +174,7 @@
     font-family: var(--font-sans);
   }
 
-  /* Red de seguridad: quien pide menos movimiento no ve animaciones en bucle */
+  /* Safety net: whoever asks for less motion sees no looping animations */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -187,14 +185,14 @@
   }
 }
 
-/* Resplandor de la gota del logo en estado activo (admite variantes: group-hover, etc.) */
+/* Glow of the logo drop in the active state (it allows variants: group-hover, etc.) */
 @utility brand-drop-glow {
   filter: drop-shadow(0 0 5px var(--brand-drop-glow));
 }
 
-/* Alarma sin reconocer: parpadeo por pasos (no desvanecido). Termina visible,
-   así que con "reducir movimiento" queda fija y opaca. */
-/* Barra de carga indeterminada (DESIGN.md: permitido, sin spinner) */
+/* Unacknowledged alarm: blinks in steps (no fade). It ends visible, so with "reduce motion" it
+   stays fixed and opaque. */
+/* Indeterminate loading bar (DESIGN.md: allowed, without a spinner) */
 @keyframes barra-indeterminada {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
@@ -206,38 +204,38 @@
   100% { opacity: 1; }
 }
 
-/* F24b: esqueleto de carga. Respiración lenta de opacidad, sin brillo ni barrido. */
+/* F24b: loading skeleton. Slow breathing of opacity, without shine or sweep. */
 @keyframes esqueleto-respira {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
 
-/* F24b: entrada de un panel o pantalla (continuidad, no decoración). */
+/* F24b: entry of a panel or screen (continuity, not decoration). */
 @keyframes entrada-suave {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 
-/* F24b: marca de carga inicial. Las facetas de la gota aparecen una vez, en gris. */
+/* F24b: initial loading mark. The facets of the drop appear once, in grey. */
 @keyframes faceta-aparece {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-/* F24b: confirmación de éxito: el visto se traza una vez. */
+/* F24b: success confirmation: the tick is drawn once. */
 @keyframes visto-traza {
   from { stroke-dashoffset: 24; }
   to { stroke-dashoffset: 0; }
 }
 
 @layer utilities {
-  /* Esqueleto de carga coherente en toda la aplicación (DESIGN.md, "Carga"). */
+  /* Consistent loading skeleton in the whole application (DESIGN.md, "Carga"). */
   .esqueleto {
     background-color: var(--surface-raised);
     animation: esqueleto-respira 1.6s ease-in-out infinite;
   }
 
-  /* Barra indeterminada fina (DESIGN.md: permitida). */
+  /* Thin indeterminate bar (DESIGN.md: allowed). */
   .barra-indeterminada {
     animation: barra-indeterminada 1.4s ease-in-out infinite;
   }
@@ -256,7 +254,7 @@
     animation: visto-traza var(--duration-slow) var(--ease-out-expo) both;
   }
 
-  /* Micro-interacción al pulsar: se hunde 1 px. Sin escalado (DESIGN.md lo prohíbe al pasar el cursor). */
+  /* Micro-interaction on press: it sinks 1 px. Without scaling (DESIGN.md forbids it on hover). */
   .pulsable {
     transition-property: color, background-color, border-color, transform;
     transition-duration: var(--duration-fast);
@@ -265,7 +263,7 @@
     transform: translateY(1px);
   }
 
-  /* Tarjeta con acción: el fondo sube un nivel de superficie al pasar el cursor. */
+  /* Card with an action: the background goes up one surface level on hover. */
   .tarjeta-interactiva {
     transition: background-color var(--duration-fast) ease-out;
   }
@@ -282,7 +280,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Barras desplazables sin barra visible (navegación de módulos) */
+  /* Scrollable bars without a visible scrollbar (module navigation) */
   .scrollbar-none {
     scrollbar-width: none;
   }
@@ -291,7 +289,7 @@
   }
 }
 
-/* Indicador del módulo activo (F24b). El azul nunca indica un estado de la red. */
+/* Active module indicator (F24b). Blue never indicates a state of the network. */
 @utility pastilla-modulo {
   background-color: var(--modulo-activo-bg);
   color: var(--modulo-activo-fg);

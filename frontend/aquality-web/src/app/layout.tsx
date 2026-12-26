@@ -8,13 +8,13 @@ import QueryProvider from "@/components/QueryProvider";
 import MotionProvider from "@/components/MotionProvider";
 import { Toaster } from "@/components/ui/sonner";
 
-// Atkinson Hyperlegible: pensada para leer a distancia en monitores de sala de control.
+// Atkinson Hyperlegible: designed to be read from a distance on control room monitors.
 const atkinson = Atkinson_Hyperlegible_Next({
   variable: "--font-atkinson",
   subsets: ["latin"],
 });
 
-// Monoespaciada solo para identificadores de activos y coordenadas.
+// Monospaced only for asset identifiers and coordinates.
 const atkinsonMono = Atkinson_Hyperlegible_Mono({
   variable: "--font-atkinson-mono",
   subsets: ["latin"],
@@ -44,7 +44,7 @@ export default function RootLayout({
               <TooltipProvider>
                 {children}
               </TooltipProvider>
-              {/* F24b: las confirmaciones (toast) no se veían porque no había Toaster montado */}
+              {/* F24b: the confirmations (toast) were not visible because no Toaster was mounted */}
               <Toaster position="bottom-right" offset={40} />
             </MotionProvider>
           </QueryProvider>

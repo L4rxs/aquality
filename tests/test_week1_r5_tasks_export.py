@@ -17,7 +17,7 @@ def _auth(token):
 class TestExportInpByCode:
     @pytest.fixture
     def cerete_with_accent(self, db):
-        row = db.execute(text("SELECT id, name AS nombre FROM networks WHERE code='cerete'")).fetchone()
+        row = db.execute(text("SELECT id, name FROM networks WHERE code='cerete'")).fetchone()
         db.execute(text("UPDATE networks SET name = 'Cereté' WHERE id = :i"), {"i": row[0]})
         db.commit()
         yield row[0]
@@ -25,13 +25,13 @@ class TestExportInpByCode:
         db.commit()
 
     def test_export_cerete_with_accent_resolves_by_code(self, client, admin_token, cerete_with_accent):
-        res = client.get(f"/api/v1/red/{cerete_with_accent}/export-inp", headers=_auth(admin_token))
+        res = client.get(f"/api/v1/network-elements/{cerete_with_accent}/export-inp", headers=_auth(admin_token))
         assert res.status_code == 200, res.text
         expected = hashlib.sha256(get_default_inp_path("cerete").read_bytes()).hexdigest()
         assert res.headers["X-Content-SHA256"] == expected
 
     def test_export_unknown_network_404(self, client, admin_token):
-        res = client.get("/api/v1/red/999999/export-inp", headers=_auth(admin_token))
+        res = client.get("/api/v1/network-elements/999999/export-inp", headers=_auth(admin_token))
         assert res.status_code == 404
 
 

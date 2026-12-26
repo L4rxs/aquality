@@ -24,7 +24,7 @@ from api.core.security import current_role, user_from_websocket, user_role
 
 
 def _context(user: dict[str, Any]) -> AbstractContextManager[rls.Context]:
-    return rls.context(rls.for_organization(user["organizacion_id"], user["id"]))
+    return rls.context(rls.for_organization(user["organization_id"], user["id"]))
 
 
 def _visible_network(db: Session, network_id: int) -> bool:
@@ -41,7 +41,7 @@ def authorize(websocket: WebSocket, roles: Sequence[str], network_id: int) -> di
     whether it exists).
     """
     user = user_from_websocket(websocket)
-    if user["debe_cambiar_password"]:
+    if user["must_change_password"]:
         raise HTTPException(status_code=403, detail="Debe cambiar la contraseña inicial antes de continuar")
     if user_role(user["id"]) not in roles:
         raise HTTPException(status_code=403, detail="Tu rol no tiene acceso a estos datos")

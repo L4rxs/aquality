@@ -228,7 +228,7 @@ def generate_weekly_pdf(self, network_code: str):
     if task_id:
         with task_session() as db:
             previous = db.execute(
-                text("SELECT id, sha256 AS sha256_hash FROM generated_reports WHERE task_id = :t"), {"t": task_id}
+                text("SELECT id, sha256 FROM generated_reports WHERE task_id = :t"), {"t": task_id}
             ).fetchone()
         if previous:
             logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previous[0])
@@ -243,7 +243,7 @@ def generate_weekly_pdf(self, network_code: str):
 
     with task_session() as db:
         row = db.execute(
-            text("SELECT id, code AS codigo, name AS nombre, is_demo AS es_demostracion FROM networks WHERE code = :c"),
+            text("SELECT id, code, name, is_demo FROM networks WHERE code = :c"),
             {"c": network_code},
         ).fetchone()
         if not row:

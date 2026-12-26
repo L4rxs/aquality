@@ -32,27 +32,27 @@ FORECAST_DAYS = 90
 MIN_FORECAST_HOURS = 336
 
 _SERIES_SQL = text("""
-    SELECT node_id AS nodo_id,
-           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
-           AVG(mean_value) AS valor
+    SELECT node_id,
+           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hour,
+           AVG(mean_value) AS value
       FROM telemetry_averages
-     WHERE network_id = :red
-       AND sensor_type = :tipo
+     WHERE network_id = :network
+       AND sensor_type = :type
        AND mean_value IS NOT NULL
-       AND window_start > NOW() - make_interval(days => :dias)
-     GROUP BY node_id, hora
-     ORDER BY node_id, hora
+       AND window_start > NOW() - make_interval(days => :days)
+     GROUP BY node_id, hour
+     ORDER BY node_id, hour
 """)
 
 _COUNT_SQL = text("""
-    SELECT node_id AS nodo_id,
-           COUNT(DISTINCT date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS horas,
-           MIN(window_start) AS desde, MAX(window_end) AS hasta
+    SELECT node_id,
+           COUNT(DISTINCT date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS hours,
+           MIN(window_start) AS since, MAX(window_end) AS until
       FROM telemetry_averages
-     WHERE network_id = :red
-       AND sensor_type = :tipo
+     WHERE network_id = :network
+       AND sensor_type = :type
        AND mean_value IS NOT NULL
-       AND window_start > NOW() - make_interval(days => :dias)
+       AND window_start > NOW() - make_interval(days => :days)
      GROUP BY node_id
 """)
 
@@ -60,23 +60,23 @@ _COUNT_SQL = text("""
 def hourly_series(db, network_id: int, kind: str, day_count: int) -> dict[str, list[tuple[datetime, float]]]:
     """Hourly series (average of each hour's windows) per sensor."""
     out: dict[str, list[tuple[datetime, float]]] = {}
-    for f in db.execute(_SERIES_SQL, {"red": network_id, "tipo": kind, "dias": day_count}).mappings():
-        out.setdefault(f["nodo_id"], []).append((f["hora"], float(f["valor"])))
+    for f in db.execute(_SERIES_SQL, {"network": network_id, "type": kind, "days": day_count}).mappings():
+        out.setdefault(f["node_id"], []).append((f["hour"], float(f["value"])))
     return out
 
 
 def _coverage(db, network_id: int, kind: str, day_count: int, minimum: int) -> dict[str, Any]:
-    rows = db.execute(_COUNT_SQL, {"red": network_id, "tipo": kind, "dias": day_count}).mappings().all()
-    fit_items = sorted(f["nodo_id"] for f in rows if f["horas"] >= minimum)
+    rows = db.execute(_COUNT_SQL, {"network": network_id, "type": kind, "days": day_count}).mappings().all()
+    fit_items = sorted(f["node_id"] for f in rows if f["hours"] >= minimum)
     return {
-        "sensores": len(rows),
-        "sensores_suficientes": len(fit_items),
-        "nodos_suficientes": fit_items,
-        "horas_max": max((int(f["horas"]) for f in rows), default=0),
-        "horas_requeridas": minimum,
-        "ventana_dias": day_count,
-        "desde": min((f["desde"] for f in rows), default=None),
-        "hasta": max((f["hasta"] for f in rows), default=None),
+        "sensors": len(rows),
+        "enough_sensors": len(fit_items),
+        "enough_nodes": fit_items,
+        "max_hours": max((int(f["hours"]) for f in rows), default=0),
+        "required_hours": minimum,
+        "window_days": day_count,
+        "since": min((f["since"] for f in rows), default=None),
+        "until": max((f["until"] for f in rows), default=None),
     }
 
 
@@ -95,21 +95,21 @@ def telemetry_status(db, network_id: int) -> dict[str, Any]:
         return v.isoformat() if v is not None else None
 
     for c in (pressure, flow):
-        c["desde"], c["hasta"] = _iso(c["desde"]), _iso(c["hasta"])
+        c["since"], c["until"] = _iso(c["since"]), _iso(c["until"])
 
-    det = pressure["sensores_suficientes"] > 0
-    pro = flow["sensores_suficientes"] > 0
+    det = pressure["enough_sensors"] > 0
+    pro = flow["enough_sensors"] > 0
     return {
-        "red_id": network_id,
-        "fuente": "telemetria_promedios",
-        "deteccion": {
-            "disponible": det,
-            "mensaje": None if det else NO_SENSORS_MESSAGE,
-            "presion": pressure,
+        "network_id": network_id,
+        "source": "telemetria_promedios",
+        "detection": {
+            "is_available": det,
+            "message": None if det else NO_SENSORS_MESSAGE,
+            "pressure": pressure,
         },
-        "pronostico": {
-            "disponible": pro,
-            "mensaje": None if pro else NO_SENSORS_FORECAST_MESSAGE,
-            "caudal": flow,
+        "forecast": {
+            "is_available": pro,
+            "message": None if pro else NO_SENSORS_FORECAST_MESSAGE,
+            "flow": flow,
         },
     }

@@ -191,16 +191,13 @@ def test_f24c_rules_and_new_version_without_endorsement(db):
 class TestParameterSeparation:
     def test_the_engineer_does_not_change_a_regulatory_requirement(self, client, signer, db, isolated_audit):  # noqa: F811
         r = client.put(
-            "/api/v1/auditoria/reglas/P_MIN_DIN_MAS_12500",
+            "/api/v1/audits/rules/P_MIN_DIN_MAS_12500",
             headers=auth(signer["token"]),
-            json={"valor_min": 12, "estado_confirmacion": "confirmado", "justificacion_cambio": "otra norma ficticia"},
+            json={"min_value": 12, "confirmation_status": "confirmado", "change_justification": "otra norma ficticia"},
         )
         assert r.status_code == 403, r.text
         assert "requisito normativo" in r.json()["detail"]
-        assert (
-            db.execute(text("SELECT min_value AS valor_min FROM audit_rules WHERE code='P_MIN_DIN_MAS_12500'")).scalar()
-            == 15
-        )
+        assert db.execute(text("SELECT min_value FROM audit_rules WHERE code='P_MIN_DIN_MAS_12500'")).scalar() == 15
         assert db.execute(text("SELECT count(*) FROM access_logs WHERE action = 'regla_normativa_denegada'")).scalar()
 
     def test_the_engineer_adjusts_a_technical_threshold_and_the_set_loses_the_endorsement(
@@ -212,9 +209,9 @@ class TestParameterSeparation:
     ):
         before = signature.rules_version(list(current_rules(db).values()))
         r = client.put(
-            "/api/v1/auditoria/reglas/EMPALME_CAIDA_REVISION",
+            "/api/v1/audits/rules/EMPALME_CAIDA_REVISION",
             headers=auth(signer["token"]),
-            json={"valor_max": 0.12, "estado_confirmacion": "confirmado"},
+            json={"max_value": 0.12, "confirmation_status": "confirmado"},
         )
         assert r.status_code == 200, r.text
         db.rollback()
@@ -226,18 +223,18 @@ class TestParameterSeparation:
         admin_token,
         isolated_audit,  # noqa: F811
     ):
-        url = "/api/v1/auditoria/reglas/P_MIN_DIN_MAS_12500"
+        url = "/api/v1/audits/rules/P_MIN_DIN_MAS_12500"
         without_note = client.put(
-            url, headers=auth(admin_token), json={"valor_min": 14, "estado_confirmacion": "confirmado"}
+            url, headers=auth(admin_token), json={"min_value": 14, "confirmation_status": "confirmado"}
         )
         assert without_note.status_code == 422
         ok = client.put(
             url,
             headers=auth(admin_token),
             json={
-                "valor_min": 14,
-                "estado_confirmacion": "confirmado",
-                "justificacion_cambio": "Prueba: norma ficticia de otro país",
+                "min_value": 14,
+                "confirmation_status": "confirmado",
+                "change_justification": "Prueba: norma ficticia de otro país",
             },
         )
         assert ok.status_code == 200, ok.text
@@ -261,21 +258,21 @@ def rejected_by_existing(client, admin_token, isolated_audit, monkeypatch, rules
         r = _create(client, admin_token, (EXAMPLES / "proyecto_nuevo_epsg9377.inp").read_bytes(), **DATA)
         assert r.status_code == 201, r.text
         res = _audit(client, admin_token, r.json()["id"])
-        assert res["veredicto"] == "RECHAZADO"
-        return {"pid": r.json()["id"], "run": res["id"], "doc_id": res["firma"]["documento_id"]}
+        assert res["verdict"] == "RECHAZADO"
+        return {"pid": r.json()["id"], "run": res["id"], "doc_id": res["signature"]["document_id"]}
 
     return create
 
 
 def _exception(client, tok, case, **changes):
     body = {
-        "justificacion": "La caída de 0,22 m en U1 se compensa con la válvula reguladora ya instalada aguas arriba.",
-        "mitigacion": "Instalar una válvula reductora en K0 y medir la presión en U1 durante 30 días.",
+        "justification": "La caída de 0,22 m en U1 se compensa con la válvula reguladora ya instalada aguas arriba.",
+        "mitigation": "Instalar una válvula reductora en K0 y medir la presión en U1 durante 30 días.",
         "password": ENG_PASSWORD,
         **changes,
     }
     return client.post(
-        f"/api/v1/auditoria/proyectos/{case['pid']}/auditorias/{case['run']}/excepcion", headers=auth(tok), json=body
+        f"/api/v1/audits/projects/{case['pid']}/runs/{case['run']}/exception", headers=auth(tok), json=body
     )
 
 
@@ -285,15 +282,15 @@ class TestJustifiedException:
         case = rejected_by_existing()
         r = _exception(client, signer["token"], case)
         assert r.status_code == 200, r.text
-        assert r.json()["matricula"] == "PRUEBA-77777-FICT" and r.json()["usuarios_existentes"] == ["U1"]
+        assert r.json()["license_number"] == "PRUEBA-77777-FICT" and r.json()["existing_users"] == ["U1"]
         res = client.get(
-            f"/api/v1/auditoria/proyectos/{case['pid']}/auditorias/{case['run']}", headers=auth(signer["token"])
+            f"/api/v1/audits/projects/{case['pid']}/runs/{case['run']}", headers=auth(signer["token"])
         ).json()
-        assert res["veredicto"] == "APROBADO_CON_OBSERVACIONES"
-        assert res["veredicto_automatico"] == "RECHAZADO"
-        assert res["excepcion"]["nombre"]
+        assert res["verdict"] == "APROBADO_CON_OBSERVACIONES"
+        assert res["automatic_verdict"] == "RECHAZADO"
+        assert res["exception"]["name"]
         # The pending audit opinion shows the automatic verdict and the exception
-        pdf = client.get(f"/api/v1/firmas/{case['doc_id']}/pdf", headers=auth(signer["token"]))
+        pdf = client.get(f"/api/v1/signatures/{case['doc_id']}/pdf", headers=auth(signer["token"]))
         assert pdf.status_code == 200
         text_value = pdf_text(pdf.content)
         assert (
@@ -305,19 +302,19 @@ class TestJustifiedException:
         # Log with name and licence number
         row = db.execute(
             text("""
-            SELECT detail AS detalle FROM access_logs WHERE action = 'auditoria_excepcion_justificada' AND succeeded
+            SELECT detail FROM access_logs WHERE action = 'auditoria_excepcion_justificada' AND succeeded
             ORDER BY id DESC LIMIT 1
         """)
         ).scalar()
         assert row["matricula"] == "PRUEBA-77777-FICT" and row["veredicto_automatico"] == "RECHAZADO"
         # The public verification finds the new hash; a second exception does not fit
-        assert client.get(f"/api/v1/auditoria/verificar/{res['huella_sha256']}").status_code == 200
+        assert client.get(f"/api/v1/audits/verify/{res['fingerprint_sha256']}").status_code == 200
         assert _exception(client, signer["token"], case).status_code == 409
 
     def test_required_fields_password_and_profile(self, client, signer, rejected_by_existing):  # noqa: F811
         case = rejected_by_existing()
-        assert _exception(client, signer["token"], case, justificacion="corta").status_code == 422
-        assert _exception(client, signer["token"], case, mitigacion=" " * 30).status_code == 422
+        assert _exception(client, signer["token"], case, justification="corta").status_code == 422
+        assert _exception(client, signer["token"], case, mitigation=" " * 30).status_code == 422
         # Profile not validated: it cannot sign, nor issue the exception
         assert _exception(client, signer["token"], case).status_code == 403
         _validate(client, signer)
@@ -338,7 +335,7 @@ def test_without_the_existing_system_population_the_import_report_asks_for_it(cl
 
     cer, population, lon, lat = db.execute(
         text("""
-        SELECT m.id, m.population AS poblacion, ST_X(n.geom), ST_Y(n.geom) FROM nodes n JOIN networks m ON m.id=n.network_id
+        SELECT m.id, m.population, ST_X(n.geom), ST_Y(n.geom) FROM nodes n JOIN networks m ON m.id=n.network_id
         WHERE m.code='cerete' AND n.id='BQ_BELLA_VISTA'
     """)
     ).fetchone()
@@ -350,13 +347,13 @@ def test_without_the_existing_system_population_the_import_report_asks_for_it(cl
             client,
             admin_token,
             network_9377(without_reservoir=True, origin=(x + 1.0, y)),
-            tipo="ampliacion",
-            red_objetivo_id=str(cer),
+            type="ampliacion",
+            target_network_id=str(cer),
         )
         assert r.status_code == 201, r.text
-        prob = [p for p in r.json()["diagnostico"]["problemas"] if p["codigo"] == "POBLACION_SISTEMA_POR_CONFIRMAR"]
-        assert prob and prob[0]["severidad"] == "advertencia"
-        assert "Parámetro por confirmar" in prob[0]["mensaje"]
+        prob = [p for p in r.json()["diagnosis"]["problems"] if p["code"] == "POBLACION_SISTEMA_POR_CONFIRMAR"]
+        assert prob and prob[0]["severity"] == "advertencia"
+        assert "Parámetro por confirmar" in prob[0]["message"]
     finally:
         db.execute(text("UPDATE networks SET population = :p WHERE id = :m"), {"p": population, "m": cer})
         db.commit()

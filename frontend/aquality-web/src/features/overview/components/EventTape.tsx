@@ -2,14 +2,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import type { Anomalia } from "@/hooks/useAnomalias";
+import type { Anomaly } from "@/hooks/useAnomalies";
 import type { TimelineEvent } from "@/hooks/useTimeline";
 import { fmtHour, timeAgo } from "@/lib/format";
-import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
+import { alertTypeName } from "@/hooks/useActiveAlerts";
 
-const VENTANA_MS = 24 * 60 * 60 * 1000;
+const WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
+const TYPE_BY_NAME: Record<Anomaly["type"], string> = {
   presion_baja: "Presión baja",
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
@@ -17,16 +17,16 @@ const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
 };
 
 type Props = {
-  anomalias: Anomalia[];
-  eventos: TimelineEvent[];
+  anomalies: Anomaly[];
+  events: TimelineEvent[];
 };
 
 /**
- * Cinta de las últimas 24 horas: alarmas, advertencias y eventos del sistema
- * colocados en el instante en que ocurrieron. El borde derecho es "ahora".
+ * Tape of the last 24 hours: alarms, warnings and system events placed at the instant they
+ * happened. The right edge is "now".
  */
-export default function EventTape({ anomalias, eventos }: Props) {
-  // "Ahora" se fija en el cliente y avanza cada minuto.
+export default function EventTape({ anomalies, events }: Props) {
+  // "Now" is set in the client and moves forward every minute.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -35,16 +35,16 @@ export default function EventTape({ anomalias, eventos }: Props) {
     return () => clearInterval(id);
   }, []);
 
-  const ultimoEvento = eventos[0];
+  const lastEvent = events[0];
 
   const pct = (iso: string) => {
     if (now === null) return null;
     const offset = now - new Date(iso).getTime();
-    if (offset < 0 || offset > VENTANA_MS) return null;
-    return 100 - (offset / VENTANA_MS) * 100;
+    if (offset < 0 || offset > WINDOW_MS) return null;
+    return 100 - (offset / WINDOW_MS) * 100;
   };
 
-  // Marcas de hora: cada 3 h hacia atrás desde ahora
+  // Hour marks: every 3 h backwards from now
   const ticks =
     now === null
       ? []
@@ -58,32 +58,32 @@ export default function EventTape({ anomalias, eventos }: Props) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="text-[15px] font-bold">Últimas 24 horas</h2>
         <p className="text-[13px] text-fg-subtle">
-          {ultimoEvento
-            ? `Último evento del sistema: ${ultimoEvento.mensaje} · ${timeAgo(ultimoEvento.timestamp, now ?? undefined)}`
+          {lastEvent
+            ? `Último evento del sistema: ${lastEvent.message} · ${timeAgo(lastEvent.timestamp, now ?? undefined)}`
             : "Sin eventos del sistema registrados"}
         </p>
       </div>
 
       <div className="relative mt-2 h-11 bg-surface-base">
-        {/* Eventos del sistema: marca neutra */}
-        {eventos.map((e) => {
+        {/* System events: neutral mark */}
+        {events.map((e) => {
           const left = pct(e.timestamp);
           if (left === null) return null;
           return (
             <span
               key={e.id}
-              title={`${fmtHour(e.timestamp)} · ${e.mensaje}`}
+              title={`${fmtHour(e.timestamp)} · ${e.message}`}
               className="absolute top-[17px] h-2.5 w-2.5 -translate-x-1/2 rounded-full border border-fg-muted"
               style={{ left: `${left}%` }}
             />
           );
         })}
-        {/* Alarmas: forma y color por severidad */}
-        {anomalias.map((a) => {
-          const left = pct(a.creada_en);
+        {/* Alarms: shape and colour by severity */}
+        {anomalies.map((a) => {
+          const left = pct(a.created_at);
           if (left === null) return null;
-          const title = `${fmtHour(a.creada_en)} · ${TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)} · ${a.nodo_id}`;
-          if (a.severidad === "critical") {
+          const title = `${fmtHour(a.created_at)} · ${TYPE_BY_NAME[a.type] ?? alertTypeName(a.type)} · ${a.node_id}`;
+          if (a.severity === "critical") {
             return (
               <span
                 key={a.id}
@@ -93,7 +93,7 @@ export default function EventTape({ anomalias, eventos }: Props) {
               />
             );
           }
-          if (a.severidad === "warning") {
+          if (a.severity === "warning") {
             return (
               <span
                 key={a.id}
@@ -121,13 +121,13 @@ export default function EventTape({ anomalias, eventos }: Props) {
         {ticks.length > 0 ? ticks.map((t, i) => <span key={i} className={i === 8 ? "font-semibold text-fg" : ""}>{t}</span>) : <span>&nbsp;</span>}
       </div>
 
-      {/* Equivalente textual para lectores de pantalla */}
+      {/* Textual equivalent for screen readers */}
       <ul className="sr-only">
-        {anomalias.map((a) => (
-          <li key={a.id}>{`${fmtHour(a.creada_en)}: ${TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)} en ${a.nodo_id}`}</li>
+        {anomalies.map((a) => (
+          <li key={a.id}>{`${fmtHour(a.created_at)}: ${TYPE_BY_NAME[a.type] ?? alertTypeName(a.type)} en ${a.node_id}`}</li>
         ))}
-        {eventos.map((e) => (
-          <li key={e.id}>{`${fmtHour(e.timestamp)}: ${e.mensaje}`}</li>
+        {events.map((e) => (
+          <li key={e.id}>{`${fmtHour(e.timestamp)}: ${e.message}`}</li>
         ))}
       </ul>
     </section>

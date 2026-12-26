@@ -353,31 +353,31 @@ def read_model(inp_path: str | Path, georeference: dict[str, Any] | None = None)
 
 _NODE_COLUMNS = (
     ("id", "text"),
-    ("tipo", "text"),
-    ("elevacion", "float8"),
-    ("demanda_base", "float8"),
-    ("demanda_patron", "text"),
-    ("calidad_entrada", "float8"),
+    ("type", "text"),
+    ("elevation", "float8"),
+    ("base_demand", "float8"),
+    ("demand_pattern", "text"),
+    ("initial_quality", "float8"),
     ("x", "float8"),
     ("y", "float8"),
     ("sector", "text"),
-    ("etiqueta", "text"),
+    ("tag", "text"),
 )
 _LINK_COLUMNS = (
     ("id", "text"),
-    ("nodo_inicio", "text"),
-    ("nodo_fin", "text"),
-    ("longitud_m", "float8"),
-    ("diametro_mm", "float8"),
-    ("diametro_pulgadas", "float8"),
+    ("start_node", "text"),
+    ("end_node", "text"),
+    ("length_m", "float8"),
+    ("diameter_mm", "float8"),
+    ("diameter_in", "float8"),
     ("material", "text"),
-    ("rugosidad", "float8"),
-    ("tipo", "text"),
-    ("anio_instalacion", "integer"),
+    ("roughness", "float8"),
+    ("type", "text"),
+    ("installation_year", "integer"),
     ("wkt", "text"),
-    ("tipo_valvula", "text"),
-    ("estado_inicial", "text"),
-    ("consigna", "float8"),
+    ("valve_type", "text"),
+    ("initial_status", "text"),
+    ("setpoint", "float8"),
 )
 
 
@@ -400,8 +400,8 @@ def _save_nodes(db: Session, network_id: int, model: NetworkModel) -> int:
         text("""
         INSERT INTO nodes (id, network_id, type, elevation, base_demand, demand_pattern,
                            initial_quality, geom, is_active, sector, tag)
-        SELECT id, :mun, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada,
-               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector, etiqueta
+        SELECT id, :mun, type, elevation, base_demand, demand_pattern, initial_quality,
+               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector, tag
           FROM _carga_nodos
         ON CONFLICT (network_id, id) DO UPDATE SET
             type = EXCLUDED.type,
@@ -454,10 +454,10 @@ def _save_links(db: Session, network_id: int, model: NetworkModel) -> int:
         INSERT INTO pipes (id, network_id, start_node, end_node, length_m, diameter_mm,
                               diameter_in, material, roughness, type, installation_year,
                               geom, status, is_active, valve_type, initial_status, setpoint)
-        SELECT id, :mun, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas,
-               material, rugosidad, tipo, anio_instalacion,
+        SELECT id, :mun, start_node, end_node, length_m, diameter_mm, diameter_in,
+               material, roughness, type, installation_year,
                ST_Transform(ST_GeomFromText(wkt, :srid), 4326),
-               'activo', TRUE, tipo_valvula, estado_inicial, consigna
+               'activo', TRUE, valve_type, initial_status, setpoint
           FROM _carga_enlaces
         ON CONFLICT (network_id, id) DO UPDATE SET
             start_node = EXCLUDED.start_node,
@@ -485,10 +485,10 @@ def _save_patterns(db: Session, network_id: int, model: NetworkModel) -> int:
     db.execute(
         text("""
         INSERT INTO demand_patterns (network_id, name, type, multipliers, is_active)
-        VALUES (:mun, :nombre, 'residencial', CAST(:mult AS JSONB), TRUE)
+        VALUES (:mun, :name, 'residencial', CAST(:mult AS JSONB), TRUE)
         ON CONFLICT (network_id, name) DO UPDATE SET multipliers = EXCLUDED.multipliers
     """),
-        [{"mun": network_id, "nombre": p.name, "mult": json.dumps(p.multipliers)} for p in model.patterns],
+        [{"mun": network_id, "name": p.name, "mult": json.dumps(p.multipliers)} for p in model.patterns],
     )
     return len(model.patterns)
 
@@ -609,7 +609,7 @@ def import_network(
         network_id = id_by_code(session, network_code)
         logger.info(f"Red ID: {network_id}")
         georeference = session.execute(
-            text("SELECT georeference AS georreferencia FROM networks WHERE id = :m"), {"m": network_id}
+            text("SELECT georeference FROM networks WHERE id = :m"), {"m": network_id}
         ).scalar()
         model = read_model(inp_path, georeference)
         logger.info(f"Estadisticas de red: {model.statistics}")
@@ -642,9 +642,7 @@ def import_all() -> list[dict[str, Any]]:
     from api.core.database import task_session
 
     with task_session() as db:
-        networks = [
-            r[0] for r in db.execute(text("SELECT code AS codigo FROM networks WHERE is_active = TRUE ORDER BY id"))
-        ]
+        networks = [r[0] for r in db.execute(text("SELECT code FROM networks WHERE is_active = TRUE ORDER BY id"))]
 
     logger.info(f"Redes a importar: {networks}")
 

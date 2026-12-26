@@ -5,142 +5,143 @@ import { DEMO_MODE } from "@/lib/demo";
 import { getDemoOverview } from "@/lib/demo/overviewDemo";
 
 export type OverviewData = {
-  // Pulso del gemelo
-  sin_datos?: boolean;
-  /** S0: en los indicadores, null = sin datos (nunca 0) */
-  ianc_pct: number | null;
-  ianc_delta: number | null;
-  demanda_actual_lps: number | null;
-  demanda_tendencia: 'up' | 'down' | 'stable' | null;
-  /** null = sin pronósticos evaluados (nunca 0) */
-  ia_precision_mape: number | null;
+  // Pulse of the twin
+  no_data?: boolean;
+  /** S0: in the indicators, null = no data (never 0) */
+  nrw_pct: number | null;
+  nrw_delta: number | null;
+  current_demand_lps: number | null;
+  demand_trend: 'up' | 'down' | 'stable' | null;
+  /** null = no evaluated forecasts (never 0) */
+  ai_mape: number | null;
 
   // Modelo EPANET
-  modelo_epanet: {
-    nodos: number;
-    tuberias: number;
-    tanques: number;
-    bombas: number;
-    presion_media_mca: number | null;
-    rango_presion: { min: number | null; max: number | null };
+  epanet_model: {
+    nodes: number;
+    pipes: number;
+    tanks: number;
+    pumps: number;
+    mean_pressure_mwc: number | null;
+    pressure_range: { min: number | null; max: number | null };
     version: string;
-    calibrado: boolean;
-    ultima_carga_inp: string | null;
+    is_calibrated: boolean;
+    last_inp_load: string | null;
   };
 
-  // Motor IA
-  ia: {
+  // AI engine
+  ai: {
     nhits_version: string | null;
     nhits_mape_7d: number | null;
-    ultima_prediccion: string | null;
-    ia_sin_datos?: boolean;
-    /** F5: la IA solo corre sobre telemetría real */
-    deteccion_disponible?: boolean;
-    pronostico_disponible?: boolean;
-    mensaje_sin_sensores?: string | null;
-    /** F24c (D-M2-11): sensores con lecturas en 7 días y si son solo de prueba (sembradas) */
-    telemetria_sensores?: number;
-    telemetria_solo_prueba?: boolean;
-    telemetria_con_prueba?: boolean;
-    horas_presion?: number;
-    horas_requeridas_deteccion?: number;
-    /** null = sin telemetría (no "0 anomalías") */
-    stumpy_anomalias_7d: number | null;
+    last_forecast: string | null;
+    ai_without_data?: boolean;
+    /** F5: the AI only runs over real telemetry */
+    detection_available?: boolean;
+    forecast_available?: boolean;
+    no_sensors_message?: string | null;
+    /** F24c (D-M2-11): sensors with readings in 7 days and whether they are only test ones (seeded) */
+    telemetry_sensors?: number;
+    telemetry_only_test?: boolean;
+    telemetry_with_test?: boolean;
+    pressure_hours?: number;
+    detection_required_hours?: number;
+    /** null = no telemetry (not "0 anomalías") */
+    stumpy_anomalies_7d: number | null;
     stumpy_breakdown: { critical: number; warning: number; info: number } | null;
   };
 
-  // Balance Detallado
+  // Detailed balance
   balance: {
-    ianc_pct: number | null;
-    perdidas_reales_pct: number | null;
-    perdidas_aparentes_pct: number | null;
-    consumo_autorizado_pct: number | null;
-    cmn_l_con_dia: number | null;
-    historial_7d: number[];
-    recomendaciones: string[];
+    nrw_pct: number | null;
+    real_losses_pct: number | null;
+    apparent_losses_pct: number | null;
+    authorized_consumption_pct: number | null;
+    min_night_flow_l_conn_day: number | null;
+    history_7d: number[];
+    recommendations: string[];
   };
   
-  // Alertas
-  alertas: {
-    activas: number;
-    nuevas_24h: number;
-    recientes: Array<{ id: number; tipo: string; severidad: string; descripcion: string }>;
+  // Alerts
+  alerts: {
+    active: number;
+    new_24h: number;
+    recent: Array<{ id: number; type: string; severity: string; description: string }>;
   };
 };
 
-// Estado vacío (sin_datos): conteos en cero e indicadores nulos, nunca datos inventados. Usado solo para completar campos ausentes del backend
+// Empty state (no_data): counts at zero and null indicators, never invented data. Used only to
+// complete fields missing from the backend
 const defaultMockData: OverviewData = {
-  sin_datos: true,
-  ianc_pct: null,
-  ianc_delta: null,
-  demanda_actual_lps: null,
-  demanda_tendencia: null,
-  ia_precision_mape: null,
+  no_data: true,
+  nrw_pct: null,
+  nrw_delta: null,
+  current_demand_lps: null,
+  demand_trend: null,
+  ai_mape: null,
 
-  modelo_epanet: {
-    nodos: 0,
-    tuberias: 0,
-    tanques: 0,
-    bombas: 0,
-    presion_media_mca: null,
-    rango_presion: { min: null, max: null },
+  epanet_model: {
+    nodes: 0,
+    pipes: 0,
+    tanks: 0,
+    pumps: 0,
+    mean_pressure_mwc: null,
+    pressure_range: { min: null, max: null },
     version: "Sin datos",
-    calibrado: false,
-    ultima_carga_inp: null,
+    is_calibrated: false,
+    last_inp_load: null,
   },
 
-  ia: {
+  ai: {
     nhits_version: null,
     nhits_mape_7d: null,
-    ultima_prediccion: null,
-    ia_sin_datos: true,
-    deteccion_disponible: false,
-    pronostico_disponible: false,
-    mensaje_sin_sensores: null,
-    stumpy_anomalias_7d: null,
+    last_forecast: null,
+    ai_without_data: true,
+    detection_available: false,
+    forecast_available: false,
+    no_sensors_message: null,
+    stumpy_anomalies_7d: null,
     stumpy_breakdown: null,
   },
 
   balance: {
-    ianc_pct: null,
-    perdidas_reales_pct: null,
-    perdidas_aparentes_pct: null,
-    consumo_autorizado_pct: null,
-    cmn_l_con_dia: null,
-    historial_7d: [],
-    recomendaciones: ["Sin datos suficientes en base de datos para generar recomendaciones."],
+    nrw_pct: null,
+    real_losses_pct: null,
+    apparent_losses_pct: null,
+    authorized_consumption_pct: null,
+    min_night_flow_l_conn_day: null,
+    history_7d: [],
+    recommendations: ["Sin datos suficientes en base de datos para generar recomendaciones."],
   },
 
-  alertas: {
-    activas: 0,
-    nuevas_24h: 0,
-    recientes: [],
+  alerts: {
+    active: 0,
+    new_24h: 0,
+    recent: [],
   },
 };
 
-export function useOverviewDashboard(redId: number | null) {
+export function useOverviewDashboard(networkId: number | null) {
   return useQuery<OverviewData>({
-    queryKey: ["overview-dashboard", redId],
-    enabled: DEMO_MODE || redId != null,
+    queryKey: ["overview-dashboard", networkId],
+    enabled: DEMO_MODE || networkId != null,
     queryFn: async () => {
-      // Modo demo: datos simulados, sin llamar al backend
-      if (DEMO_MODE) return getDemoOverview(redId);
+      // Demo mode: simulated data, without calling the backend
+      if (DEMO_MODE) return getDemoOverview(networkId);
 
-      // Si la API falla, la consulta queda en error y el dashboard muestra
-      // "No se pudo cargar el estado de la red" (antes devolvía ceros como si
-      // la red estuviera vacía, ocultando la caída del backend).
+      // If the API fails, the query stays in error and the dashboard shows "No se pudo cargar el
+      // estado de la red" (it used to return zeros as if the network were empty, hiding that the
+      // backend was down).
       const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
-        params: { red_id: redId }
+        params: { network_id: networkId }
       });
 
-      // Compatibilidad de esquema: campos ausentes quedan en su estado vacío
+      // Schema compatibility: missing fields stay in their empty state
       return {
         ...defaultMockData,
         ...data,
-        modelo_epanet: { ...defaultMockData.modelo_epanet, ...(data.modelo_epanet || {}) },
-        ia: { ...defaultMockData.ia, ...(data.ia || {}) },
+        epanet_model: { ...defaultMockData.epanet_model, ...(data.epanet_model || {}) },
+        ai: { ...defaultMockData.ai, ...(data.ai || {}) },
         balance: { ...defaultMockData.balance, ...(data.balance || {}) },
-        alertas: { ...defaultMockData.alertas, ...(data.alertas || {}) },
+        alerts: { ...defaultMockData.alerts, ...(data.alerts || {}) },
       };
     },
     staleTime: 60000,
@@ -148,22 +149,22 @@ export function useOverviewDashboard(redId: number | null) {
   });
 }
 
-/** Series horarias de la última simulación (GET /overview/series). Es el modelo, no una medición. */
-export type SeriesSimulacion = {
-  origen: "simulacion";
-  sin_datos: boolean;
-  horas: string[];
-  demanda_lps: (number | null)[];
-  presion_min_mca: (number | null)[];
-  presion_media_mca: (number | null)[];
+/** Hourly series of the last simulation (GET /overview/series). It is the model, not a measurement. */
+export type SimulationSeries = {
+  origin: "simulacion";
+  no_data: boolean;
+  hours: string[];
+  demand_lps: (number | null)[];
+  min_pressure_mwc: (number | null)[];
+  mean_pressure_mwc: (number | null)[];
 };
 
-export function useSeriesSimulacion(redId: number | null) {
-  return useQuery<SeriesSimulacion>({
-    queryKey: ["overview-series", redId],
-    enabled: !DEMO_MODE && redId != null,
+export function useSimulationSeries(networkId: number | null) {
+  return useQuery<SimulationSeries>({
+    queryKey: ["overview-series", networkId],
+    enabled: !DEMO_MODE && networkId != null,
     queryFn: async () => {
-      const { data } = await apiClient.get<SeriesSimulacion>("/overview/series", { params: { red_id: redId } });
+      const { data } = await apiClient.get<SimulationSeries>("/overview/series", { params: { network_id: networkId } });
       return data;
     },
     staleTime: 60000,

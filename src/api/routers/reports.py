@@ -18,36 +18,36 @@ from api.core.security import require_role
 from api.deps import get_db
 from api.services import reports
 
-router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes regulatorios"])
+router = APIRouter(prefix="/api/v1/reports", tags=["Reportes regulatorios"])
 
 # The ingeniero prepares the pilot's report; gerencia reviews it.
 REPORT_ROLES = ["admin", "gerencia", "ingeniero"]
 
 
-@router.post("/semanal", summary="Trigger Reporte Semanal")
+@router.post("/weekly", summary="Trigger Reporte Semanal")
 def trigger_weekly_report(
-    red_codigo: str = Query(..., description="Código de la red hidráulica"),
+    network_code: str = Query(..., description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
-    task_id = reports.enqueue_weekly(db, red_codigo)
+    task_id = reports.enqueue_weekly(db, network_code)
     return JSONResponse(
         status_code=202,
         content={
-            "mensaje": f"Generando el reporte de {red_codigo}.",
+            "message": f"Generando el reporte de {network_code}.",
             "task_id": task_id,
-            "status_url": f"/api/v1/tareas/{task_id}",
+            "status_url": f"/api/v1/tasks/{task_id}",
         },
     )
 
 
-@router.get("/descargar/{reporte_id}", summary="Descargar Reporte")
+@router.get("/download/{report_id}", summary="Descargar Reporte")
 def download_report(
-    reporte_id: int,
+    report_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
-    pdf = reports.read_file(db, reporte_id)
+    pdf = reports.read_file(db, report_id)
     return Response(
         pdf.content,
         media_type="application/pdf",
@@ -55,10 +55,10 @@ def download_report(
     )
 
 
-@router.get("/historial", summary="Historial Reportes")
+@router.get("/history", summary="Historial Reportes")
 def report_history(
-    red_codigo: str = Query(None, description="Código de la red hidráulica"),
+    network_code: str = Query(None, description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
-    return reports.history(db, red_codigo)
+    return reports.history(db, network_code)

@@ -5,18 +5,18 @@ import React from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
-// REGLA R8: Carga perezosa (Lazy loading) de componentes interactivos pesados
+// RULE R8: lazy loading of heavy interactive components
 const ForecastPanel = dynamic(() => import("@/features/nhits/ForecastPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={1020} />,
 });
 
-// Página del Módulo N-HiTS (Pronóstico de Demandas con Redes Neuronales Profundas - R13, R23)
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
+// N-HiTS module page (demand forecasting with deep neural networks - R13, R23). HydraulicMap,
+// MapToolbar and PropertiesPanel live in AqualityShell and are never restarted.
 export default function NhitsPage() {
   return (
     <>
-      {/* Panel Flotante N-HiTS de Pronóstico de Caudal (Lazy Loaded) */}
+      {/* Floating N-HiTS flow forecast panel (lazy loaded) */}
       <ForecastPanel />
     </>
   );

@@ -6,25 +6,25 @@ import { getDemoTimeline } from "@/lib/demo/overviewDemo";
 
 export type TimelineEvent = {
   id: string;
-  tipo: 'nhits' | 'stumpy' | 'simulacion' | 'balance';
-  mensaje: string;
+  type: 'nhits' | 'stumpy' | 'simulacion' | 'balance';
+  message: string;
   timestamp: string;
   metadata?: string;
 };
 
-export function useTimeline(redId: number | null) {
+export function useTimeline(networkId: number | null) {
   return useQuery<TimelineEvent[]>({
-    queryKey: ["timeline", redId],
-    enabled: redId != null,
+    queryKey: ["timeline", networkId],
+    enabled: networkId != null,
     queryFn: async () => {
       if (DEMO_MODE) return getDemoTimeline();
 
-      const response = await apiClient.get<{ eventos: TimelineEvent[] }>("/overview/timeline", {
-        params: { red_id: redId, limit: 20 },
+      const response = await apiClient.get<{ events: TimelineEvent[] }>("/overview/timeline", {
+        params: { network_id: networkId, limit: 20 },
       });
-      // Timeline vacío real: [] honesto (nunca eventos inventados). Un fallo
-      // de la API queda como error de la consulta, no como "sin eventos".
-      return response.data.eventos || [];
+      // Real empty timeline: an honest [] (never invented events). A failure of the API stays as an
+      // error of the query, not as "sin eventos".
+      return response.data.events || [];
     },
     refetchInterval: 60000,
     staleTime: 45000,

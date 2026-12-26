@@ -17,7 +17,7 @@ def recompute_confidence_task(network_id: int, with_band: bool = True) -> dict:
     from epanet.simulator import get_default_inp_path
 
     with task_session() as db:
-        code = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": network_id}).scalar()
+        code = db.execute(text("SELECT code FROM networks WHERE id = :m"), {"m": network_id}).scalar()
         if not code:
             raise ValueError(f"Red {network_id} no encontrado")
         result = recompute_confidence(db, network_id, str(get_default_inp_path(code)), with_band=with_band)

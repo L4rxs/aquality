@@ -80,14 +80,14 @@ frontend/aquality-web/
 ├── docs/                            # Documentación técnica de usuario
 ├── src/
 │   ├── app/                         # Enrutamiento App Router de Next.js
-│   │   ├── balance/                 # Vista Balance Hídrico
-│   │   ├── calidad/                 # Vista perfiles de calidad de agua
-│   │   ├── escenarios/              # Vista What-If escenarios
-│   │   ├── mapa/                    # Vista GIS central
+│   │   ├── water-balance/           # Vista Balance Hídrico
+│   │   ├── quality/                 # Vista perfiles de calidad de agua
+│   │   ├── scenarios/               # Vista What-If escenarios
+│   │   ├── map/                     # Vista GIS central
 │   │   ├── nhits/                   # Vista demanda N-HiTS
-│   │   ├── reportes/                # Vista Consola de Reportes SSPD
+│   │   ├── reports/                 # Vista Consola de Reportes SSPD
 │   │   ├── stumpy/                  # Vista Matrix Profiles transitorios
-│   │   ├── telecontrol/             # Vista Tele-control de válvulas
+│   │   ├── remote-control/          # Vista Tele-control de válvulas
 │   │   └── watermain/               # Vista cortes de agua
 │   ├── components/                  # Componentes SCADA compartidos (gauges, indicators, panels)
 │   ├── features/                    # Lógica aislada de componentes específicos por módulo
@@ -104,5 +104,5 @@ frontend/aquality-web/
 
 ## 8. Licencias y Dependencias de Terceros
 El gemelo digital interactivo Aquality utiliza y respeta los siguientes licenciamientos:
-1. **Análisis de cierres** ("Analizar un cierre", `/watermain`): la búsqueda de válvulas de aislamiento y la simulación corren en el backend (`src/api/services/cierre.py`, networkx y WNTR).
+1. **Análisis de cierres** ("Analizar un cierre", `/watermain`): la búsqueda de válvulas de aislamiento y la simulación corren en el backend (`src/api/services/shutdowns.py`, networkx y WNTR).
 2. **MapLibre GL JS**: Distribuido bajo la licencia libre **BSD-3-Clause**, ofreciendo renderizado de mapas vectoriales por hardware de máximo rendimiento.

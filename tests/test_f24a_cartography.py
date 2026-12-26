@@ -178,22 +178,22 @@ class TestImportedAttributes:
             f.id: f
             for f in db.execute(
                 text("""
-                SELECT id, valve_type AS tipo_valvula, initial_status AS estado_inicial, setpoint AS consigna FROM pipes
+                SELECT id, valve_type, initial_status, setpoint FROM pipes
                  WHERE network_id = :r AND id IN ('VA00001', 'VA00002', 'VA00003', 'VA00004')
             """),
                 {"r": rid},
             )
         }
-        assert rows["VA00001"].tipo_valvula == "PRV" and float(rows["VA00001"].consigna) == pytest.approx(30)
-        assert rows["VA00002"].estado_inicial == "cerrada"
-        assert rows["VA00003"].tipo_valvula == "TCV" and float(rows["VA00003"].consigna) == pytest.approx(4.5)
+        assert rows["VA00001"].valve_type == "PRV" and float(rows["VA00001"].setpoint) == pytest.approx(30)
+        assert rows["VA00002"].initial_status == "cerrada"
+        assert rows["VA00003"].valve_type == "TCV" and float(rows["VA00003"].setpoint) == pytest.approx(4.5)
         # TCV with setting 0: shut-off valve (the map draws it from z17)
-        assert rows["VA00004"].tipo_valvula == "TCV" and float(rows["VA00004"].consigna) == 0
+        assert rows["VA00004"].valve_type == "TCV" and float(rows["VA00004"].setpoint) == 0
 
     def test_hydrant_tag_and_it_is_not_a_sector(self, f24a_network):
         db, rid = f24a_network
         tag, sector = db.execute(
-            text("SELECT tag AS etiqueta, sector FROM nodes WHERE network_id = :r AND id = 'J0_0'"), {"r": rid}
+            text("SELECT tag, sector FROM nodes WHERE network_id = :r AND id = 'J0_0'"), {"r": rid}
         ).one()
         assert tag == "Hidrante esquina"
         assert sector is None
@@ -226,22 +226,18 @@ class TestFlows:
     def test_saving_changes_the_tiles_version_and_the_tiles_carry_it(self, f24a_network):
         db, rid = f24a_network
         assert network_without_flows(db, rid)
-        before = db.execute(
-            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}
-        ).scalar_one()
+        before = db.execute(text("SELECT tiles_version FROM networks WHERE id = :r"), {"r": rid}).scalar_one()
         n = save_flows(db, rid, None, {"VA00001": (12.5, 0.8), "NO_EXISTE": (1.0, 1.0)})
         assert n == 2
         assert not network_without_flows(db, rid)
         assert db.execute(text("SELECT count(*) FROM pipe_flows WHERE network_id = :r"), {"r": rid}).scalar_one() == 1
-        after = db.execute(
-            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}
-        ).scalar_one()
+        after = db.execute(text("SELECT tiles_version FROM networks WHERE id = :r"), {"r": rid}).scalar_one()
         assert after != before
         pipes = db.execute(
-            text("SELECT mvt_network_pipes(:z, :x, :y, json_build_object('red', :r))"),
+            text("SELECT mvt_network_pipes(:z, :x, :y, json_build_object('network', :r))"),
             dict(zip("zxy", _tile(*CENTER_LONLAT, 14), strict=True), r=rid),
         ).scalar_one()
-        for key in (b"caudal_lps", b"velocidad_ms", b"tipo_valvula", b"estado_inicial", b"consigna"):
+        for key in (b"flow_lps", b"velocity_ms", b"valve_type", b"initial_status", b"setpoint"):
             assert key in bytes(pipes)
 
     def test_node_tiles_bring_the_element(self, f24a_network):
@@ -250,15 +246,15 @@ class TestFlows:
             text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :r AND id = 'J0_0'"), {"r": rid}
         ).one()
         nodes = db.execute(
-            text("SELECT mvt_network_nodes(:z, :x, :y, json_build_object('red', :r))"),
+            text("SELECT mvt_network_nodes(:z, :x, :y, json_build_object('network', :r))"),
             dict(zip("zxy", _tile(lon, lat, 16), strict=True), r=rid),
         ).scalar_one()
-        assert b"elemento" in bytes(nodes) and b"hidrante" in bytes(nodes)
+        assert b"element" in bytes(nodes) and b"hidrante" in bytes(nodes)
 
 
 class TestSectorsApi:
     def _network_with_sectors(self, client, admin_token):
-        r = client.get("/api/v1/redes/", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/networks/", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
         return r.json()
 
@@ -267,7 +263,7 @@ class TestSectorsApi:
         if not networks:
             pytest.skip("sin redes en la base de pruebas")
         r = client.get(
-            f"/api/v1/redes/{networks[0]['id']}/sectores", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/networks/{networks[0]['id']}/sectors", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200
         body = r.json()
@@ -277,17 +273,17 @@ class TestSectorsApi:
             assert f["geometry"]["type"] in ("Polygon", "MultiPolygon")
 
     def test_unknown_network_404(self, client, admin_token):
-        r = client.get("/api/v1/redes/987654321/sectores", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/networks/987654321/sectors", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 404
 
     def test_without_session_401(self, client):
-        assert client.get("/api/v1/redes/1/sectores").status_code == 401
+        assert client.get("/api/v1/networks/1/sectors").status_code == 401
 
     def test_operator_can_read(self, client, admin_token, operator_token):
         networks = self._network_with_sectors(client, admin_token)
         if not networks:
             pytest.skip("sin redes en la base de pruebas")
         r = client.get(
-            f"/api/v1/redes/{networks[0]['id']}/sectores", headers={"Authorization": f"Bearer {operator_token}"}
+            f"/api/v1/networks/{networks[0]['id']}/sectors", headers={"Authorization": f"Bearer {operator_token}"}
         )
         assert r.status_code in (200, 404)  # 404 if the operador is from another organization (RLS)

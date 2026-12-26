@@ -5,7 +5,7 @@
 #   /api/*  y /health  → API FastAPI
 #   /tiles/*           → Martin (se quita el prefijo /tiles), solo con sesión
 #                        válida y de una red de su organización: forward_auth
-#                        contra /api/v1/auth/teselas (F2, F13)
+#                        contra /api/v1/auth/tiles (F2, F13)
 #   /                  → frontend Next.js
 #
 # Variables:
@@ -60,7 +60,7 @@
 	# petición (X-Forwarded-Uri); 401/403 se devuelven tal cual y Martin no se toca.
 	handle_path /tiles/* {
 		forward_auth {$API_UPSTREAM:api:8000} {
-			uri /api/v1/auth/teselas
+			uri /api/v1/auth/tiles
 		}
 		reverse_proxy {$MARTIN_UPSTREAM:martin:3000}
 	}

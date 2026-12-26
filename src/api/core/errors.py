@@ -3,7 +3,7 @@
 
 The services in ``api/services/`` do not depend on FastAPI: when a business rule prevents
 going on, they raise :class:`DomainError` with the matching HTTP code, the message in
-Spanish and the extra data the client already received (``error_code``, ``sugerencia``…).
+Spanish and the extra data the client already received (``error_code``, ``suggestion``…).
 ``api.core.problems`` turns it into the same RFC 9457 response the router's
 ``HTTPException`` used to give, so moving logic into a service does not change the API
 contract.

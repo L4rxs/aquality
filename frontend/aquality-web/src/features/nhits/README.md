@@ -9,4 +9,4 @@ Este módulo presenta predicciones de demanda de agua para las próximas 24 hora
 - `ForecastChart.tsx`: Gráfico de ECharts Canvas que visualiza el histórico de 7 días, la predicción de 24 horas del modelo y el sombreado del intervalo de confianza.
 
 ## Endpoints Consumidos
-- `GET /api/v1/kpis/prediccion_demanda?nodo_id=X&horas=24` - Obtener datos históricos, pronóstico de demanda e intervalo de confianza del nodo seleccionado.
+- `GET /api/v1/kpis/demand-forecast?nodes=X&network_id=N` - Obtener datos históricos, pronóstico de demanda e intervalo de confianza del nodo seleccionado.

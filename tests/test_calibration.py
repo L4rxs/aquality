@@ -2,9 +2,9 @@
 Automatic calibration module (Phase 3): router 3A (REST endpoints) and pipeline 3B (helpers).
 
 Test groups:
-    TestUploadCSV      — POST /api/v1/calibracion/upload
-    TestHistory        — GET  /api/v1/calibracion/historial
-    TestDetail         — GET  /api/v1/calibracion/historial/{id}
+    TestUploadCSV      — POST /api/v1/calibrations/upload
+    TestHistory        — GET  /api/v1/calibrations/history
+    TestDetail         — GET  /api/v1/calibrations/history/{id}
     TestPipelineUnits  — helper functions of the pipeline
     TestBackupINP      — active .inp in the model repository
 """
@@ -36,7 +36,7 @@ def _upload(client: TestClient, token: str, csv_fixture: tuple, network: str = "
     """Reusable helper for the POST upload."""
     filename, content, mime = csv_fixture
     return client.post(
-        f"/api/v1/calibracion/upload?red_codigo={network}",
+        f"/api/v1/calibrations/upload?network_code={network}",
         files={"file": (filename, content, mime)},
         headers=_auth_header(token),
     )
@@ -54,7 +54,7 @@ class TestUploadAuthentication:
         """No Authorization header → 401."""
         filename, content, mime = valid_csv
         resp = client.post(
-            "/api/v1/calibracion/upload?red_codigo=cerete",
+            "/api/v1/calibrations/upload?network_code=cerete",
             files={"file": (filename, content, mime)},
         )
         assert resp.status_code == 401, f"Esperado 401, got {resp.status_code}: {resp.text}"
@@ -63,7 +63,7 @@ class TestUploadAuthentication:
         """Token corrupto → 401."""
         filename, content, mime = valid_csv
         resp = client.post(
-            "/api/v1/calibracion/upload?red_codigo=cerete",
+            "/api/v1/calibrations/upload?network_code=cerete",
             files={"file": (filename, content, mime)},
             headers={"Authorization": "Bearer este.token.es.falso"},
         )
@@ -105,7 +105,7 @@ class TestUploadValidation:
     def test_upload_non_csv_extension_returns_400(self, client, admin_token):
         """File with .xlsx extension → 400, invalid extension."""
         resp = client.post(
-            "/api/v1/calibracion/upload?red_codigo=cerete",
+            "/api/v1/calibrations/upload?network_code=cerete",
             files={"file": ("datos.xlsx", b"fake", "application/octet-stream")},
             headers=_auth_header(admin_token),
         )
@@ -130,7 +130,7 @@ class TestUploadValidation:
         resp = _upload(client, admin_token, valid_csv)
         assert resp.status_code == 202
         data = resp.json()
-        required_fields = {"mensaje", "task_id", "status_url"}
+        required_fields = {"message", "task_id", "status_url"}
         assert required_fields.issubset(data.keys()), f"Faltan campos en respuesta: {required_fields - data.keys()}"
 
 
@@ -140,32 +140,32 @@ class TestUploadValidation:
 
 
 class TestHistory:
-    """Tests of the endpoint GET /api/v1/calibracion/historial."""
+    """Tests of the endpoint GET /api/v1/calibrations/history."""
 
     def test_history_requires_authentication(self, client):
         """No token → 401."""
-        resp = client.get("/api/v1/calibracion/historial")
+        resp = client.get("/api/v1/calibrations/history")
         assert resp.status_code == 401
 
     def test_history_response_structure(self, client, admin_token):
         """The response must have the fields: red, total, calibraciones."""
         resp = client.get(
-            "/api/v1/calibracion/historial?red_codigo=cerete",
+            "/api/v1/calibrations/history?network_code=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert "red" in data
+        assert "network" in data
         assert "total" in data
-        assert "calibraciones" in data
-        assert isinstance(data["calibraciones"], list)
-        assert data["red"] == "cerete"
-        assert data["total"] == len(data["calibraciones"])
+        assert "calibrations" in data
+        assert isinstance(data["calibrations"], list)
+        assert data["network"] == "cerete"
+        assert data["total"] == len(data["calibrations"])
 
     def test_unknown_network_history_returns_empty(self, client, admin_token):
         """Network without calibrations (or that does not exist) → total=0."""
         resp = client.get(
-            "/api/v1/calibracion/historial?red_codigo=red_fantasma",
+            "/api/v1/calibrations/history?network_code=red_fantasma",
             headers=_auth_header(admin_token),
         )
         # It may be 200 with an empty list or 200 with a warning — in any case it must not be 500
@@ -176,16 +176,16 @@ class TestHistory:
     def test_calibration_history_has_the_right_fields(self, client, admin_token, db):
         """If there are calibrations, each item must have the fields of the contract."""
         resp = client.get(
-            "/api/v1/calibracion/historial?red_codigo=cerete",
+            "/api/v1/calibrations/history?network_code=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp.status_code == 200
         data = resp.json()
         if data["total"] > 0:
-            item = data["calibraciones"][0]
-            fields = {"id", "periodo", "estado", "ejecutado_por", "fecha"}
+            item = data["calibrations"][0]
+            fields = {"id", "period", "status", "executed_by", "date"}
             assert fields.issubset(item.keys()), f"Faltan campos: {fields - item.keys()}"
-            assert item["estado"] in (
+            assert item["status"] in (
                 "exitoso",
                 "pechoso",
                 "error",
@@ -203,7 +203,7 @@ class TestHistory:
         """
         # Contar estado inicial
         resp_before = client.get(
-            "/api/v1/calibracion/historial?red_codigo=cerete",
+            "/api/v1/calibrations/history?network_code=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp_before.status_code == 200
@@ -218,7 +218,7 @@ class TestHistory:
 
         # The history must still answer correctly
         resp_after = client.get(
-            "/api/v1/calibracion/historial?red_codigo=cerete",
+            "/api/v1/calibrations/history?network_code=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp_after.status_code == 200
@@ -233,17 +233,17 @@ class TestHistory:
 
 
 class TestDetail:
-    """Tests of the endpoint GET /api/v1/calibracion/historial/{id}."""
+    """Tests of the endpoint GET /api/v1/calibrations/history/{id}."""
 
     def test_detail_requires_authentication(self, client):
         """No token → 401."""
-        resp = client.get("/api/v1/calibracion/historial/1")
+        resp = client.get("/api/v1/calibrations/history/1")
         assert resp.status_code == 401
 
     def test_unknown_detail_id_returns_404(self, client, admin_token):
         """ID that does not exist → 404."""
         resp = client.get(
-            "/api/v1/calibracion/historial/999999",
+            "/api/v1/calibrations/history/999999",
             headers=_auth_header(admin_token),
         )
         # It may be 404, or 503 if the table does not exist; never 500 without a message
@@ -258,16 +258,16 @@ class TestDetail:
 
         cal_id = row[0]
         resp = client.get(
-            f"/api/v1/calibracion/historial/{cal_id}",
+            f"/api/v1/calibrations/history/{cal_id}",
             headers=_auth_header(admin_token),
         )
         assert resp.status_code == 200
         data = resp.json()
         assert "id" in data
-        assert "periodo" in data
-        assert "estado" in data
-        assert "metricas" in data
-        assert "top_nodos_cambiados" in data
+        assert "period" in data
+        assert "status" in data
+        assert "metrics" in data
+        assert "top_changed_nodes" in data
         assert data["id"] == cal_id
 
 

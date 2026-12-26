@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore } from "@/store/mapStore";
-import { partesColombia } from "@/lib/format";
+import { colombiaParts } from "@/lib/format";
 import type { ElementType, Failure } from "@/hooks/useContingency";
 
 const TYPES: { value: ElementType; label: string; empty: string }[] = [
@@ -32,15 +32,15 @@ type Props = {
 export default function FailureForm({ networkId, elements, loading, busy, canRun, onSimulate }: Props) {
   const [type, setType] = useState<ElementType>("pump");
   const [chosen, setChosen] = useState<string[]>([]);
-  const [startHour, setStartHour] = useState(() => Math.floor(partesColombia(new Date()).minuto / 60));
+  const [startHour, setStartHour] = useState(() => Math.floor(colombiaParts(new Date()).minute / 60));
   const [duration, setDuration] = useState("8");
 
   const pipes = useQuery({
-    queryKey: ["cierre-tuberias", networkId], // same list as the shutdown analysis
+    queryKey: ["shutdown-pipes", networkId], // same list as the shutdown analysis
     queryFn: async () =>
       (
-        await apiClient.get<{ features: { properties: { id: string } }[] }>("/escenarios/cierre/tuberias", {
-          params: { red_id: networkId },
+        await apiClient.get<{ features: { properties: { id: string } }[] }>("/scenarios/shutdown/pipes", {
+          params: { network_id: networkId },
         })
       ).data,
     enabled: networkId != null && type === "pipe",

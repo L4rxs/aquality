@@ -1,7 +1,13 @@
-# Guía de actualización a E0i3 (tareas y colas en inglés) — Aquality
+# Guía de actualización — Aquality
 
-Para una instalación que ya está en servicio con una versión anterior a E0i3. Una instalación
-nueva no necesita estos pasos.
+Para una instalación que ya está en servicio. Una instalación nueva no necesita estos pasos.
+
+| Versión instalada | Qué seguir |
+|---|---|
+| Anterior a E0i3 | Secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1 y 6.3 |
+| E0i3 | Sección 6 |
+
+# E0i3: tareas y colas en inglés
 
 ## 1. Por qué hace falta vaciar las colas
 
@@ -12,8 +18,8 @@ descarta por desconocida. No hay nombres antiguos de respaldo a propósito: se v
 **antes** de actualizar.
 
 No cambian: la base de datos (E0i3 no trae migración), los respaldos, los documentos firmados, el
-almacén, las variables del `.env`, los nombres de los servicios del Compose, ni las rutas y los JSON de la
-API.
+almacén, las variables del `.env` ni los nombres de los servicios del Compose. Las rutas y los JSON de
+la API cambian en E0i4 (sección 6).
 
 ## 2. Actualizar
 
@@ -151,3 +157,76 @@ nombre, y el `cron` no cambia. Si llamaba a mano a un módulo de Python, su nomb
 | `python scripts/medir_importacion.py` | `python scripts/measure_import.py` |
 | `python scripts/medir_particionado.py` | `python scripts/measure_partitioning.py` |
 | `python scripts/sembrar_telemetria_prueba.py` | `python scripts/seed_test_telemetry.py` |
+
+# E0i4: API, teselas y páginas en inglés
+
+## 6. Actualizar a E0i4
+
+### 6.1 Qué cambia y qué no
+
+La API, las teselas y la interfaz cambian juntas: la base, la API, Martin, Caddy y el frontend se
+actualizan **en el mismo paso**. Una mezcla de versiones deja el mapa vacío o la pantalla sin datos.
+
+Siguen funcionando sin hacer nada:
+
+- los códigos QR de los documentos entregados (`/api/v1/auditoria/verificar/…`);
+- los enlaces de visita entregados (`/visita#t=…`) y los marcadores de las páginas viejas (`/mapa`,
+  `/campo`…), que llevan a la página nueva;
+- los documentos firmados, los respaldos anteriores, las sesiones abiertas, el `.env`, el `cron` y los
+  archivos CSV y de *data logger* con encabezados en español.
+
+**Deja de funcionar todo programa propio que llame a la API con los nombres viejos**, por ejemplo un
+script que envía lecturas a `/api/v1/telemetria/ingesta`. La API responde 404 y las lecturas no se
+guardan. Actualícelo en el mismo momento con la tabla de
+[`CORRESPONDENCIA_API_E0i4.md`](../arquitectura/CORRESPONDENCIA_API_E0i4.md); la dirección nueva es
+`/api/v1/telemetry/ingestion`.
+
+### 6.2 Pasos
+
+```bash
+cd /opt/aquality
+DC="docker compose -f docker-compose.prod.yml"
+
+# 1. Respaldo con la versión que está instalada
+scripts/respaldo.sh
+
+# 2. Código e imágenes nuevas
+git pull && $DC build                  # o `$DC pull`
+
+# 3. Arrancar todo. El servicio `init` aplica la migración 0020c_mvt_english (dos funciones de las
+#    teselas; no toca tablas ni filas)
+$DC up -d                              # con IA: $DC --profile ml up -d
+
+# 4. Martin y Caddy leen su configuración al arrancar: reiniciarlos si no se recrearon
+$DC restart martin caddy
+
+# 5. Humo completo
+BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+Quien tenga la plataforma abierta en el navegador debe **recargar la página**: la versión anterior de
+la pantalla pide direcciones que ya no existen. Conviene actualizar fuera del horario de las cuadrillas:
+una lectura que se esté escribiendo en `/campo` y no se haya enviado se pierde al recargar, igual que
+antes.
+
+Las colas no cambian de nombre: no hay que vaciarlas. Una tarea que quedó en espera la ejecuta el
+worker nuevo.
+
+### 6.3 Comprobar
+
+1. El mapa muestra nodos y tuberías.
+2. Un QR de un documento ya entregado abre su verificación.
+3. Llegan lecturas nuevas de telemetría, si la instalación las recibe.
+
+### 6.4 Volver a la versión anterior
+
+Devolver primero la migración, con el código nuevo todavía instalado, y después el código:
+
+```bash
+$DC run --rm init alembic downgrade 0020b_english_schema
+git checkout <versión anterior> && $DC build && $DC up -d && $DC restart martin caddy
+```
+
+Los documentos firmados y los enlaces creados con E0i4 siguen sirviendo, porque conservan su formato y
+su dirección impresa. Un enlace de visita creado con E0i4 dice `/visit#t=…`: la versión anterior no
+conoce esa página, así que hay que cambiar `/visit` por `/visita` o generar el enlace otra vez.

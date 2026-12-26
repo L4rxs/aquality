@@ -15,18 +15,19 @@ from sqlalchemy.orm import Session
 
 from api.core.access_log import register
 from api.core.security import require_role
+from api.core.stored_json import to_stored
 from api.deps import get_db
 from api.schemas.network_elements import NetworkBase, NetworkOut
 from api.schemas.networks import ConfirmImport, EditNetwork
 from api.services import network_registration, networks
 
-router = APIRouter(prefix="/redes", tags=["Redes"])
+router = APIRouter(prefix="/networks", tags=["Redes"])
 
 REGISTRATION_ROLES = ["admin", "ingeniero"]
 
 
 @router.post(
-    "/importaciones",
+    "/imports",
     status_code=202,
     response_model=None,
     summary="Sube un .inp y encola su informe previo",
@@ -37,60 +38,60 @@ async def upload_model(
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> dict[str, Any]:
     """Guarda el archivo y encola el informe previo (codificación, unidades, coordenadas, diagnóstico,
-    simulación de prueba). No crea ninguna red; el avance se sigue con ``GET /importaciones/{id}``."""
+    simulación de prueba). No crea ninguna red; el avance se sigue con ``GET /imports/{id}``."""
     content = await file.read()
     return network_registration.create_import(db, content, file.filename or "", current_user.get("id"))
 
 
-@router.get("/importaciones/{importacion_id}", response_model=None, summary="Informe previo de una importación")
+@router.get("/imports/{import_id}", response_model=None, summary="Informe previo de una importación")
 def view_import(
-    importacion_id: str,
+    import_id: str,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> dict[str, Any]:
     """Estado (``analizando``, ``error``, ``pendiente``…), progreso por etapa e informe previo."""
-    return network_registration.get_import(db, importacion_id)
+    return network_registration.get_import(db, import_id)
 
 
 @router.post(
-    "/importaciones/{importacion_id}/confirmar",
+    "/imports/{import_id}/confirm",
     status_code=202,
     response_model=None,
     summary="Confirma la importación: crea o reemplaza la red y encola su carga",
 )
 def confirm_import(
-    importacion_id: str,
+    import_id: str,
     body: ConfirmImport,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> dict[str, Any]:
     """Nombre, población, coordenadas y, solo si se eligió, la red a reemplazar con confirmación escrita."""
-    result = network_registration.confirm(db, importacion_id, body, current_user)
+    result = network_registration.confirm(db, import_id, body, current_user)
     register(
-        "red_reemplazada" if result["reemplazo"] else "red_importada",
+        "red_reemplazada" if result["replacement"] else "red_importada",
         request=request,
         user=current_user,
         detail={
-            "red_id": result["red_id"],
-            "codigo": result["codigo_red"],
-            "importacion_id": result["importacion_id"],
+            "red_id": result["network_id"],
+            "codigo": result["network_code"],
+            "importacion_id": result["import_id"],
         },
     )
     return result
 
 
-@router.post("/importaciones/{importacion_id}/descartar", response_model=None, summary="Descarta una importación")
+@router.post("/imports/{import_id}/discard", response_model=None, summary="Descarta una importación")
 def discard_import(
-    importacion_id: str,
+    import_id: str,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> dict[str, Any]:
     """No se crea nada y el archivo se borra de la base."""
-    return network_registration.discard(db, importacion_id)
+    return network_registration.discard(db, import_id)
 
 
-@router.get("/existentes", response_model=None, summary="Redes que se pueden reemplazar")
+@router.get("/existing", response_model=None, summary="Redes que se pueden reemplazar")
 def existing_networks(
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
@@ -99,7 +100,7 @@ def existing_networks(
     return network_registration.existing_networks(db)
 
 
-@router.get("/sistemas-coordenadas", response_model=None, summary="Catálogo MAGNA-SIRGAS y WGS84")
+@router.get("/coordinate-systems", response_model=None, summary="Catálogo MAGNA-SIRGAS y WGS84")
 def coordinate_systems(
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> list[dict[str, Any]]:
@@ -107,22 +108,24 @@ def coordinate_systems(
     return network_registration.coordinate_systems()
 
 
-@router.patch("/{red_id}", response_model=None, summary="Edita población, departamento o marca de demostración")
+@router.patch("/{network_id}", response_model=None, summary="Edita población, departamento o marca de demostración")
 def edit_network(
-    red_id: int,
+    network_id: int,
     body: EditNetwork,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(REGISTRATION_ROLES)),
 ) -> dict[str, Any]:
     """Cambios después del alta (la población se puede corregir; F13)."""
-    network = network_registration.edit_network(db, red_id, body)
-    register("red_editada", request=request, user=current_user, detail={"red_id": red_id, **body.model_dump()})
+    network = network_registration.edit_network(db, network_id, body)
+    register(
+        "red_editada", request=request, user=current_user, detail={"red_id": network_id, **to_stored(body.model_dump())}
+    )
     return network
 
 
-# ─── Network catalogue (formerly /api/v1/municipios, a deprecated alias in api.core.compat) ───
-# They go last: `/{red_id:int}` must not hide the fixed routes above.
+# ─── Network catalogue (formerly /api/v1/municipios) ───
+# They go last: `/{network_id:int}` must not hide the fixed routes above.
 
 READ_ROLES = ["admin", "operador", "ingeniero", "gerencia"]
 
@@ -136,24 +139,24 @@ def list_networks(
     return networks.list_active(db)
 
 
-@router.get("/{red_id:int}", response_model=NetworkOut, summary="Detalle de una red")
+@router.get("/{network_id:int}", response_model=NetworkOut, summary="Detalle de una red")
 def get_network(
-    red_id: int,
+    network_id: int,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """Detalle de una red por id; 404 si no existe o es de otra organización."""
-    result = networks.get_by_id(db, red_id)
+    result = networks.get_by_id(db, network_id)
     if not result:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {red_id} no encontrada"
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {network_id} no encontrada"
         )
     return result
 
 
-@router.get("/{red_id:int}/sectores", response_model=None, summary="Sectores hidráulicos de una red (GeoJSON)")
+@router.get("/{network_id:int}/sectors", response_model=None, summary="Sectores hidráulicos de una red (GeoJSON)")
 def network_sectors(
-    red_id: int,
+    network_id: int,
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
@@ -161,11 +164,11 @@ def network_sectors(
 
     404 si la red no existe o es de otra organización (RLS); sin sectores, colección vacía.
     """
-    if not networks.get_by_id(db, red_id):
+    if not networks.get_by_id(db, network_id):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {red_id} no encontrada"
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {network_id} no encontrada"
         )
-    return networks.sectors_geojson(db, red_id)
+    return networks.sectors_geojson(db, network_id)
 
 
 @router.post("/", response_model=NetworkOut, status_code=status.HTTP_201_CREATED, summary="Crea una red vacía")

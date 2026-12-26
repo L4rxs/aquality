@@ -2,9 +2,9 @@
 """
 REST router of the automatic calibration pipeline (Phase 3A).
 
-POST /api/v1/calibracion/upload          → receives the billing CSV and starts the pipeline
-GET  /api/v1/calibracion/historial       → lists earlier calibrations (paginated)
-GET  /api/v1/calibracion/historial/{id}  → full detail of a calibration
+POST /api/v1/calibrations/upload          → receives the billing CSV and starts the pipeline
+GET  /api/v1/calibrations/history       → lists earlier calibrations (paginated)
+GET  /api/v1/calibrations/history/{id}  → full detail of a calibration
 
 Required CSV format (UTF-8, comma separated):
     conexion_id, period_month, period_year, consumo_m3 [, latitud, longitud]
@@ -21,13 +21,14 @@ from sqlalchemy.orm import Session
 
 from api.core import access_log
 from api.core.security import require_role
+from api.core.stored_json import to_api
 from api.deps import get_db
 from api.schemas.calibration import ApproveRequest
 from api.services import calibration as svc
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/calibracion", tags=["Calibración"])
+router = APIRouter(prefix="/calibrations", tags=["Calibración"])
 
 READ_ROLES = ["admin", "gerencia", "ingeniero"]
 
@@ -41,13 +42,13 @@ READ_ROLES = ["admin", "gerencia", "ingeniero"]
 )
 async def upload_billing_csv(
     file: UploadFile = File(..., description="Archivo CSV UTF-8, separador coma"),
-    red_codigo: str | None = Query(
+    network_code: str | None = Query(
         default=None,
-        description="Código de la red (ej: cerete); obligatorio si no llega red_id",
+        description="Código de la red (ej: cerete); obligatorio si no llega network_id",
         min_length=2,
         max_length=50,
     ),
-    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
+    network_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre network_code"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> JSONResponse:
@@ -55,7 +56,7 @@ async def upload_billing_csv(
     Recibe CSV de facturación, valida estructura y lanza pipeline de calibración
     en Celery de forma asíncrona.
 
-    ⚠️ v7.5: Endpoint migrado a asíncrono. Use GET /tareas/{task_id} para polling.
+    ⚠️ v7.5: Endpoint migrado a asíncrono. Use GET /tasks/{task_id} para polling.
 
     **Formato CSV requerido** (UTF-8, separador coma, punto decimal):
     ```
@@ -70,31 +71,31 @@ async def upload_billing_csv(
     **Roles requeridos:** `admin`, `ingeniero`
     """
     csv = svc.validate_csv(file.filename, await file.read())
-    enqueued = svc.enqueue_pipeline(db, csv, red_id, red_codigo, current_user)
+    enqueued = svc.enqueue_pipeline(db, csv, network_id, network_code, current_user)
     task_id = enqueued["task_id"]
     return JSONResponse(
         status_code=202,
         headers={"X-Async-Migration": "7.5"},
         content={
-            "mensaje": "CSV recibido. Pipeline de calibración iniciado en background.",
-            "archivo": file.filename,
-            "registros": csv.valid_rows,
-            "filas_descartadas": csv.original_rows - csv.valid_rows,
-            "red": enqueued["codigo"],
+            "message": "CSV recibido. Pipeline de calibración iniciado en background.",
+            "file": file.filename,
+            "records": csv.valid_rows,
+            "discarded_rows": csv.original_rows - csv.valid_rows,
+            "network": enqueued["code"],
             "task_id": task_id,
-            "status_url": f"/api/v1/tareas/{task_id}",
+            "status_url": f"/api/v1/tasks/{task_id}",
             "estimated_seconds": 600,
-            "proximo_paso": f"Consultar estado en /api/v1/tareas/{task_id}",
-            "nota": "La calibración tarda ~5-10 minutos dependiendo del tamaño del CSV",
+            "next_step": f"Consultar estado en /api/v1/tasks/{task_id}",
+            "note": "La calibración tarda ~5-10 minutos dependiendo del tamaño del CSV",
         },
     )
 
 
-@router.get("/historial", summary="Historial de calibraciones de una red", response_model=None)
+@router.get("/history", summary="Historial de calibraciones de una red", response_model=None)
 def get_history(
-    red_codigo: str | None = Query(default=None, min_length=2, max_length=50),
-    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
-    limite: int = Query(default=10, ge=1, le=100),
+    network_code: str | None = Query(default=None, min_length=2, max_length=50),
+    network_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre network_code"),
+    limit: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
@@ -104,10 +105,10 @@ def get_history(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    response = svc.history(db, red_id, red_codigo, limite)
+    response = svc.history(db, network_id, network_code, limit)
     logger.info(
         "Historial calibraciones consultado: red=%s registros=%d usuario=%s",
-        response["red"],
+        response["network"],
         response["total"],
         current_user.get("username"),
     )
@@ -115,12 +116,12 @@ def get_history(
 
 
 @router.get(
-    "/historial/{calibracion_id}",
+    "/history/{calibration_id}",
     summary="Detalle de una calibración: candidato frente al modelo activo",
     response_model=None,
 )
 def calibration_detail(
-    calibracion_id: int,
+    calibration_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
@@ -129,21 +130,21 @@ def calibration_detail(
     factores aplicados y limitados, todos los nodos ajustados con su ubicación
     (para el mapa) y si se puede aprobar.
 
-    - `obsoleto`: el modelo activo cambió después de generar el candidato (no se
+    - `is_obsolete`: el modelo activo cambió después de generar el candidato (no se
       puede aprobar; hay que recalibrar).
-    - `requiere_frase`: candidato sin validación de campo; para aprobarlo hay
-      que escribir `frase_confirmacion`.
+    - `requires_phrase`: candidato sin validación de campo; para aprobarlo hay
+      que escribir `confirmation_phrase`.
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detail = svc.detail(db, calibracion_id)
-    logger.info("Detalle calibración consultado: id=%d usuario=%s", calibracion_id, current_user.get("username"))
+    detail = svc.detail(db, calibration_id)
+    logger.info("Detalle calibración consultado: id=%d usuario=%s", calibration_id, current_user.get("username"))
     return detail
 
 
-@router.get("/versiones", summary="Versiones del modelo activo de una red", response_model=None)
+@router.get("/versions", summary="Versiones del modelo activo de una red", response_model=None)
 def model_versions(
-    red_id: int = Query(..., ge=1),
+    network_id: int = Query(..., ge=1),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
@@ -151,18 +152,18 @@ def model_versions(
     Modelo activo (SHA-256 y fecha del archivo) y cada aprobación que lo
     reemplazó, con quién aprobó, cuándo, con qué validación y el respaldo del
     modelo anterior. Hasta F11 (tabla `model_versions`) la historia sale de
-    `calibraciones` aprobadas: una carga manual del `.inp` no aparece aquí.
+    `calibrations` aprobadas: una carga manual del `.inp` no aparece aquí.
     """
-    return svc.versions(db, red_id)
+    return svc.versions(db, network_id)
 
 
 @router.post(
-    "/{calibracion_id}/aprobar",
+    "/{calibration_id}/approve",
     summary="Aprobar un candidato calibrado y promoverlo a modelo activo",
     response_model=None,
 )
 def approve_calibration_endpoint(
-    calibracion_id: int,
+    calibration_id: int,
     request: Request,
     body: ApproveRequest | None = None,
     db: Session = Depends(get_db),
@@ -177,19 +178,19 @@ def approve_calibration_endpoint(
 
     **Roles:** `admin`, `ingeniero`
     """
-    confirm = bool(body and body.confirmar_sin_validacion)
-    text_value = body.confirmacion_texto if body else None
-    result = svc.approve(db, calibracion_id, current_user, confirm, text_value)
+    confirm = bool(body and body.confirm_without_validation)
+    text_value = body.confirmation_text if body else None
+    result = svc.approve(db, calibration_id, current_user, confirm, text_value)
     access_log.register(
         access_log.CALIBRATION_APPROVED,
         request=request,
         user=current_user,
         detail={
-            "calibracion_id": calibracion_id,
+            "calibracion_id": calibration_id,
             "confirmar_sin_validacion": confirm,
             "confirmacion_texto": text_value,
             "estado_previo": result.get("estado_previo"),
             "modelo_sha256": result.get("modelo_sha256"),
         },
     )
-    return result
+    return to_api(result)

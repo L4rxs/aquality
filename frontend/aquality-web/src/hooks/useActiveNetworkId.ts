@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMapStore } from "@/store/mapStore";
-import { useRedes } from "@/hooks/useRedes";
+import { useNetworks } from "@/hooks/useNetworks";
 
 /**
  * Network the single-network modules work on: the selected one or, without a selection,
@@ -9,6 +9,6 @@ import { useRedes } from "@/hooks/useRedes";
  */
 export function useActiveNetworkId(): number | null {
   const selected = useMapStore((s) => s.selectedNetworkId);
-  const { data: networks } = useRedes();
+  const { data: networks } = useNetworks();
   return selected ?? networks?.[0]?.id ?? null;
 }

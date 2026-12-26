@@ -31,26 +31,26 @@ def _alerts(n: int, since: int = 100, kind: str = "desviacion_telemetria", sourc
 def _plan(reasons: list[dict]) -> dict:
     point = {
         "id": 1,
-        "numero": 1,
-        "nodo_id": "BQ_20_DE_JULIO",
-        "origen": "sugerido",
-        "motivos": reasons,
-        "acceso": "Andén norte",
-        "instrumento": "Manómetro",
+        "number": 1,
+        "node_id": "BQ_20_DE_JULIO",
+        "origin": "sugerido",
+        "reasons": reasons,
+        "access": "Andén norte",
+        "instrument": "Manómetro",
         "lat": 8.99,
         "lon": -75.8,
-        "presion_esperada_mca": 9.1,
-        "banda_min_mca": 8.5,
-        "banda_max_mca": 9.6,
+        "expected_pressure_mwc": 9.1,
+        "band_min_mwc": 8.5,
+        "band_max_mwc": 9.6,
     }
     return {
         "id": 44,
-        "nombre": "Plan de prueba F24d",
-        "fecha_visita": "2026-12-13T08:00:00-05:00",
-        "red": {"nombre": "Red de prueba", "es_demostracion": True},
-        "notas": None,
-        "simulacion": {"vigente": True, "hora": 8, "motivo": None},
-        "puntos": [point],
+        "name": "Plan de prueba F24d",
+        "visit_date": "2026-12-13T08:00:00-05:00",
+        "network": {"name": "Red de prueba", "is_demo": True},
+        "notes": None,
+        "simulation": {"is_current": True, "hour": 8, "reason": None},
+        "points": [point],
     }
 
 
@@ -97,7 +97,7 @@ def test_pdf_with_50_reasons_at_one_point_does_not_fail():
     pdf = generate_plan_pdf(
         _plan(_alerts(50)),
         [],
-        {"url": "https://ejemplo.invalid/v/abc", "vence_en": "2026-12-20T08:00:00-05:00"},
+        {"url": "https://ejemplo.invalid/v/abc", "expires_at": "2026-12-20T08:00:00-05:00"},
         "prueba",
     )
     text_value = _text(pdf)
@@ -115,7 +115,7 @@ def test_pdf_with_a_row_taller_than_the_page_splits_it_across_pages():
         for i in range(50)
     ]
     pdf = generate_plan_pdf(
-        _plan(others), [], {"url": "https://ejemplo.invalid/v/abc", "vence_en": "2026-12-20T08:00:00-05:00"}, "prueba"
+        _plan(others), [], {"url": "https://ejemplo.invalid/v/abc", "expires_at": "2026-12-20T08:00:00-05:00"}, "prueba"
     )
     assert _pages(pdf) >= 2
     text_value = _text(pdf)
@@ -156,7 +156,7 @@ def test_suggestions_with_telemetry_alerts_use_the_name_and_are_grouped(db):
     try:
         cand: dict = {}
         visits._alert_reasons(db, network, cand)
-        raw_values = [m for m in cand[node]["motivos"] if m.get("alerta_id") in ids]
+        raw_values = [m for m in cand[node]["reasons"] if m.get("alerta_id") in ids]
         assert len(raw_values) == 6
         assert all("desviacion_telemetria" not in m["texto"] for m in raw_values)
         assert all(m["tipo_alerta"] == "desviacion_telemetria" for m in raw_values)

@@ -75,8 +75,8 @@ def aggregate_fuse_telemetry():
             SELECT
                 network_id,
                 node_id,
-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_ini,
-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_fin,
+                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_start,
+                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_end,
                 sensor_type,
                 AVG(value),
                 MIN(value),
@@ -85,7 +85,7 @@ def aggregate_fuse_telemetry():
             FROM telemetry_raw
             WHERE timestamp > NOW() - INTERVAL '10 minutes'
               AND data_quality = 'valido'
-            GROUP BY network_id, node_id, v_ini, v_fin, sensor_type
+            GROUP BY network_id, node_id, v_start, v_end, sensor_type
             ON CONFLICT (network_id, node_id, sensor_type, window_start) DO UPDATE SET
                 mean_value = EXCLUDED.mean_value,
                 min_value = EXCLUDED.min_value,
@@ -107,10 +107,10 @@ def aggregate_fuse_telemetry():
         rows = db.execute(
             text("""
             SELECT
-                p.network_id AS red_id,
-                p.node_id AS nodo_id,
-                p.mean_value AS medido,
-                r.pressure    AS simulado
+                p.network_id,
+                p.node_id,
+                p.mean_value AS measured,
+                r.pressure    AS simulated
             FROM telemetry_averages p
             -- Cruce temporal exacto (R3): la hora simulada que contiene la
             -- ventana medida, no "la última fila simulada" del nodo.
@@ -128,15 +128,15 @@ def aggregate_fuse_telemetry():
         # =============================================================================
         alert_params = []
         for row in rows:
-            if row.simulado and row.simulado > 0:
-                delta_pct = abs(row.medido - row.simulado) / row.simulado * 100
+            if row.simulated and row.simulated > 0:
+                delta_pct = abs(row.measured - row.simulated) / row.simulated * 100
                 if delta_pct > 15:
                     alert_params.append(
                         {
-                            "m": row.red_id,
-                            "n": row.nodo_id,
+                            "m": row.network_id,
+                            "n": row.node_id,
                             "desc": (
-                                f"Desviación {delta_pct:.1f}% (medido:{row.medido:.2f} simulado:{row.simulado:.2f})"
+                                f"Desviación {delta_pct:.1f}% (medido:{row.measured:.2f} simulado:{row.simulated:.2f})"
                             ),
                         }
                     )

@@ -7,7 +7,7 @@ Step 0 of F9 — fixes of the F6 + F12 check on the user's PC.
 2. Times in America/Bogota: the API sends the dates with an offset (TIMESTAMP columns without a
    zone are taken as UTC) and the PDFs show Colombian time; `src/lib/format.ts` always converts
    to Colombia.
-3. `/mapa`: a single source (`/red/estado-presion`) for the panel, the counter and the ■/▲ of
+3. `/map`: a single source (`/network-elements/pressure-status`) for the panel, the counter and the ■/▲ of
    the map: the grouped alerts of F5 and RegulatoryService.
 5. Reasons without "sin banda Monte Carlo" when the point has a band, and with no repeated texts.
 6. PDF of the plan: "Por qué se mide" at 8 pt without repeating or cutting, and nodes without
@@ -46,13 +46,13 @@ class TestMapLayers:
         layers = [
             FRONT / "features" / p
             for p in (
-                "mapa/HydraulicMap.tsx",
-                "mapa/hooks/useAnomaliesLayer.ts",
+                "map/HydraulicMap.tsx",
+                "map/hooks/useAnomaliesLayer.ts",
                 "watermain/ShutdownMapOverlay.tsx",
-                "calibracion/CalibracionMapOverlay.tsx",
-                "visitas/VisitasMapOverlay.tsx",
-                "auditoria/HallazgosLayer.tsx",
-                "confianza/ConfianzaLayer.tsx",
+                "calibrations/CalibrationMapOverlay.tsx",
+                "visits/VisitsMapOverlay.tsx",
+                "audits/FindingsLayer.tsx",
+                "confidence/ConfidenceMapLayer.tsx",
             )
         ]
         for path in layers:
@@ -63,47 +63,47 @@ class TestMapLayers:
     def test_overlays_use_the_shared_hook_with_a_group(self):
         for p in (
             "watermain/ShutdownMapOverlay.tsx",
-            "calibracion/CalibracionMapOverlay.tsx",
-            "visitas/VisitasMapOverlay.tsx",
-            "auditoria/HallazgosLayer.tsx",
-            "confianza/ConfianzaLayer.tsx",
+            "calibrations/CalibrationMapOverlay.tsx",
+            "visits/VisitsMapOverlay.tsx",
+            "audits/FindingsLayer.tsx",
+            "confidence/ConfidenceMapLayer.tsx",
         ):
             code = (FRONT / "features" / p).read_text(encoding="utf-8")
-            assert "useCapaGeoJSON(" in code, p
-            assert 'grupo: "simbolos"' in code or 'grupo: "resultados"' in code, p
+            assert "useGeoJSONLayer(" in code, p
+            assert 'group: "simbolos"' in code or 'group: "resultados"' in code, p
             assert "map.addLayer(" not in code, f"{p} agrega capas fuera del módulo común"
 
     def test_layers_module_defines_ordered_slots_and_beforeId(self):
-        code = (FRONT / "lib" / "maplibre" / "capas.ts").read_text(encoding="utf-8")
-        assert re.search(r'ORDEN_RANURAS: GrupoCapa\[\] = \["red", "resultados", "simbolos", "herramientas"\]', code)
-        assert "map.addLayer(spec, RANURAS[grupo])" in code
+        code = (FRONT / "lib" / "maplibre" / "layers.ts").read_text(encoding="utf-8")
+        assert re.search(r'SLOT_ORDER: LayerGroup\[\] = \["red", "resultados", "simbolos", "herramientas"\]', code)
+        assert "map.addLayer(spec, SLOTS[group])" in code
         # Synchronous ■/▲ shapes (without waiting for an image to load)
-        assert "getImageData" in code and "registrarFormas" in code
+        assert "getImageData" in code and "registerShapes" in code
 
     def test_network_on_style_load_and_base_map_without_reload_on_mount(self):
-        code = (FRONT / "features" / "mapa" / "HydraulicMap.tsx").read_text(encoding="utf-8")
+        code = (FRONT / "features" / "map" / "HydraulicMap.tsx").read_text(encoding="utf-8")
         assert 'map.on("style.load"' in code
-        assert "agregarCapa(map, filterToApply" in code and '"red")' in code
-        assert "mapaBaseAplicado.current === baseMap" in code
+        assert "addLayer(map, filterToApply" in code and '"red")' in code
+        assert "appliedBaseMap.current === baseMap" in code
         # F24a: the base map change also passes transformStyle (own glyphs)
         assert "diff: false" in code
 
     def test_icons_no_longer_register_separate_shapes(self):
-        # F24a: iconGenerator.ts became iconosHidraulicos.ts; ■/▲ are still only in capas.ts
+        # F24a: iconGenerator.ts became hydraulicIcons.ts; ■/▲ are still only in layers.ts
         assert not (FRONT / "lib" / "maplibre" / "iconGenerator.ts").exists()
-        code = (FRONT / "lib" / "maplibre" / "iconosHidraulicos.ts").read_text(encoding="utf-8")
+        code = (FRONT / "lib" / "maplibre" / "hydraulicIcons.ts").read_text(encoding="utf-8")
         assert "square-sdf" not in code and "triangle-sdf" not in code
 
     def test_tiles_up_to_z14(self):
         code = (FRONT / "lib" / "maplibre" / "styles.ts").read_text(encoding="utf-8")
-        assert "LIMITES_TESELAS = { maxzoom: 14 }" in code
-        assert code.count("...LIMITES_TESELAS") == 2
+        assert "TILE_LIMITS = { maxzoom: 14 }" in code
+        assert code.count("...TILE_LIMITS") == 2
 
     def test_layers_e2e_exists(self):
-        e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "capas-mapa.spec.ts").read_text(encoding="utf-8")
-        for screen in ("/mapa", "/watermain", "/calibracion", "/visitas"):
+        e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "map-layers.spec.ts").read_text(encoding="utf-8")
+        for screen in ("/map", "/watermain", "/calibrations", "/visits"):
             assert screen in e2e
-        assert "requestfailed" in e2e and "comprobarOrden" in e2e
+        assert "requestfailed" in e2e and "checkOrder" in e2e
 
 
 # ─────────────────────────── 2. Colombian times ─────────────────────────────
@@ -133,11 +133,11 @@ class TestHours:
             ).scalar()
             db.commit()
         try:
-            r = client.get(f"/api/v1/calibracion/historial?red_id={network}", headers=_h(admin_token))
+            r = client.get(f"/api/v1/calibrations/history?network_id={network}", headers=_h(admin_token))
             assert r.status_code == 200, r.text
-            row = next(c for c in r.json()["calibraciones"] if c["id"] == cid)
+            row = next(c for c in r.json()["calibrations"] if c["id"] == cid)
             # 16:57 UTC stored without a zone → with an offset; in Colombia it is 11:57
-            assert row["fecha"] == "2099-11-24T16:57:00+00:00"
+            assert row["date"] == "2099-11-24T16:57:00+00:00"
         finally:
             with SessionLocal() as db:
                 db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
@@ -167,20 +167,20 @@ class TestHours:
     @pytest.mark.skipif(shutil.which("node") is None, reason="sin Node.js")
     def test_format_ts_converts_to_colombia(self, tmp_path):
         """Runs src/lib/format.ts with Node (no dependencies) in a different zone."""
-        script = tmp_path / "probar.mjs"
+        script = tmp_path / "trial.mjs"
         script.write_text(
             f"""
 import * as f from {json.dumps(str(FRONT / "lib" / "format.ts"))};
 const r = {{
-  hora: f.fmtHour("2026-11-24T16:57:00+00:00"),
-  fechaHora: f.fmtDateTime("2026-11-24T16:57:00+00:00"),
-  completa: f.fmtFechaHoraCompleta("2026-11-24T16:57:00Z"),
-  partes: f.partesColombia("2026-11-25T02:30:00Z"),
-  hoy: f.hoyColombia(new Date("2026-11-25T03:00:00Z")),
-  instante: f.instanteColombia("2026-11-24", 60).toISOString(),
+  hour: f.fmtHour("2026-11-24T16:57:00+00:00"),
+  date_time: f.fmtDateTime("2026-11-24T16:57:00+00:00"),
+  full: f.fmtFullDateTime("2026-11-24T16:57:00Z"),
+  parts: f.colombiaParts("2026-11-25T02:30:00Z"),
+  today: f.colombiaToday(new Date("2026-11-25T03:00:00Z")),
+  instant: f.colombiaInstant("2026-11-24", 60).toISOString(),
   local: f.localColombia(new Date("2026-11-24T16:57:00Z")),
-  iso: f.isoDesdeLocalColombia("2026-11-24T11:57"),
-  sello: f.selloColombia(new Date("2026-11-24T16:57:00Z")),
+  iso: f.isoFromColombiaLocal("2026-11-24T11:57"),
+  stamp: f.colombiaStamp(new Date("2026-11-24T16:57:00Z")),
 }};
 console.log(JSON.stringify(r));
 """,
@@ -197,15 +197,15 @@ console.log(JSON.stringify(r));
         )
         assert output.returncode == 0, output.stderr
         r = json.loads(output.stdout)
-        assert r["hora"] == "11:57"
-        assert "11:57" in r["fechaHora"] and "24" in r["fechaHora"]
-        assert "24/11/2026" in r["completa"] and "11:57" in r["completa"]
-        assert r["partes"] == {"fecha": "2026-11-24", "minuto": 21 * 60 + 30}
-        assert r["hoy"] == "2026-11-24"
-        assert r["instante"] == "2026-11-24T06:00:00.000Z"
+        assert r["hour"] == "11:57"
+        assert "11:57" in r["date_time"] and "24" in r["date_time"]
+        assert "24/11/2026" in r["full"] and "11:57" in r["full"]
+        assert r["parts"] == {"date": "2026-11-24", "minute": 21 * 60 + 30}
+        assert r["today"] == "2026-11-24"
+        assert r["instant"] == "2026-11-24T06:00:00.000Z"
         assert r["local"] == "2026-11-24T11:57"
         assert r["iso"] == "2026-11-24T11:57:00-05:00"
-        assert r["sello"] == "20261124-1157"
+        assert r["stamp"] == "20261124-1157"
 
 
 # ─────────────────────────── 3. Pressure status ─────────────────────────────
@@ -218,7 +218,7 @@ class TestPressureStatus:
                 r[0]
                 for r in db.execute(
                     text("""
-                SELECT DISTINCT network_id AS red_id FROM alerts
+                SELECT DISTINCT network_id FROM alerts
                  WHERE is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
             """)
                 )
@@ -227,28 +227,28 @@ class TestPressureStatus:
             checked = 0
             for network in networks:
                 e = network_pressure_status(db, network)
-                for key, kind in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
+                for key, kind in (("below_minimum", "presion_baja"), ("above_maximum", "presion_alta")):
                     alert = db.execute(
                         text("""
-                        SELECT detail AS detalle FROM alerts WHERE network_id = :r AND is_active AND origin = 'simulacion'
+                        SELECT detail FROM alerts WHERE network_id = :r AND is_active AND origin = 'simulacion'
                            AND type = :t ORDER BY created_at DESC, id DESC LIMIT 1
                     """),
                         {"r": network, "t": kind},
                     ).scalar()
                     if alert is None:
-                        assert e[key]["conteo"] in (0, None) and e[key]["nodos"] == []
+                        assert e[key]["count"] in (0, None) and e[key]["nodes"] == []
                         continue
-                    assert e[key]["conteo"] == alert["nodos_afectados"]
-                    assert e[key]["evaluados"] == alert["nodos_evaluados"]
-                    if not e[key]["nodos_coinciden"]:
+                    assert e[key]["count"] == alert["nodos_afectados"]
+                    assert e[key]["evaluated"] == alert["nodos_evaluados"]
+                    if not e[key]["nodes_match"]:
                         # The results of that period changed after the alert (here, by another test): it is reported,
                         # the count is never dressed up
-                        assert len(e[key]["nodos"]) != alert["nodos_afectados"]
+                        assert len(e[key]["nodes"]) != alert["nodos_afectados"]
                         continue
                     checked += 1
-                    assert len(e[key]["nodos"]) == alert["nodos_afectados"]
+                    assert len(e[key]["nodes"]) == alert["nodos_afectados"]
                     # The worst ones of the alert lead the list of the map
-                    assert [n["nodo_id"] for n in e[key]["nodos"][: len(alert["peores"])]] == [
+                    assert [n["node_id"] for n in e[key]["nodes"][: len(alert["peores"])]] == [
                         p["nodo_id"] for p in alert["peores"]
                     ]
             assert checked > 0
@@ -260,24 +260,29 @@ class TestPressureStatus:
             network = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
             e = network_pressure_status(db, network)
             u = RegulatoryService(db).network_pressure_thresholds(network)
-            assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
+            assert e["thresholds"] == {"minimum": u["minima"]["valor"], "maximum": u["maxima"]["valor"]}
 
     def test_endpoint_roles_and_404(self, client, admin_token, operator_token):
         with SessionLocal() as db:
             network = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
-        assert client.get(f"/api/v1/red/estado-presion?red_id={network}").status_code == 401
+        assert client.get(f"/api/v1/network-elements/pressure-status?network_id={network}").status_code == 401
         for tok in (admin_token, operator_token):
-            r = client.get(f"/api/v1/red/estado-presion?red_id={network}", headers=_h(tok))
+            r = client.get(f"/api/v1/network-elements/pressure-status?network_id={network}", headers=_h(tok))
             assert r.status_code == 200, r.text
-            assert {"bajo_minimo", "sobre_maximo", "alertas", "umbrales"} <= set(r.json())
-        assert client.get("/api/v1/red/estado-presion?red_id=999999", headers=_h(admin_token)).status_code == 404
+            assert {"below_minimum", "above_maximum", "alerts", "thresholds"} <= set(r.json())
+        assert (
+            client.get(
+                "/api/v1/network-elements/pressure-status?network_id=999999", headers=_h(admin_token)
+            ).status_code
+            == 404
+        )
 
     def test_map_uses_the_same_source(self):
-        panel = (FRONT / "features" / "mapa" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
-        assert "useEstadoPresion" in panel and "querySourceFeatures" not in panel
-        assert "useEstadoPresion" in (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
-        layer = (FRONT / "features" / "mapa" / "hooks" / "useAnomaliesLayer.ts").read_text(encoding="utf-8")
-        assert "estadoPresion?.bajo_minimo.nodos" in layer and "estadoPresion?.sobre_maximo.nodos" in layer
+        panel = (FRONT / "features" / "map" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
+        assert "usePressureStatus" in panel and "querySourceFeatures" not in panel
+        assert "usePressureStatus" in (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
+        layer = (FRONT / "features" / "map" / "hooks" / "useAnomaliesLayer.ts").read_text(encoding="utf-8")
+        assert "pressureStatus?.below_minimum.nodes" in layer and "pressureStatus?.above_maximum.nodes" in layer
 
 
 # ─────────────────────────── 5. Motivos ─────────────────────────────────────
@@ -337,23 +342,23 @@ class TestPlanPdf:
         alert_text = "Alerta vigente de presión baja por simulación #1: entre los peores nodos (4,7 mca)."
         plan = {
             "id": 1,
-            "nombre": "Prueba PDF",
-            "notas": None,
-            "fecha_visita": "2026-11-25T14:00:00+00:00",
-            "red": {"id": 1, "nombre": "Red de prueba"},
-            "simulacion": {"vigente": True, "hora": 9, "motivo": None},
-            "puntos": [
+            "name": "Prueba PDF",
+            "notes": None,
+            "visit_date": "2026-11-25T14:00:00+00:00",
+            "network": {"id": 1, "name": "Red de prueba"},
+            "simulation": {"is_current": True, "hour": 9, "reason": None},
+            "points": [
                 {
-                    "numero": 1,
-                    "nodo_id": "BQ_SANTA_TERESA",
+                    "number": 1,
+                    "node_id": "BQ_SANTA_TERESA",
                     "lat": 8.88,
                     "lon": -75.78,
-                    "acceso": None,
-                    "instrumento": "Manómetro",
-                    "presion_esperada_mca": 9.9,
-                    "banda_min_mca": 7.3,
-                    "banda_max_mca": 11.4,
-                    "motivos": svc.point_reasons(
+                    "access": None,
+                    "instrument": "Manómetro",
+                    "expected_pressure_mwc": 9.9,
+                    "band_min_mwc": 7.3,
+                    "band_max_mwc": 11.4,
+                    "reasons": svc.point_reasons(
                         [
                             {
                                 "tipo": "confianza",
@@ -372,7 +377,7 @@ class TestPlanPdf:
             ],
         }
         pdf = generate_plan_pdf(
-            plan, [], {"url": "https://ejemplo/visita#t=x", "vence_en": "2026-12-01T00:00:00+00:00"}, "prueba"
+            plan, [], {"url": "https://ejemplo/visit#t=x", "expires_at": "2026-12-01T00:00:00+00:00"}, "prueba"
         )
         path = tmp_path / "plan.pdf"
         path.write_bytes(pdf)

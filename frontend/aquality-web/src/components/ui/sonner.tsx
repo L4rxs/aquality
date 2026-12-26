@@ -12,9 +12,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
-      // F24b: confirmaciones con la misma doble codificación que el resto de la
-      // interfaz. Éxito: visto que se traza una vez, en el color del texto (sin
-      // verde). Error: ■ de alarma. Advertencia: ▲ en contorno. Carga: barra fina.
+      // F24b: confirmations with the same double coding as the rest of the interface. Success: a
+      // tick drawn once, in the text colour (no green). Error: alarm ■. Warning: outlined ▲.
+      // Loading: thin bar.
       icons={{
         success: (
           <svg viewBox="0 0 16 16" className="size-4 text-fg" aria-hidden>

@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v1/overview", tags=["Overview Dashboard"])
 
 @router.get("/dashboard", response_model=None)
 async def get_overview_dashboard(
-    red_id: int = Query(..., ge=1),
+    network_id: int = Query(..., ge=1),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -25,12 +25,12 @@ async def get_overview_dashboard(
     Retorna los KPIs agregados para el dashboard general del Centro de Operaciones.
     Conecta con BD PostgreSQL para datos reales (Balance, Alertas, EPANET, N-HiTS, STUMPY).
     """
-    return svc.dashboard(db, red_id)
+    return svc.dashboard(db, network_id)
 
 
 @router.get("/timeline", response_model=None)
 async def get_overview_timeline(
-    red_id: int = Query(..., ge=1),
+    network_id: int = Query(..., ge=1),
     limit: int = Query(20),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
@@ -39,14 +39,14 @@ async def get_overview_timeline(
     Retorna el historial reciente del gemelo digital:
     Simulaciones, STUMPY, N-HiTS, Balance.
     """
-    return svc.timeline(db, red_id, limit)
+    return svc.timeline(db, network_id, limit)
 
 
 @router.get("/series", response_model=None)
 def get_overview_series(
-    red_id: int = Query(..., ge=1),
+    network_id: int = Query(..., ge=1),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
     """Series horarias de la última simulación (demanda y presión) para los minigráficos del resumen."""
-    return svc.simulation_series(db, red_id)
+    return svc.simulation_series(db, network_id)

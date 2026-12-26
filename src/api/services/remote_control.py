@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 from core.tracked_task import enqueue
 
 logger = logging.getLogger(__name__)
@@ -26,10 +27,8 @@ logger = logging.getLogger(__name__)
 FINAL_STATUSES = ("ejecutado", "rechazado", "rollback")
 
 _COLUMNS = """
-    c.id, c.valve_id AS valvula_id, c.requested_status AS estado_solicitado, c.status AS estado,
-    c.is_high_risk AS riesgo_alto, c.affected_nodes AS nodos_afectados, c.max_negative_delta AS delta_max_negativo,
-    c.prior_simulation AS simulacion_previa, c.rejection_reason AS motivo_rechazo,
-    c.created_at AS creado_en, c.simulated_at AS simulado_en, c.executed_at AS ejecutado_en
+    c.id, c.valve_id, c.requested_status, c.status, c.is_high_risk, c.affected_nodes, c.max_negative_delta,
+    c.prior_simulation, c.rejection_reason, c.created_at, c.simulated_at, c.executed_at
 """
 
 
@@ -53,17 +52,17 @@ def _simulation(value: Any) -> dict[str, Any] | None:
 def _command(r: Any) -> dict[str, Any]:
     return {
         "id": r[0],
-        "valvula_id": r[1],
-        "estado_solicitado": r[2],
-        "estado": r[3],
-        "riesgo_alto": r[4] or False,
-        "nodos_afectados": r[5] or 0,
-        "delta_max_negativo": float(r[6]) if r[6] is not None else None,
-        "simulacion_previa": _simulation(r[7]),
-        "motivo_rechazo": r[8],
-        "creado_en": _iso(r[9]),
-        "simulado_en": _iso(r[10]),
-        "ejecutado_en": _iso(r[11]),
+        "valve_id": r[1],
+        "requested_status": r[2],
+        "status": r[3],
+        "is_high_risk": r[4] or False,
+        "affected_nodes": r[5] or 0,
+        "max_negative_delta": float(r[6]) if r[6] is not None else None,
+        "prior_simulation": to_api(_simulation(r[7])),
+        "rejection_reason": r[8],
+        "created_at": _iso(r[9]),
+        "simulated_at": _iso(r[10]),
+        "executed_at": _iso(r[11]),
     }
 
 
@@ -76,10 +75,8 @@ def submit(
     back) so it can be retried.
     """
     if not confirm:
-        raise DomainError(400, "Debe confirmar la operación (confirmar: true)", error_code="SCADA_NOT_CONFIRMED")
-    row = db.execute(
-        text("SELECT id, code AS codigo FROM networks WHERE code = :cod"), {"cod": network_code}
-    ).fetchone()
+        raise DomainError(400, "Debe confirmar la operación (confirm: true)", error_code="SCADA_NOT_CONFIRMED")
+    row = db.execute(text("SELECT id, code FROM networks WHERE code = :cod"), {"cod": network_code}).fetchone()
     if not row:
         raise DomainError(404, f"Red hidráulica '{network_code}' no encontrada", error_code="SCADA_RED_NOT_FOUND")
     network_id = row[0]
@@ -89,10 +86,10 @@ def submit(
             INSERT INTO scada_commands
                 (valve_id, requested_status, status, user_id, network_id, created_at)
             VALUES
-                (:valvula, :estado, 'pendiente_simulacion', :usuario, :red, NOW())
-            RETURNING id, created_at AS creado_en
+                (:valvula, :status, 'pendiente_simulacion', :user, :network, NOW())
+            RETURNING id, created_at
         """),
-        {"valvula": valve_id, "estado": status, "usuario": user["id"], "red": network_id},
+        {"valvula": valve_id, "status": status, "user": user["id"], "network": network_id},
     ).one()
     db.commit()
 
@@ -123,17 +120,20 @@ def submit(
     except Exception as e:
         # The order stays in pendiente_simulacion and can be retried
         logger.error("SCADA: Error encolando simulación para comando %d: %s", command_id, e, exc_info=True)
-    return {"comando_id": command_id, "creado_en": created_at.isoformat() if created_at else datetime.now().isoformat()}
+    return {
+        "command_id": command_id,
+        "created_at": created_at.isoformat() if created_at else datetime.now().isoformat(),
+    }
 
 
 def list_items(db: Session, network_code: str, status: str | None, limit: int) -> list[dict[str, Any]]:
     """Orders of the network, most recent first."""
-    query = f"SELECT {_COLUMNS} FROM scada_commands c JOIN networks m ON c.network_id = m.id WHERE m.code = :codigo"
-    params: dict[str, Any] = {"codigo": network_code, "limite": limit}
+    query = f"SELECT {_COLUMNS} FROM scada_commands c JOIN networks m ON c.network_id = m.id WHERE m.code = :code"
+    params: dict[str, Any] = {"code": network_code, "limit": limit}
     if status:
-        query += " AND c.status = :estado"
-        params["estado"] = status
-    query += " ORDER BY c.created_at DESC LIMIT :limite"
+        query += " AND c.status = :status"
+        params["status"] = status
+    query += " ORDER BY c.created_at DESC LIMIT :limit"
     return [_command(r) for r in db.execute(text(query), params).fetchall()]
 
 
@@ -146,7 +146,7 @@ def get(db: Session, command_id: int) -> dict[str, Any]:
 
 
 def _status(db: Session, command_id: int) -> str:
-    status = db.execute(text("SELECT status AS estado FROM scada_commands WHERE id = :id"), {"id": command_id}).scalar()
+    status = db.execute(text("SELECT status FROM scada_commands WHERE id = :id"), {"id": command_id}).scalar()
     if status is None:
         raise DomainError(404, "Comando no encontrado")
     return str(status)
@@ -164,7 +164,7 @@ def approve(db: Session, command_id: int, user: dict[str, Any]) -> dict[str, Any
         text("""
         UPDATE scada_commands SET status = 'ejecutado', executed_at = NOW()
          WHERE id = :id AND status = 'simulacion_exitosa'
-        RETURNING valve_id AS valvula_id, requested_status AS estado_solicitado
+        RETURNING valve_id, requested_status
     """),
         {"id": command_id},
     ).fetchone()
@@ -178,18 +178,18 @@ def approve(db: Session, command_id: int, user: dict[str, Any]) -> dict[str, Any
     logger.info(
         "SCADA: Orden %d aprobada y registrada: %s → %s por %s", command_id, cmd[0], cmd[1], user.get("username")
     )
-    return {"comando_id": command_id, "valvula_id": cmd[0], "estado_solicitado": cmd[1]}
+    return {"command_id": command_id, "valve_id": cmd[0], "requested_status": cmd[1]}
 
 
 def reject(db: Session, command_id: int, reason: str, user: dict[str, Any]) -> None:
     """Rejects an order that is not yet in a final status (atomic: see `approve`)."""
     cmd = db.execute(
         text("""
-        UPDATE scada_commands SET status = 'rechazado', rejection_reason = :motivo
+        UPDATE scada_commands SET status = 'rechazado', rejection_reason = :reason
          WHERE id = :id AND status <> ALL(:finales)
         RETURNING id
     """),
-        {"id": command_id, "motivo": reason, "finales": list(FINAL_STATUSES)},
+        {"id": command_id, "reason": reason, "finales": list(FINAL_STATUSES)},
     ).fetchone()
     if not cmd:
         raise DomainError(400, f"Comando ya en estado final '{_status(db, command_id)}'")
@@ -217,13 +217,13 @@ def real_time_data(db: Session, network_id: int) -> dict[str, Any]:
         # S0 (P1-01): it used to count in a table that does not exist and always gave 0
         alerts = db.execute(
             text(
-                "SELECT COUNT(*) FROM alerts WHERE network_id = :red AND is_active = TRUE AND acknowledged_at IS NULL"
+                "SELECT COUNT(*) FROM alerts WHERE network_id = :network AND is_active = TRUE AND acknowledged_at IS NULL"
             ),
-            {"red": network_id},
+            {"network": network_id},
         ).scalar_one()
         last = db.execute(
             text("""
-                SELECT valve_id AS valvula_id, requested_status AS estado_solicitado, executed_at AS ejecutado_en
+                SELECT valve_id, requested_status, executed_at
                 FROM scada_commands
                 WHERE network_id = :mun AND status = 'ejecutado'
                 ORDER BY executed_at DESC LIMIT 1
@@ -231,20 +231,18 @@ def real_time_data(db: Session, network_id: int) -> dict[str, Any]:
             {"mun": network_id},
         ).fetchone()
         return {
-            "tipo": "scada_update",
-            "red_id": network_id,
+            "type": "scada_update",
+            "network_id": network_id,
             "timestamp": datetime.now().isoformat(),
-            "comandos_pendientes": pending,
-            "alertas_activas": alerts,
-            "ultimo_comando": {"valvula_id": last[0], "estado": last[1], "ejecutado_en": _iso(last[2])}
-            if last
-            else None,
+            "pending_commands": pending,
+            "active_alerts": alerts,
+            "last_command": {"valve_id": last[0], "status": last[1], "executed_at": _iso(last[2])} if last else None,
         }
     except Exception as e:
         logger.error("SCADA WS: Error obteniendo datos RT: %s", e, exc_info=True)
         return {
-            "tipo": "scada_error",
-            "red_id": network_id,
+            "type": "scada_error",
+            "network_id": network_id,
             "error": "No fue posible consultar el estado del telecontrol",
             "timestamp": datetime.now().isoformat(),
         }

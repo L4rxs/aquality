@@ -450,11 +450,11 @@ jobs:
         run: |
           api=http://localhost:8000/api/v1
           curl -fsS -c admin.jar -o /dev/null -d "username=$E2E_ADMIN_USER" --data-urlencode "password=$E2E_ADMIN_PASSWORD" "$api/auth/login"
-          jq -n --arg p "$E2E_ING_INICIAL" '{username:"ing_e2e", email:"ing_e2e@prueba.invalid", nombre_completo:"Ingeniera Ficticia CI", rol:"ingeniero", password:$p}' \
-            | curl -fsS -b admin.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/usuarios"
+          jq -n --arg p "$E2E_ING_INICIAL" '{username:"ing_e2e", email:"ing_e2e@prueba.invalid", full_name:"Ingeniera Ficticia CI", role:"ingeniero", password:$p}' \
+            | curl -fsS -b admin.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/users"
           curl -fsS -c ing.jar -o /dev/null -d "username=ing_e2e" --data-urlencode "password=$E2E_ING_INICIAL" "$api/auth/login"
           jq -n --arg a "$E2E_ING_INICIAL" --arg n "$E2E_PASSWORD" '{current_password:$a, new_password:$n}' \
-            | curl -fsS -b ing.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/auth/cambiar-password"
+            | curl -fsS -b ing.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/auth/change-password"
           rm -f admin.jar ing.jar
 
       # Contenedor oficial de Playwright con la versión del proyecto (fijado por digest): el

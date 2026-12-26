@@ -105,7 +105,7 @@ class TestPersistence24h:
         ts_7am = datetime(2026, 1, 15, 7, 0, tzinfo=COL_TZ)
         rows = db.execute(
             text("""
-            SELECT node_id AS nodo_id, pressure AS presion FROM simulation_results
+            SELECT node_id, pressure FROM simulation_results
             WHERE network_id = :m AND timestamp = :t
         """),
             {"m": mid, "t": ts_7am},
@@ -129,7 +129,7 @@ class TestPersistence24h:
 
         ids = db.execute(
             text("""
-            SELECT DISTINCT simulation_id AS simulacion_id FROM simulation_results
+            SELECT DISTINCT simulation_id FROM simulation_results
             WHERE network_id = :m AND timestamp >= :a AND timestamp < :b
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},

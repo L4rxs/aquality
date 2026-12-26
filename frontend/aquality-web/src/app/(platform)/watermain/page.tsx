@@ -6,46 +6,46 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import ShutdownMapOverlay from "@/features/watermain/ShutdownMapOverlay";
 import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
-import { useRedObligatoria } from "@/hooks/useRedObligatoria";
+import { useRequiredNetwork } from "@/hooks/useRequiredNetwork";
 
-// Panel interactivo cargado en el cliente (usa window para el borrador imprimible)
+// Interactive panel loaded in the client (it uses window for the printable draft)
 const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={420} />,
 });
 
-// "Analizar un cierre" (F4): el análisis corre en el backend (WNTR, cola
-// simulacion_interactiva) sobre la red completa; aquí solo se pide y se muestra.
-// El mapa, la barra de herramientas y el inspector viven en AqualityShell.
+// "Analizar un cierre" (F4): the analysis runs in the backend (WNTR, simulation_interactive queue)
+// over the whole network; here it is only requested and shown. The map, the toolbar and the
+// inspector live in AqualityShell.
 export default function WatermainPage() {
-  const { red, redId } = useRedObligatoria();
-  const [seleccion, setSeleccion] = useState<{ red: number | null; tubo: string | null }>({ red: null, tubo: null });
-  // Al cambiar de red se descarta la tubería elegida en la anterior
-  const selectedPipeId = seleccion.red === redId ? seleccion.tubo : null;
-  const setSelectedPipeId = (tubo: string) => setSeleccion({ red: redId, tubo });
-  const analisis = useShutdownAnalysis(selectedPipeId, redId);
+  const { network, networkId } = useRequiredNetwork();
+  const [selection, setSelection] = useState<{ network: number | null; pipe: string | null }>({ network: null, pipe: null });
+  // Changing the network discards the pipe chosen in the previous one
+  const selectedPipeId = selection.network === networkId ? selection.pipe : null;
+  const setSelectedPipeId = (pipe: string) => setSelection({ network: networkId, pipe });
+  const analysis = useShutdownAnalysis(selectedPipeId, networkId);
 
   return (
     <>
       <ShutdownPanel
-        redNombre={red?.nombre ?? null}
+        networkName={network?.name ?? null}
         selectedPipeId={selectedPipeId}
         onPipeChange={setSelectedPipeId}
-        fase={analisis.fase}
-        progreso={analisis.progreso}
-        error={analisis.error}
-        onReintentar={analisis.reintentar}
-        resultado={analisis.resultado}
-        tuberias={analisis.tuberias}
-        tuberiasGeoJSON={analisis.tuberiasGeoJSON}
-        isLoading={analisis.isLoading}
-        loadError={analisis.loadError}
+        phase={analysis.phase}
+        progress={analysis.progress}
+        error={analysis.error}
+        onRetry={analysis.retry}
+        result={analysis.result}
+        pipes={analysis.pipes}
+        pipesGeoJSON={analysis.pipesGeoJSON}
+        isLoading={analysis.isLoading}
+        loadError={analysis.loadError}
       />
       <ShutdownMapOverlay
         selectedPipeId={selectedPipeId}
-        resultado={analisis.resultado}
-        tuberiasGeoJSON={analisis.tuberiasGeoJSON}
-        redId={redId}
+        result={analysis.result}
+        pipesGeoJSON={analysis.pipesGeoJSON}
+        networkId={networkId}
       />
     </>
   );

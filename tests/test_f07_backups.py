@@ -30,6 +30,7 @@ from sqlalchemy import text
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from api.services.storage_migration import MARKER_KEY  # noqa: E402
 from scripts import backup  # noqa: E402
 
 SCRIPTS = ["respaldo.sh", "restore.sh", "prueba_restauracion.sh", "lib_respaldo.sh"]
@@ -171,7 +172,7 @@ def opinion(db, tmp_path):
         {"p": pid, "h": fingerprint, "r": str(pdf), "s": _sha(pdf.read_bytes())},
     ).scalar()
     db.commit()
-    yield {"run_id": run_id, "huella": fingerprint, "pdf": pdf, "pdf_sha256": _sha(pdf.read_bytes())}
+    yield {"run_id": run_id, "fingerprint": fingerprint, "pdf": pdf, "pdf_sha256": _sha(pdf.read_bytes())}
     db.rollback()
     db.execute(text("DELETE FROM audit_projects WHERE id = :p"), {"p": pid})
     db.commit()
@@ -181,7 +182,7 @@ class TestManifestAndVerification:
     def test_manifest_carries_fingerprint_and_pdf_sha(self, opinion):
         m = backup.build_manifest()
         d = next(x for x in m["dictamenes"] if x["run_id"] == opinion["run_id"])
-        assert (d["huella_sha256"], d["pdf_sha256"]) == (opinion["huella"], opinion["pdf_sha256"])
+        assert (d["huella_sha256"], d["pdf_sha256"]) == (opinion["fingerprint"], opinion["pdf_sha256"])
         assert m["conteos"]["audit_runs"] >= 1
         # F9: the Alembic revision; `migraciones` only in databases from before F9
         from scripts.migrations import revision_head
@@ -198,6 +199,22 @@ class TestManifestAndVerification:
         v = backup.verify(m, app_root=str(tmp_path / "app"))
         assert v["ok"], v["fallos"]
         assert v["revisados"]["archivos"] == 1 and v["revisados"]["dictamenes"] >= 1
+
+    def test_the_working_mark_of_init_is_not_a_failure_but_other_objects_are(self):
+        """`init` rewrites its mark after a document is signed: every such backup was reported as a failed restore."""
+        m = backup.build_manifest()
+        a = backup.storage()
+        a.save(MARKER_KEY, b"{}", content_type="application/json")
+        a.save("reportes/e0i4.txt", b"new", content_type="text/plain")
+        m["objetos"] = {
+            MARKER_KEY: {"sha256": _sha(b"previous mark"), "inmutable": False},
+            "reportes/e0i4.txt": {"sha256": _sha(b"old"), "inmutable": False},
+        }
+        assert [f for f in backup.verify(m)["fallos"] if f.startswith("objeto")] == [
+            "objeto reportes/e0i4.txt: SHA-256 distinto"
+        ]
+        a.delete(MARKER_KEY)
+        a.delete("reportes/e0i4.txt")
 
     def test_detects_an_altered_pdf(self, opinion):
         m = backup.build_manifest()
@@ -228,7 +245,7 @@ class TestManifestAndVerification:
 
     def test_public_verification(self, opinion, client, monkeypatch):
         def public(url_api, fingerprint):
-            r = client.get(f"/api/v1/auditoria/verificar/{fingerprint}")
+            r = client.get(f"/api/v1/audits/verify/{fingerprint}")
             return {"status": r.status_code, **(r.json() if r.status_code == 200 else {})}
 
         monkeypatch.setattr(backup, "_verify_public", public)
@@ -264,22 +281,17 @@ class TestAfterRestore:
             count_value = backup.after_restore("aquality_20261123T020000Z", ids=[my_row])
             assert count_value["tareas_async"] == 1
             db.rollback()
-            row = db.execute(
-                text("SELECT status AS estado, error FROM async_tasks WHERE id=:t"), {"t": my_row}
-            ).fetchone()
+            row = db.execute(text("SELECT status, error FROM async_tasks WHERE id=:t"), {"t": my_row}).fetchone()
             assert row[0] == "FAILED"
             assert "aquality_20261123T020000Z" in row[1] and "vuelva a lanzarla" in row[1]
+            assert db.execute(text("SELECT status FROM calibrations WHERE id=:c"), {"c": cal}).scalar() == "error"
             assert (
-                db.execute(text("SELECT status AS estado FROM calibrations WHERE id=:c"), {"c": cal}).scalar()
-                == "error"
-            )
-            assert (
-                db.execute(text("SELECT status AS estado FROM async_tasks WHERE id=:t"), {"t": foreign_row}).scalar()
+                db.execute(text("SELECT status FROM async_tasks WHERE id=:t"), {"t": foreign_row}).scalar()
                 == "PENDIENTE"
             )
             reg = db.execute(
                 text("""
-                SELECT detail AS detalle FROM access_logs
+                SELECT detail FROM access_logs
                  WHERE action = 'restauracion_respaldo' AND resource = 'aquality_20261123T020000Z'
                  ORDER BY id DESC LIMIT 1
             """)
@@ -389,7 +401,7 @@ class TestRestoredFrom:
             db.rollback()
             det = db.execute(
                 text("""
-                SELECT detail AS detalle FROM access_logs WHERE action = 'restaurado_desde' AND resource = :r
+                SELECT detail FROM access_logs WHERE action = 'restaurado_desde' AND resource = :r
                  ORDER BY id DESC LIMIT 1
             """),
                 {"r": name},
@@ -417,22 +429,22 @@ class TestReviewStorageF27b:
         from api.services import storage as storage_mod
 
         with engine.connect() as conn:
-            v = conn.execute(text("SELECT object_key AS clave_objeto FROM model_versions ORDER BY id LIMIT 1")).first()
+            v = conn.execute(text("SELECT object_key FROM model_versions ORDER BY id LIMIT 1")).first()
         if v is None:
             pytest.skip("La base de prueba no tiene versiones de modelo")
         storage_mod.storage().save("reportes/x.pdf", b"%PDF reporte")
         r = backup.review_storage()
         assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
         # From before F13 under modelos/; since F13 under org/<id>/modelos/
-        pre_models = str(v.clave_objeto).rsplit("/", 1)[0]
+        pre_models = str(v.object_key).rsplit("/", 1)[0]
         assert pre_models in ("modelos", f"org/{rls.initial_organization()}/modelos")
         assert r["por_prefijo"][pre_models]["bloqueados"] == r["por_prefijo"][pre_models]["objetos"] >= 1
-        assert not any(v.clave_objeto in p for p in r["problemas"])  # the versions are there and with their SHA-256
+        assert not any(v.object_key in p for p in r["problemas"])  # the versions are there and with their SHA-256
 
         # An empty storage (another bucket, an incomplete restore): the models are missing and it says so
         monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "vacio"))
         storage_mod.reset()
         is_empty = backup.review_storage()
         assert is_empty["objetos"] == 0 and not is_empty["ok"]
-        assert any(f"falta {v.clave_objeto}" in p for p in is_empty["problemas"])
+        assert any(f"falta {v.object_key}" in p for p in is_empty["problemas"])
         assert backup.main(["revisar-almacen"]) == 1

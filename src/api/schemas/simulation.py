@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 class SimulationCreate(BaseModel):
     """Esquema para creación/lanzamiento de simulación."""
 
-    red_id: int
+    network_id: int
     duration_hours: int | None = None
 
 
@@ -18,16 +18,16 @@ class SimulationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    red_id: int
+    network_id: int
     timestamp: datetime
-    duracion_horas: int | None = None
-    tipo: str | None = None
-    archivo_inp: str | None = None
-    parametros: Any | None = None
-    nodos_simulados: int | None = None
-    estado: str | None = None
-    error_mensaje: str | None = None
-    ejecutada_en: datetime | None = None
+    duration_hours: int | None = None
+    type: str | None = None
+    inp_file: str | None = None
+    parameters: Any | None = None
+    simulated_nodes: int | None = None
+    status: str | None = None
+    error_message: str | None = None
+    executed_at: datetime | None = None
 
 
 class ResultOut(BaseModel):
@@ -35,16 +35,16 @@ class ResultOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    nodo_id: str
+    node_id: str
     timestamp: datetime
-    presion: float | None = None
-    demanda: float | None = None
-    calidad: float | None = None
-    edad_agua: float | None = None
+    pressure: float | None = None
+    demand: float | None = None
+    quality: float | None = None
+    water_age: float | None = None
 
 
 class SimulationLaunched(BaseModel):
-    """Respuesta al lanzar una simulación: el avance se consulta en `GET /tareas/{task_id}`."""
+    """Respuesta al lanzar una simulación: el avance se consulta en `GET /tasks/{task_id}`."""
 
     message: str
     task_id: str

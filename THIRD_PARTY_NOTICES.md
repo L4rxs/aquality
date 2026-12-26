@@ -43,7 +43,7 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 
 | Recurso | Dónde | Licencia | Observación |
 |---|---|---|---|
-| Atkinson Hyperlegible Next y Mono | `next/font` (interfaz) y glifos PBF en `frontend/aquality-web/public/mapa/glifos/` (mapa) | SIL OFL 1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Next / Mono Project Authors. Los glifos son una obra derivada de las fuentes y se distribuyen con `OFL.txt` en la misma carpeta; no se venden por separado. |
+| Atkinson Hyperlegible Next y Mono | `next/font` (interfaz) y glifos PBF en `frontend/aquality-web/public/map/glyphs/` (mapa) | SIL OFL 1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Next / Mono Project Authors. Los glifos son una obra derivada de las fuentes y se distribuyen con `OFL.txt` en la misma carpeta; no se venden por separado. |
 | Mapa base CARTO Dark Matter | servicio externo (`basemaps.cartocdn.com`) | Datos © OpenStreetMap (ODbL); estilo © CARTO | Exige la atribución "© OpenStreetMap © CARTO", visible en todas las pantallas con mapa (prueba E2E 19d). |
 
 Recomendación (no es código): revisión de esta conclusión por un abogado antes de

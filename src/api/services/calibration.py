@@ -22,7 +22,6 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
 from api.core.local_time import iso_utc
 from api.services import documents
@@ -60,7 +59,7 @@ def _f(value: Any) -> float | None:
 
 
 def _error_csv(detail: str, error_code: str, suggestion: str) -> DomainError:
-    return DomainError(400, detail, error_code=error_code, sugerencia=suggestion)
+    return DomainError(400, detail, error_code=error_code, suggestion=suggestion)
 
 
 def validate_csv(file_name: str | None, content: bytes) -> BillingCsv:
@@ -115,13 +114,11 @@ def validate_csv(file_name: str | None, content: bytes) -> BillingCsv:
 def network(db: Session, network_id: int | None, code: str | None) -> dict[str, Any] | None:
     """Row (id, code, name) of the network by id (F6) or, if absent, by code. A network is never assumed."""
     if network_id is None and code is None:
-        raise DomainError(422, "Indique la red: red_id o red_codigo", error_code="CALIBRATION_RED_REQUIRED")
+        raise DomainError(422, "Indique la red: network_id o network_code", error_code="CALIBRATION_RED_REQUIRED")
     if network_id is not None:
-        row = db.execute(
-            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": network_id}
-        )
+        row = db.execute(text("SELECT id, code, name FROM networks WHERE id = :i"), {"i": network_id})
     else:
-        row = db.execute(text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE code = :c"), {"c": code})
+        row = db.execute(text("SELECT id, code, name FROM networks WHERE code = :c"), {"c": code})
     found_item = row.mappings().first()
     return dict(found_item) if found_item else None
 
@@ -141,10 +138,10 @@ def enqueue_pipeline(
             if network_id is not None
             else f"Red hidráulica con código '{code}' no existe en la BD",
             error_code="CALIBRATION_RED_NOT_FOUND",
-            sugerencia="Consulta GET /api/v1/redes para ver los códigos válidos",
+            suggestion="Consulta GET /api/v1/networks para ver los códigos válidos",
         )
     owner_network_id: int = row["id"]
-    code = row["codigo"]
+    code = row["code"]
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     # F11: the CSV goes to the object storage (the API and the worker may be on different servers)
@@ -177,7 +174,7 @@ def enqueue_pipeline(
         code,
         user["id"],
     )
-    return {"task_id": task_id, "codigo": code, "ruta": path}
+    return {"task_id": task_id, "code": code, "path": path}
 
 
 def active_sha(code: str) -> str | None:
@@ -192,64 +189,64 @@ def history(db: Session, network_id: int | None, code: str | None, limit: int) -
     """Calibrations of the network, most recent first, with MAE, status and users."""
     network_row = network(db, network_id, code)
     if network_row is None:
-        return {"red": code, "red_id": network_id, "total": 0, "calibraciones": []}
+        return {"network": code, "network_id": network_id, "total": 0, "calibrations": []}
 
     rows = (
         db.execute(
             text("""
-            SELECT c.id, c.network_id AS red_id, c.period_month AS periodo_mes, c.period_year AS periodo_ano,
-                   c.adjusted_nodes AS nodos_ajustados,
-                   c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.status AS estado,
-                   c.executed_by AS ejecutado_por, c.created_at AS creado_en,
-                   c.completed_at AS completado_en, c.task_id, c.validated_pairs AS pares_validados,
-                   c.warning AS advertencia,
-                   c.approved_by AS aprobado_por, c.approved_at AS aprobado_en,
-                   ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
+            SELECT c.id, c.network_id, c.period_month, c.period_year,
+                   c.adjusted_nodes,
+                   c.mae_before, c.mae_after, c.status,
+                   c.executed_by, c.created_at,
+                   c.completed_at, c.task_id, c.validated_pairs,
+                   c.warning,
+                   c.approved_by, c.approved_at,
+                   ue.username AS executed_by_user, ua.username AS approved_by_user
             FROM calibrations c
             LEFT JOIN users ue ON ue.id = c.executed_by
             LEFT JOIN users ua ON ua.id = c.approved_by
-            WHERE c.network_id = :red
+            WHERE c.network_id = :network
             ORDER BY c.created_at DESC, c.id DESC
-            LIMIT :limite
+            LIMIT :limit
         """),
-            {"red": network_row["id"], "limite": limit},
+            {"network": network_row["id"], "limit": limit},
         )
         .mappings()
         .all()
     )
     calibrations = []
     for row in rows:
-        mae_before, mae_after = _f(row["mae_antes"]), _f(row["mae_despues"])
+        mae_before, mae_after = _f(row["mae_before"]), _f(row["mae_after"])
         improvement = None
         if mae_before and mae_after is not None and mae_before > 0:
             improvement = f"{((mae_before - mae_after) / mae_before * 100):.1f}%"
         calibrations.append(
             {
                 "id": row["id"],
-                "red_id": row["red_id"],
-                "periodo": f"{row['periodo_mes']}/{row['periodo_ano']}",
-                "nodos_ajustados": row["nodos_ajustados"],
-                "mae_antes": mae_before,
-                "mae_despues": mae_after,
-                "mejora_mae": improvement,
-                "pares_validados": row["pares_validados"],
-                "estado": row["estado"],
-                "mensaje": STATUS_MESSAGE.get(row["estado"]),
-                "advertencia": row["advertencia"],
-                "ejecutado_por": row["ejecutado_por"],
-                "ejecutado_por_usuario": row["ejecutado_por_usuario"],
-                "aprobado_por_usuario": row["aprobado_por_usuario"],
-                "aprobado_en": iso_utc(row["aprobado_en"]),
+                "network_id": row["network_id"],
+                "period": f"{row['period_month']}/{row['period_year']}",
+                "adjusted_nodes": row["adjusted_nodes"],
+                "mae_before": mae_before,
+                "mae_after": mae_after,
+                "mae_improvement": improvement,
+                "validated_pairs": row["validated_pairs"],
+                "status": row["status"],
+                "message": STATUS_MESSAGE.get(row["status"]),
+                "warning": row["warning"],
+                "executed_by": row["executed_by"],
+                "executed_by_user": row["executed_by_user"],
+                "approved_by_user": row["approved_by_user"],
+                "approved_at": iso_utc(row["approved_at"]),
                 "task_id": row["task_id"],
-                "fecha": iso_utc(row["creado_en"]),
-                "completado_en": iso_utc(row["completado_en"]),
+                "date": iso_utc(row["created_at"]),
+                "completed_at": iso_utc(row["completed_at"]),
             }
         )
     return {
-        "red": network_row["codigo"],
-        "red_id": network_row["id"],
+        "network": network_row["code"],
+        "network_id": network_row["id"],
         "total": len(calibrations),
-        "calibraciones": calibrations,
+        "calibrations": calibrations,
     }
 
 
@@ -258,37 +255,37 @@ def _adjusted_nodes(db: Session, calibration_id: int, network_id: int) -> list[d
     rows = (
         db.execute(
             text("""
-            SELECT na.node_id AS nodo_id, n.type AS tipo, na.demand_before AS demanda_antes,
-                   na.demand_after AS demanda_despues,
-                   na.applied_factor AS factor_aplicado, na.computed_factor AS factor_calculado,
-                   na.was_clamped AS fue_limitado,
+            SELECT na.node_id, n.type, na.demand_before,
+                   na.demand_after,
+                   na.applied_factor, na.computed_factor,
+                   na.was_clamped,
                    ST_X(n.geom) AS lon, ST_Y(n.geom) AS lat
             FROM adjusted_nodes na
-            LEFT JOIN nodes n ON n.id = na.node_id AND n.network_id = :red
+            LEFT JOIN nodes n ON n.id = na.node_id AND n.network_id = :network
             WHERE na.calibration_id = :cal_id
             ORDER BY abs(na.demand_after - na.demand_before) DESC, na.node_id
         """),
-            {"cal_id": calibration_id, "red": network_id},
+            {"cal_id": calibration_id, "network": network_id},
         )
         .mappings()
         .all()
     )
     nodes = []
     for row in rows:
-        before, after = _f(row["demanda_antes"]), _f(row["demanda_despues"])
+        before, after = _f(row["demand_before"]), _f(row["demand_after"])
         nodes.append(
             {
-                "nodo_id": row["nodo_id"],
-                "tipo": row["tipo"],
-                "demanda_antes_lps": before,
-                "demanda_despues_lps": after,
-                "cambio_porcentual": f"{((after - before) / before * 100):+.1f}%"
+                "node_id": row["node_id"],
+                "type": row["type"],
+                "demand_before_lps": before,
+                "demand_after_lps": after,
+                "percent_change": f"{((after - before) / before * 100):+.1f}%"
                 if before and after is not None
                 else None,
-                "factor_aplicado": _f(row["factor_aplicado"]),
-                "factor_calculado": _f(row["factor_calculado"]),
+                "applied_factor": _f(row["applied_factor"]),
+                "computed_factor": _f(row["computed_factor"]),
                 # None in calibrations from before F6: unknown (not assumed)
-                "fue_limitado": row["fue_limitado"],
+                "was_clamped": row["was_clamped"],
                 "lon": _f(row["lon"]),
                 "lat": _f(row["lat"]),
             }
@@ -309,9 +306,9 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
 
     cal = (
         db.execute(
-            text(f"""
-            SELECT {columns("calibrations", "c")}, m.code AS red_codigo, m.name AS red_nombre,
-                   ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
+            text("""
+            SELECT c.*, m.code AS network_code, m.name AS network_name,
+                   ue.username AS executed_by_user, ua.username AS approved_by_user
             FROM calibrations c
             JOIN networks m ON m.id = c.network_id
             LEFT JOIN users ue ON ue.id = c.executed_by
@@ -328,69 +325,69 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
             404,
             f"Calibración con id={calibration_id} no encontrada",
             error_code="CALIBRATION_NOT_FOUND",
-            sugerencia="Lista disponible en GET /api/v1/calibracion/historial",
+            suggestion="Lista disponible en GET /api/v1/calibrations/history",
         )
 
-    nodes = _adjusted_nodes(db, calibration_id, cal["red_id"])
-    factors = [n["factor_aplicado"] for n in nodes if n["factor_aplicado"] is not None]
-    with_value = [n for n in nodes if n["fue_limitado"] is not None]
-    is_active = active_sha(cal["red_codigo"])
+    nodes = _adjusted_nodes(db, calibration_id, cal["network_id"])
+    factors = [n["applied_factor"] for n in nodes if n["applied_factor"] is not None]
+    with_value = [n for n in nodes if n["was_clamped"] is not None]
+    active = active_sha(cal["network_code"])
     base_sha = cal.get("inp_base_sha256")
-    candidate = cal.get("archivo_inp_candidato")
-    stale = bool(base_sha and is_active and base_sha != is_active and cal["estado"] != "aprobado")
+    candidate = cal.get("candidate_inp_file")
+    stale = bool(base_sha and active and base_sha != active and cal["status"] != "aprobado")
     candidate_exists = documents.exists(candidate)
-    approvable = cal["estado"] in APPROVABLE_STATUSES and not stale and candidate_exists
-    mae_before, mae_after = _f(cal["mae_antes"]), _f(cal["mae_despues"])
-    billing_only = cal["estado"] == STATUS_BILLING_ONLY
+    approvable = cal["status"] in APPROVABLE_STATUSES and not stale and candidate_exists
+    mae_before, mae_after = _f(cal["mae_before"]), _f(cal["mae_after"])
+    billing_only = cal["status"] == STATUS_BILLING_ONLY
 
     return {
         "id": cal["id"],
-        "red": {"id": cal["red_id"], "codigo": cal["red_codigo"], "nombre": cal["red_nombre"]},
-        "periodo": f"{cal.get('periodo_mes')}/{cal.get('periodo_ano')}",
-        "estado": cal["estado"],
-        "mensaje": STATUS_MESSAGE.get(cal["estado"]),
-        "advertencia": cal.get("advertencia"),
-        "metricas": {
-            "mae_antes_mca": mae_before,
-            "mae_despues_mca": mae_after,
-            "mejora_mca": round(mae_before - mae_after, 4)
+        "network": {"id": cal["network_id"], "code": cal["network_code"], "name": cal["network_name"]},
+        "period": f"{cal.get('period_month')}/{cal.get('period_year')}",
+        "status": cal["status"],
+        "message": STATUS_MESSAGE.get(cal["status"]),
+        "warning": cal.get("warning"),
+        "metrics": {
+            "mae_before_mwc": mae_before,
+            "mae_after_mwc": mae_after,
+            "improvement_mwc": round(mae_before - mae_after, 4)
             if mae_before is not None and mae_after is not None
             else None,
-            "criterio_mae_mca": MAE_THRESHOLD_MWC,
-            "pares_validados": cal.get("pares_validados"),
-            "nodos_ajustados": cal.get("nodos_ajustados"),
-            "factor_promedio": _f(cal.get("factor_promedio")),
+            "mae_criterion_mwc": MAE_THRESHOLD_MWC,
+            "validated_pairs": cal.get("validated_pairs"),
+            "adjusted_nodes": cal.get("adjusted_nodes"),
+            "mean_factor": _f(cal.get("mean_factor")),
         },
-        "factores": {
-            "rango": [FACTOR_MIN, FACTOR_MAX],
-            "aplicados": len(factors),
-            "limitados": sum(1 for n in with_value if n["fue_limitado"]) if with_value else None,
-            "sin_dato_de_limite": len(nodes) - len(with_value),
-            "minimo": min(factors) if factors else None,
-            "maximo": max(factors) if factors else None,
+        "factors": {
+            "range": [FACTOR_MIN, FACTOR_MAX],
+            "applied": len(factors),
+            "clamped": sum(1 for n in with_value if n["was_clamped"]) if with_value else None,
+            "without_clamp_data": len(nodes) - len(with_value),
+            "minimum": min(factors) if factors else None,
+            "maximum": max(factors) if factors else None,
         },
-        "nodos": nodes,
-        "nodos_sin_ubicacion": sum(1 for n in nodes if n["lon"] is None),
+        "nodes": nodes,
+        "nodes_without_location": sum(1 for n in nodes if n["lon"] is None),
         # Compatibility: the 20 with the largest change
-        "top_nodos_cambiados": nodes[:20],
-        "modelo": {
-            "activo_sha256": is_active,
+        "top_changed_nodes": nodes[:20],
+        "model": {
+            "active_sha256": active,
             "base_sha256": base_sha,
-            "candidato_sha256": cal.get("candidato_sha256"),
-            "aprobado_sha256": cal.get("modelo_aprobado_sha256"),
-            "candidato_existe": candidate_exists,
-            "obsoleto": stale,
+            "candidate_sha256": cal.get("candidate_sha256"),
+            "approved_sha256": cal.get("approved_model_sha256"),
+            "candidate_exists": candidate_exists,
+            "is_obsolete": stale,
         },
-        "aprobable": approvable,
-        "requiere_frase": billing_only,
-        "frase_confirmacion": NO_VALIDATION_PHRASE if billing_only else None,
-        "archivo_inp_backup": cal.get("archivo_inp_respaldo_aprobacion") or cal.get("archivo_inp_anterior"),
+        "can_approve": approvable,
+        "requires_phrase": billing_only,
+        "confirmation_phrase": NO_VALIDATION_PHRASE if billing_only else None,
+        "backup_inp_file": cal.get("approval_backup_inp_file") or cal.get("previous_inp_file"),
         "task_id": cal.get("task_id"),
-        "ejecutado_por_usuario": cal.get("ejecutado_por_usuario"),
-        "aprobado_por_usuario": cal.get("aprobado_por_usuario"),
-        "aprobado_en": iso_utc(cal.get("aprobado_en")),
-        "ejecutado_en": iso_utc(cal.get("creado_en")),
-        "completado_en": iso_utc(cal.get("completado_en")),
+        "executed_by_user": cal.get("executed_by_user"),
+        "approved_by_user": cal.get("approved_by_user"),
+        "approved_at": iso_utc(cal.get("approved_at")),
+        "executed_at": iso_utc(cal.get("created_at")),
+        "completed_at": iso_utc(cal.get("completed_at")),
     }
 
 
@@ -402,61 +399,61 @@ def versions(db: Session, network_id: int) -> dict[str, Any]:
 
     from api.tasks.calibration import _get_inp_path, file_sha256
 
-    path = _get_inp_path(network_row["codigo"])
-    is_active = None
+    path = _get_inp_path(network_row["code"])
+    active_model = None
     if path and os.path.exists(path):
-        is_active = {
-            "archivo": os.path.basename(path),
+        active_model = {
+            "file": os.path.basename(path),
             "sha256": file_sha256(path),
-            "modificado_en": datetime.fromtimestamp(os.path.getmtime(path), tz=UTC).isoformat(),
-            "tamano_bytes": os.path.getsize(path),
+            "modified_at": datetime.fromtimestamp(os.path.getmtime(path), tz=UTC).isoformat(),
+            "size_bytes": os.path.getsize(path),
         }
 
     rows = (
         db.execute(
             text("""
-        SELECT c.id, c.approved_at AS aprobado_en, ua.username AS aprobado_por, c.status AS estado,
-               c.inp_base_sha256, c.approved_model_sha256 AS modelo_aprobado_sha256,
-               c.approval_backup_inp_file AS archivo_inp_respaldo_aprobacion,
-               c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.validated_pairs AS pares_validados,
-               c.adjusted_nodes AS nodos_ajustados,
-               c.confirmation_text AS confirmacion_texto, c.period_month AS periodo_mes, c.period_year AS periodo_ano
+        SELECT c.id, c.approved_at, ua.username AS approved_by, c.status,
+               c.inp_base_sha256, c.approved_model_sha256,
+               c.approval_backup_inp_file,
+               c.mae_before, c.mae_after, c.validated_pairs,
+               c.adjusted_nodes,
+               c.confirmation_text, c.period_month, c.period_year
         FROM calibrations c
         LEFT JOIN users ua ON ua.id = c.approved_by
-        WHERE c.network_id = :red AND c.approved_at IS NOT NULL
+        WHERE c.network_id = :network AND c.approved_at IS NOT NULL
         ORDER BY c.approved_at DESC, c.id DESC
     """),
-            {"red": network_row["id"]},
+            {"network": network_row["id"]},
         )
         .mappings()
         .all()
     )
     items = [
         {
-            "calibracion_id": f["id"],
-            "aprobado_en": iso_utc(f["aprobado_en"]),
-            "aprobado_por": f["aprobado_por"],
-            "periodo": f"{f['periodo_mes']}/{f['periodo_ano']}",
-            "sha256_anterior": f["inp_base_sha256"],
-            "sha256": f["modelo_aprobado_sha256"],
-            "respaldo_anterior": documents.name_of(f["archivo_inp_respaldo_aprobacion"])
-            if f["archivo_inp_respaldo_aprobacion"]
+            "calibration_id": f["id"],
+            "approved_at": iso_utc(f["approved_at"]),
+            "approved_by": f["approved_by"],
+            "period": f"{f['period_month']}/{f['period_year']}",
+            "previous_sha256": f["inp_base_sha256"],
+            "sha256": f["approved_model_sha256"],
+            "previous_backup": documents.name_of(f["approval_backup_inp_file"])
+            if f["approval_backup_inp_file"]
             else None,
-            "validado_en_campo": bool(f["pares_validados"]),
-            "sin_validacion_confirmado": f["confirmacion_texto"],
-            "mae_antes": _f(f["mae_antes"]),
-            "mae_despues": _f(f["mae_despues"]),
-            "nodos_ajustados": f["nodos_ajustados"],
-            "es_activo": bool(is_active and f["modelo_aprobado_sha256"] == is_active["sha256"]),
+            "field_validated": bool(f["validated_pairs"]),
+            "confirmed_without_validation": f["confirmation_text"],
+            "mae_before": _f(f["mae_before"]),
+            "mae_after": _f(f["mae_after"]),
+            "adjusted_nodes": f["adjusted_nodes"],
+            "is_active": bool(active_model and f["approved_model_sha256"] == active_model["sha256"]),
         }
         for f in rows
     ]
     return {
-        "red": {"id": network_row["id"], "codigo": network_row["codigo"], "nombre": network_row["nombre"]},
-        "activo": is_active,
-        "activo_desde_calibracion": next((v["calibracion_id"] for v in items if v["es_activo"]), None),
-        "versiones": items,
-        "nota": (
+        "network": {"id": network_row["id"], "code": network_row["code"], "name": network_row["name"]},
+        "active_model": active_model,
+        "active_since_calibration": next((v["calibration_id"] for v in items if v["is_active"]), None),
+        "versions": items,
+        "note": (
             "Versiones registradas por aprobación de calibraciones. Una importación o carga manual del modelo "
             "no queda en esta lista hasta F11 (repositorio de modelos)."
         ),
@@ -473,7 +470,7 @@ def approve(
     """Promotes the candidate to active model and enqueues the interactive re-simulation.
 
     The rejections of ``approve_calibration`` (404, 409, 422) are returned with their code. If
-    the broker does not answer, the approval is already recorded and ``simulacion_task_id`` is
+    the broker does not answer, the approval is already recorded and ``simulation_task_id`` is
     None.
     """
     from api.tasks.calibration import ApprovalError, approve_calibration
@@ -492,9 +489,9 @@ def approve(
 
     try:
         network_id = db.execute(
-            text("SELECT network_id AS red_id FROM calibrations WHERE id = :id"), {"id": calibration_id}
+            text("SELECT network_id FROM calibrations WHERE id = :id"), {"id": calibration_id}
         ).scalar_one()
-        result["simulacion_task_id"] = enqueue(
+        result["simulation_task_id"] = enqueue(
             db,
             "tasks.simulation_tasks.simulate_network_interactive",
             kind="simulacion",
@@ -504,6 +501,6 @@ def approve(
         )
     except Exception as exc:  # broker down: the approval is already recorded
         logger.warning("No se pudo encolar la re-simulación tras aprobar %s: %s", calibration_id, exc, exc_info=True)
-        result["simulacion_task_id"] = None
+        result["simulation_task_id"] = None
     logger.info("Calibración %d aprobada por %s", calibration_id, user.get("username"))
     return result

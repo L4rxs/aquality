@@ -53,7 +53,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 - En producción (`docker-compose.prod.yml`), **solo Caddy expone los puertos 80 y 443** con TLS automático (Let's Encrypt) y cabeceras defensivas (`Strict-Transport-Security`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, eliminación de cabecera `Server`).
 - PostgreSQL, Valkey/Redis, Martin, SeaweedFS y los workers permanecen exclusivamente en la red interna de contenedores (sin exposición directa al exterior).
-- Las teselas vectoriales de Martin (`/tiles/*`) no se exponen de forma abierta: Caddy valida cada solicitud con `forward_auth` contra `/api/v1/auth/teselas`, verificando sesión activa y pertenencia de la red/organización solicitada antes de reenviar la petición a Martin.
+- Las teselas vectoriales de Martin (`/tiles/*`) no se exponen de forma abierta: Caddy valida cada solicitud con `forward_auth` contra `/api/v1/auth/tiles`, verificando sesión activa y pertenencia de la red/organización solicitada antes de reenviar la petición a Martin.
 
 #### C. Identidad, sesiones y control de acceso por rol (RBAC)
 
@@ -63,7 +63,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 - Los usuarios de una organización inactiva reciben `401 Unauthorized`, también al renovar la sesión.
 - Cada `admin` ve y levanta solo los bloqueos de acceso de las cuentas de su organización. Los bloqueos por IP solo se gestionan si la instalación tiene una única organización.
 - El WebSocket de telecontrol comprueba sesión, rol y red al abrir y en cada envío: si el usuario pierde el acceso, la conexión se cierra.
-- Documentación interactiva (`/docs`, `/redoc`, `/openapi.json`) y endpoints administrativos (`/accesos`) restringidos estrictamente al rol `admin`.
+- Documentación interactiva (`/docs`, `/redoc`, `/openapi.json`) y endpoints administrativos (`/access-logs`) restringidos estrictamente al rol `admin`.
 
 #### D. Integridad documental y trazabilidad profesional
 
@@ -80,7 +80,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 ### 2.3 Reglas uniformes de superficies de entrada
 
-1. **Autorización obligatoria en toda superficie que cruza frontera.** Solo son públicas las rutas explícitamente declaradas: `/health`, `/auth/login`, `/auditoria/verificar/{huella}` (verificación de autenticidad por huella) y `POST /visitas/enlace` (exclusivamente con un token vigente de un plan de visita).
+1. **Autorización obligatoria en toda superficie que cruza frontera.** Solo son públicas las rutas explícitamente declaradas: `/health`, `/auth/login`, `/audits/verify/{fingerprint}` y `/auditoria/verificar/{huella}` (verificación de autenticidad por huella; la segunda es la dirección impresa en los códigos QR) y `POST /visits/link` (exclusivamente con un token vigente de un plan de visita).
 2. **Fallar cerrado por defecto.** Tanto RLS (`CERRADO`) como `forward_auth` en Caddy y las validaciones de archivos `.inp`/CSV rechazan cualquier entrada sin contexto o fuera de contrato.
 3. **Los identificadores no sustituyen la autorización.** Conocer el UUID/ID de una tarea de Celery, un dictamen, una red o una visita no otorga acceso si no pasa las políticas de organización y rol.
 4. **Separación entre operación de infraestructura y clientes.** Las herramientas de observabilidad del servidor, como Grafana, son para quien opera la instalación y no deben exponerse a clientes finales: ven los datos de **todas** las organizaciones. Hoy la fuente de datos general de Grafana todavía se conecta con el usuario de la aplicación; la fase `E0c` del plan maestro la pasa a un usuario de solo lectura.
@@ -119,7 +119,7 @@ Recomendaciones obligatorias antes de poner Aquality en producción:
 - **Superficie mínima de red:** Valkey no tiene contraseña y la API confía en las cabeceras de proxy que recibe, así que **nunca** se deben publicar sus puertos (la fase `E0b` del plan maestro cierra ambos puntos). Mantener únicamente los puertos `80` y `443` de Caddy expuestos al exterior; restringir los subdominios administrativos (`caddy/admin/*.caddy`, Grafana, Uptime Kuma) mediante `BasicAuth`, lista de IPs o VPN.
 - **Respaldos cifrados y verificados:** programar `scripts/respaldo.sh` (cifrado con `age` y manifiesto SHA-256) y validar periódicamente la recuperación con `scripts/prueba_restauracion.sh` (ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md)).
 - **Almacenamiento con retención:** habilitar bloqueo de retención (WORM / Object Lock) en SeaweedFS, AWS S3 o Azure Blob para los dictámenes y reportes firmados.
-- **Verificación tras despliegue:** ejecutar `scripts/humo_produccion.sh` tras cada actualización y revisar periódicamente `bitacora_accesos` desde `/accesos`.
+- **Verificación tras despliegue:** ejecutar `scripts/humo_produccion.sh` tras cada actualización y revisar periódicamente `bitacora_accesos` desde `/access-logs`.
 - **Control de cambios del modelo:** validar que el hash de `epanet/modelos/*/red_activa.inp` nunca cambie fuera del flujo oficial de aprobación.
 
 ---

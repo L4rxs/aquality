@@ -3,12 +3,12 @@
 
 import React from "react";
 import TopBar from "@/components/layout/TopBar";
-import { useOverviewDashboard, useSeriesSimulacion } from "@/hooks/useOverviewDashboard";
-import { useAlertasActivas } from "@/hooks/useAlertasActivas";
-import AlertasAgrupadas from "./components/AlertasAgrupadas";
-import { useAnomalias } from "@/hooks/useAnomalias";
-import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoRed, useRedes } from "@/hooks/useRedes";
+import { useOverviewDashboard, useSimulationSeries } from "@/hooks/useOverviewDashboard";
+import { useActiveAlerts } from "@/hooks/useActiveAlerts";
+import GroupedAlerts from "./components/GroupedAlerts";
+import { useAnomalies } from "@/hooks/useAnomalies";
+import { useWaterBalance } from "@/hooks/useWaterBalance";
+import { useNetworkCode, useNetworks } from "@/hooks/useNetworks";
 import { useTimeline } from "@/hooks/useTimeline";
 import Link from "next/link";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
@@ -17,26 +17,26 @@ import { NetworkVariables, SectorLosses } from "./components/NetworkVariables";
 import { TwinStatus, ShiftActions } from "./components/TwinStatus";
 import EventTape from "./components/EventTape";
 
-// Bloque de carga con la forma del contenido que va a aparecer.
+// Loading block with the shape of the content that is about to appear.
 function SkeletonPanel({ className = "" }: { className?: string }) {
   return <div className={`esqueleto rounded-lg ${className}`} aria-hidden />;
 }
 
 /**
- * Centro de operaciones: lo primero que ve el operador al empezar el turno.
- * Orden de lectura: qué atender (cola de alarmas), cómo está la red (variables
- * y sectores), si se puede confiar en el gemelo (estado) y qué pasó hoy (cinta).
+ * Operations centre: the first thing the operator sees when the shift starts. Reading order: what
+ * to attend to (alarm queue), how the network is (variables and sectors), whether the twin can be
+ * trusted (status) and what happened today (tape).
  */
 export default function OverviewDashboard() {
   const networkId = useActiveNetworkId();
-  const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useRedes();
+  const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useNetworks();
   const { data, isLoading, refetch } = useOverviewDashboard(networkId);
-  const { data: anomalias } = useAnomalias(networkId);
-  const redCodigo = useCodigoRed(networkId);
-  const { data: balance } = useBalanceHidrico(redCodigo);
-  const { data: eventos } = useTimeline(networkId);
-  const { data: series } = useSeriesSimulacion(networkId);
-  const { data: alertas, isLoading: cargandoAlertas } = useAlertasActivas(networkId);
+  const { data: anomalies } = useAnomalies(networkId);
+  const networkCode = useNetworkCode(networkId);
+  const { data: balance } = useWaterBalance(networkCode);
+  const { data: events } = useTimeline(networkId);
+  const { data: series } = useSimulationSeries(networkId);
+  const { data: alerts, isLoading: loadingAlerts } = useActiveAlerts(networkId);
 
   return (
     <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-[15px] text-fg">
@@ -54,7 +54,7 @@ export default function OverviewDashboard() {
             <h1 className="text-lg font-bold">Aún no hay redes cargadas</h1>
             <p className="mt-1.5 text-fg-muted">Añada la primera red hidráulica para ver aquí su estado.</p>
             <Link
-              href="/anadir-red"
+              href="/add-network"
               className="mt-4 inline-flex h-11 items-center rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
             >
               Añadir red hidráulica
@@ -79,7 +79,7 @@ export default function OverviewDashboard() {
         </main>
       ) : (
         <main className="entrada-suave flex flex-1 flex-col gap-3.5 p-3.5 lg:px-5">
-          {data.sin_datos && (
+          {data.no_data && (
             <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
               <span aria-hidden>▲ </span>
               Esta red aún no tiene resultados. Importa mediciones o ejecuta una simulación para poblar el tablero.
@@ -88,15 +88,15 @@ export default function OverviewDashboard() {
 
           <div className="flex flex-1 flex-wrap items-stretch gap-3.5">
             <div className="flex min-w-0 flex-[1.25_1_460px] flex-col gap-3.5">
-              <AlertasAgrupadas alertas={alertas} networkId={networkId} cargando={cargandoAlertas} />
+              <GroupedAlerts alerts={alerts} networkId={networkId} loading={loadingAlerts} />
               <div className="flex min-h-0 flex-1 flex-col [&>section]:flex-1">
-                <AlarmQueue anomalias={anomalias ?? []} networkId={networkId} />
+                <AlarmQueue anomalies={anomalies ?? []} networkId={networkId} />
               </div>
             </div>
 
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
               <NetworkVariables data={data} series={series} />
-              <SectorLosses sectores={balance?.sectores} />
+              <SectorLosses sectors={balance?.sectors} />
             </div>
 
             <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-3.5">
@@ -107,7 +107,7 @@ export default function OverviewDashboard() {
         </main>
       )}
 
-      <EventTape anomalias={anomalias ?? []} eventos={eventos ?? []} />
+      <EventTape anomalies={anomalies ?? []} events={events ?? []} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -27,6 +28,34 @@ from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_for
+from tests.english_api import PRINTED_VERIFICATION_PATH, spanish_keys
+
+
+def _check_language(response: httpx.Response) -> None:
+    if not response.request.url.path.startswith("/api/"):
+        return
+    if response.request.url.path.startswith(PRINTED_VERIFICATION_PATH.split("{", 1)[0]):
+        return  # address printed in delivered PDFs: its answer is frozen with Spanish keys (test_f27_signature)
+    if "json" not in response.headers.get("content-type", "") or not response.read():
+        return
+    if found := sorted(set(spanish_keys(response.json()))):
+        request = response.request
+        raise AssertionError(f"{request.method} {request.url.path} responde con claves en español: {found[:10]}")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def english_api_responses():
+    """E0i4: every JSON response any test receives has its keys in English."""
+    original = TestClient.send
+
+    def send(self, request, **options):
+        response = original(self, request, **options)
+        _check_language(response)
+        return response
+
+    TestClient.send = send
+    yield
+    TestClient.send = original
 
 
 @pytest.fixture(scope="session")
@@ -81,14 +110,14 @@ def admin_token(client):
         db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
-            VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
+            VALUES (:role_id, :user, :email, :name, :pwd, TRUE)
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
-                "rol_id": role_id,
+                "role_id": role_id,
                 "user": test_user,
                 "email": "test@admin.local",
-                "nombre": "Test Admin 7.5",
+                "name": "Test Admin 7.5",
                 "pwd": hash_password(test_pass),
             },
         )
@@ -221,8 +250,8 @@ def temporary_storage(tmp_path, monkeypatch):
     storage_mod.reset()
     with SessionLocal() as s:
         maximum = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM model_versions")).scalar_one()
-        previous_items = dict(s.execute(text("SELECT id, model_version_id AS modelo_version_id FROM networks")).all())
-        keys = [r[0] for r in s.execute(text("SELECT DISTINCT object_key AS clave_objeto FROM model_versions"))]
+        previous_items = dict(s.execute(text("SELECT id, model_version_id FROM networks")).all())
+        keys = [r[0] for r in s.execute(text("SELECT DISTINCT object_key FROM model_versions"))]
     source = storage_mod.storage()
     objects = {c: source.read(c) for c in keys if source.exists(c)}
     root = tmp_path / "almacen"

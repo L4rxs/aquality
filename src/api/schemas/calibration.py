@@ -7,44 +7,44 @@ from pydantic import BaseModel, Field
 class UploadResponse(BaseModel):
     """Respuesta al recibir CSV de facturación."""
 
-    mensaje: str
-    archivo: str
-    registros: int
-    red: str
-    proximo_paso: str
-    nota: str
+    message: str
+    file: str
+    records: int
+    network: str
+    next_step: str
+    note: str
 
 
 class CalibrationSummary(BaseModel):
     """Item en el historial de calibraciones."""
 
     id: int
-    red_id: int
-    periodo: str  # "MM/AAAA"
-    nodos_ajustados: int | None = None
-    mae_antes: float | None = None
-    mae_despues: float | None = None
-    mejora_mae: str | None = None
-    estado: str  # "exitoso" | "sospechoso" | "en_proceso"
-    ejecutado_por: int | None = None
-    fecha: str | None = None
+    network_id: int
+    period: str  # "MM/AAAA"
+    adjusted_nodes: int | None = None
+    mae_before: float | None = None
+    mae_after: float | None = None
+    mae_improvement: str | None = None
+    status: str  # "exitoso" | "sospechoso" | "en_proceso"
+    executed_by: int | None = None
+    date: str | None = None
 
 
 class ApproveRequest(BaseModel):
     """Aprobación manual del candidato calibrado."""
 
-    confirmar_sin_validacion: bool = Field(
+    confirm_without_validation: bool = Field(
         False,
         description=(
             "Obligatorio en true para aprobar una calibración 'calibrado_solo_facturacion' "
             "(sin mediciones de campo que la respalden)."
         ),
     )
-    confirmacion_texto: str | None = Field(
+    confirmation_text: str | None = Field(
         None,
         max_length=200,
         description=(
             "F6: frase escrita por quien aprueba un candidato sin validación de campo. "
-            "Si llega, debe ser exactamente la de `frase_confirmacion` del detalle."
+            "Si llega, debe ser exactamente la de `confirmation_phrase` del detalle."
         ),
     )

@@ -160,7 +160,7 @@ def sketch(lines: list[list[list[float]]], points: list[dict[str, Any]], width: 
             String(
                 x,
                 y - 2.8,
-                str(p["numero"]),
+                str(p["number"]),
                 textAnchor="middle",
                 fontName="Helvetica-Bold",
                 fontSize=7,
@@ -199,7 +199,7 @@ def generate_plan_pdf(
         rightMargin=1.4 * cm,
         topMargin=1.2 * cm,
         bottomMargin=1.6 * cm,
-        title=_t(f"Plan de visita {plan['id']} - {plan['nombre']}"),
+        title=_t(f"Plan de visita {plan['id']} - {plan['name']}"),
         author="AQUALITY",
     )
     estimate = getSampleStyleSheet()
@@ -210,35 +210,35 @@ def generate_plan_pdf(
     peq = ParagraphStyle("peq", parent=p, fontSize=7, leading=9, textColor=GREY)
     cell = ParagraphStyle("celda", parent=p, fontSize=CELL_SIZE, leading=CELL_SIZE + 1.6)
     el = []
-    sim = plan["simulacion"]
-    el.append(Paragraph(_t(f"Plan de visita de campo: {plan['nombre']}"), h1))
+    sim = plan["simulation"]
+    el.append(Paragraph(_t(f"Plan de visita de campo: {plan['name']}"), h1))
     el.append(
         Paragraph(
             _t(
-                f"Red: {plan['red']['nombre']} - Visita prevista: {_date(plan['fecha_visita'])} (hora de Colombia) - "
-                f"{len(plan['puntos'])} puntos - Plan {plan['id']}, generado el "
+                f"Red: {plan['network']['name']} - Visita prevista: {_date(plan['visit_date'])} (hora de Colombia) - "
+                f"{len(plan['points'])} puntos - Plan {plan['id']}, generado el "
                 f"{datetime.now(TZ).strftime('%d-%m-%Y %H:%M')} por {generated_by}"
             ),
             p,
         )
     )
-    if plan["red"].get("es_demostracion"):
+    if plan["network"].get("is_demo"):
         el.append(Paragraph(_t(DEMO_NOTICE), p))
-    if plan.get("notas"):
-        el.append(Paragraph(_t(f"Indicaciones: {plan['notas']}"), p))
-    if sim["vigente"]:
+    if plan.get("notes"):
+        el.append(Paragraph(_t(f"Indicaciones: {plan['notes']}"), p))
+    if sim["is_current"]:
         sim_note = (
-            f"Presión esperada: simulación del modelo activo a las {sim['hora']:02d}:00 (hora del patrón del "
+            f"Presión esperada: simulación del modelo activo a las {sim['hour']:02d}:00 (hora del patrón del "
             "modelo) y banda p05-p95 Monte Carlo a esa hora. Es una simulación, no una medición: anote "
             "siempre lo que marque el instrumento."
         )
     else:
-        sim_note = f"Presión esperada: {sim['motivo'] or NO_SIMULATION}"
+        sim_note = f"Presión esperada: {sim['reason'] or NO_SIMULATION}"
     el.append(Paragraph(_t(sim_note), peq))
     el.append(Spacer(1, 6))
 
     usable_width = PAGE_SIZE[0] - 2.8 * cm
-    el.append(sketch(lines, plan["puntos"], usable_width, 6.4 * cm))
+    el.append(sketch(lines, plan["points"], usable_width, 6.4 * cm))
     el.append(
         Paragraph(
             _t("Croquis esquemático: la red y los puntos numerados según sus coordenadas WGS84, sin mapa de fondo."),
@@ -269,17 +269,17 @@ def generate_plan_pdf(
     # No header is wider than its column (ReportLab would break the word).
     widths = [0.7, 3.4, 2.5, 2.5, 2.0, 1.8, 2.2, 2.0, 1.7, 8.1]
     node_width = widths[1] * cm - CELL_PADDING
-    for x in plan["puntos"]:
-        if x["presion_esperada_mca"] is not None:
-            expected = f"{_num(x['presion_esperada_mca'], 1)} mca"
-            band = f"{_num(x['banda_min_mca'], 1)} - {_num(x['banda_max_mca'], 1)}"
+    for x in plan["points"]:
+        if x["expected_pressure_mwc"] is not None:
+            expected = f"{_num(x['expected_pressure_mwc'], 1)} mca"
+            band = f"{_num(x['band_min_mwc'], 1)} - {_num(x['band_max_mwc'], 1)}"
         else:
             expected, band = NO_SIMULATION, "-"
         coord = f"{x['lat']:.6f},<br/>{x['lon']:.6f}" if x["lat"] is not None else "Sin ubicación"
         # Reasons already without repeats and consistent with the row's band (services.visits.point_reasons); printed
         # in full. F24d (D-M2b-1): the alerts, grouped by type with their count.
-        reason = "<br/>".join(_t(m.get("texto", "")) for m in group_reasons(x["motivos"])) or "Agregado a mano"
-        node_lines, node_size = fit_identifier(x["nodo_id"], node_width)
+        reason = "<br/>".join(_t(m.get("texto", "")) for m in group_reasons(x["reasons"])) or "Agregado a mano"
+        node_lines, node_size = fit_identifier(x["node_id"], node_width)
         node = "<br/>".join(_t(ln) for ln in node_lines)
         node_style = (
             cell
@@ -288,13 +288,13 @@ def generate_plan_pdf(
         )
         rows.append(
             [
-                str(x["numero"]),
+                str(x["number"]),
                 Paragraph(node, node_style),
                 Paragraph(coord, cell),
-                Paragraph(_t(x["acceso"] or "Sin indicación"), cell),
+                Paragraph(_t(x["access"] or "Sin indicación"), cell),
                 Paragraph(_t(expected), cell),
                 Paragraph(_t(band), cell),
-                Paragraph(_t(x["instrumento"]), cell),
+                Paragraph(_t(x["instrument"]), cell),
                 "",
                 "",
                 Paragraph(reason, cell),
@@ -333,7 +333,7 @@ def generate_plan_pdf(
             ),
             cell,
         ),
-        Paragraph(_t(f"Vence el {_date(link['vence_en'])}. La oficina puede revocarlo en cualquier momento."), cell),
+        Paragraph(_t(f"Vence el {_date(link['expires_at'])}. La oficina puede revocarlo en cualquier momento."), cell),
         Paragraph(_t("Las lecturas se registran en /campo contra este plan (o las transcribe la oficina)."), cell),
         Paragraph(_t("Responsable de la cuadrilla: ______________________   Firma: ______________"), cell),
     ]
@@ -351,9 +351,9 @@ def generate_plan_pdf(
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(GREY)
-        demo = " (red de demostración)" if plan["red"].get("es_demostracion") else ""
+        demo = " (red de demostración)" if plan["network"].get("is_demo") else ""
         canvas.drawString(
-            1.4 * cm, 0.9 * cm, _t(f"AQUALITY - Plan de visita {plan['id']} - {plan['red']['nombre']}{demo}")
+            1.4 * cm, 0.9 * cm, _t(f"AQUALITY - Plan de visita {plan['id']} - {plan['network']['name']}{demo}")
         )
         canvas.drawRightString(PAGE_SIZE[0] - 1.4 * cm, 0.9 * cm, f"Página {d.page}")
         canvas.restoreState()

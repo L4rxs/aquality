@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { currentShift } from "./shift";
 
-// Hora de Colombia = UTC − 5
+// Colombia time = UTC − 5
 test.each([
   ["2026-12-22T10:59:59Z", "Turno de la noche"],
   ["2026-12-22T11:00:00Z", "Turno de la mañana"],

@@ -2,13 +2,13 @@
 """
 Professional profile of the engineer who signs (F27).
 
-GET  /perfil-profesional                      the user's profile and the purpose they accept
-PUT  /perfil-profesional                      creates or updates it (back to pending validation)
-GET  /perfil-profesional/todos                admin: every profile and those that expire soon
-POST /perfil-profesional/{id}/validacion      admin: validates or rejects (never their own)
-POST /perfil-profesional/{id}/activacion      admin: deactivates (with a reason) or reactivates (F27b)
-GET  /perfil-profesional/{id}/certificado     owner or admin
-GET  /perfil-profesional/{id}/firma           owner or admin
+GET  /professional-profile                      the user's profile and the purpose they accept
+PUT  /professional-profile                      creates or updates it (back to pending validation)
+GET  /professional-profile/all                admin: every profile and those that expire soon
+POST /professional-profile/{id}/validation      admin: validates or rejects (never their own)
+POST /professional-profile/{id}/activation      admin: deactivates (with a reason) or reactivates (F27b)
+GET  /professional-profile/{id}/certificate     owner or admin
+GET  /professional-profile/{id}/signature           owner or admin
 
 Personal data (Law 1581 of 2012): the log only stores identifiers.
 """
@@ -27,41 +27,41 @@ from api.core.security import require_role, user_role
 from api.deps import get_db
 from api.services import professional_profile as service
 
-router = APIRouter(prefix="/perfil-profesional", tags=["Perfil profesional y firma"])
+router = APIRouter(prefix="/professional-profile", tags=["Perfil profesional y firma"])
 
 PROFILE_ROLES = ["admin", "ingeniero"]
 
 
 class ValidationIn(BaseModel):
-    aprobar: bool
-    motivo: str | None = Field(None, max_length=500)
+    approve: bool
+    reason: str | None = Field(None, max_length=500)
 
 
 class ActivationIn(BaseModel):
-    activo: bool
-    motivo: str | None = Field(None, max_length=500)
+    is_active: bool
+    reason: str | None = Field(None, max_length=500)
 
 
 @router.get("", response_model=None, summary="Mi Perfil")
 def my_profile(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> dict[str, Any]:
-    """Perfil profesional del usuario actual (o ``perfil: null``) y el texto de finalidad."""
+    """Perfil profesional del usuario actual (o ``profile: null``) y el texto de finalidad."""
     return service.get(db, current_user["id"])
 
 
 @router.put("", response_model=None, summary="Guardar Perfil")
 async def save_profile(
     request: Request,
-    nombre_completo: str = Form(..., min_length=5, max_length=200),
-    profesion: str = Form(..., min_length=3, max_length=120),
-    matricula: str = Form(..., min_length=3, max_length=40),
-    matricula_expedida: date = Form(...),
-    certificado_expedido: date | None = Form(None),
-    certificado_vence: date | None = Form(None),
-    acepto_tratamiento: bool = Form(False),
-    certificado: UploadFile | None = File(None),
-    firma: UploadFile | None = File(None),
+    full_name: str = Form(..., min_length=5, max_length=200),
+    profession: str = Form(..., min_length=3, max_length=120),
+    license_number: str = Form(..., min_length=3, max_length=40),
+    license_issued_on: date = Form(...),
+    certificate_issued_on: date | None = Form(None),
+    certificate_expires_on: date | None = Form(None),
+    accepts_data_processing: bool = Form(False),
+    certificate: UploadFile | None = File(None),
+    signature: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(PROFILE_ROLES)),
 ) -> dict[str, Any]:
@@ -70,30 +70,30 @@ async def save_profile(
         db,
         current_user["id"],
         {
-            "nombre_completo": nombre_completo,
-            "profesion": profesion,
-            "matricula": matricula,
-            "matricula_expedida": matricula_expedida,
-            "certificado_expedido": certificado_expedido,
-            "certificado_vence": certificado_vence,
-            "acepto_tratamiento": acepto_tratamiento,
+            "full_name": full_name,
+            "profession": profession,
+            "license_number": license_number,
+            "license_issued_on": license_issued_on,
+            "certificate_issued_on": certificate_issued_on,
+            "certificate_expires_on": certificate_expires_on,
+            "accepts_data_processing": accepts_data_processing,
         },
-        await certificado.read() if certificado else None,
-        await firma.read() if firma else None,
+        await certificate.read() if certificate else None,
+        await signature.read() if signature else None,
     )
     access_log.register(access_log.PROFILE_SAVED, request=request, user=current_user, detail={"perfil_id": p["id"]})
     return p
 
 
-@router.get("/todos", response_model=None, summary="Todos")
+@router.get("/all", response_model=None, summary="Todos")
 def all_items(db: Session = Depends(get_db), current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """Admin: todos los perfiles (pendientes primero) y los certificados por vencer o vencidos."""
-    return {**service.list_items(db), "por_vencer": service.expiring(db)}
+    return {**service.list_items(db), "expiring": service.expiring(db)}
 
 
-@router.post("/{perfil_id}/validacion", response_model=None, summary="Validar")
+@router.post("/{profile_id}/validation", response_model=None, summary="Validar")
 def validate(
-    perfil_id: int,
+    profile_id: int,
     body: ValidationIn,
     request: Request,
     db: Session = Depends(get_db),
@@ -104,7 +104,7 @@ def validate(
     F27b: el intento fallido (validarse a sí mismo incluido) queda en la bitácora con su motivo.
     """
     try:
-        p = service.validate(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
+        p = service.validate(db, profile_id, current_user["id"], body.approve, body.reason)
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -112,33 +112,33 @@ def validate(
             request=request,
             user=current_user,
             success=False,
-            detail={"perfil_id": perfil_id, "aprobar": body.aprobar, "estado_http": e.status, "motivo": e.detail},
+            detail={"perfil_id": profile_id, "aprobar": body.approve, "estado_http": e.status, "motivo": e.detail},
         )
         raise
     access_log.register(
-        access_log.PROFILE_VALIDATED if body.aprobar else access_log.PROFILE_REJECTED,
+        access_log.PROFILE_VALIDATED if body.approve else access_log.PROFILE_REJECTED,
         request=request,
         user=current_user,
-        detail={"perfil_id": perfil_id},
+        detail={"perfil_id": profile_id},
     )
     return p
 
 
-@router.post("/{perfil_id}/activacion", response_model=None, summary="Activacion")
+@router.post("/{profile_id}/activation", response_model=None, summary="Activacion")
 def activation(
-    perfil_id: int,
+    profile_id: int,
     body: ActivationIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
 ) -> dict[str, Any]:
     """Admin: desactiva (con motivo) o reactiva un perfil; los documentos firmados se conservan."""
-    p = service.set_active(db, perfil_id, current_user["id"], body.activo, body.motivo)
+    p = service.set_active(db, profile_id, current_user["id"], body.is_active, body.reason)
     access_log.register(
-        access_log.PROFILE_REACTIVATED if body.activo else access_log.PROFILE_DEACTIVATED,
+        access_log.PROFILE_REACTIVATED if body.is_active else access_log.PROFILE_DEACTIVATED,
         request=request,
         user=current_user,
-        detail={"perfil_id": perfil_id},
+        detail={"perfil_id": profile_id},
     )
     return p
 
@@ -152,17 +152,17 @@ def _file(db: Session, profile_id: int, which: Literal["certificado", "firma"], 
     )
 
 
-@router.get("/{perfil_id}/certificado", summary="Certificado")
+@router.get("/{profile_id}/certificate", summary="Certificado")
 def certificate(
-    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
+    profile_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> Response:
     """Certificado de vigencia (PDF): solo el titular o un admin."""
-    return _file(db, perfil_id, "certificado", current_user)
+    return _file(db, profile_id, "certificado", current_user)
 
 
-@router.get("/{perfil_id}/firma", summary="Firma Escaneada")
+@router.get("/{profile_id}/signature", summary="Firma Escaneada")
 def scanned_signature(
-    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
+    profile_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> Response:
     """Firma escaneada: solo el titular o un admin."""
-    return _file(db, perfil_id, "firma", current_user)
+    return _file(db, profile_id, "firma", current_user)

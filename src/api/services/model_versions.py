@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 
 from api.core import rls
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 from api.services import documents
 from api.services.storage import storage
 
@@ -84,16 +85,16 @@ class ModelVersion:
         """Representation for the API."""
         return {
             "id": self.id,
-            "red_id": self.network_id,
-            "numero": self.number,
+            "network_id": self.network_id,
+            "number": self.number,
             "sha256": self.sha256,
-            "padre_id": self.parent_id,
-            "origen": self.source,
-            "aprobado_por": self.approved_by,
-            "calibracion_id": self.calibration_id,
-            "tamano_bytes": self.size_bytes,
-            "creado_en": self.created_at.isoformat(),
-            "metricas": self.metrics,
+            "parent_id": self.parent_id,
+            "origin": self.source,
+            "approved_by": self.approved_by,
+            "calibration_id": self.calibration_id,
+            "size_bytes": self.size_bytes,
+            "created_at": self.created_at.isoformat(),
+            "metrics": to_api(self.metrics),
         }
 
 
@@ -148,7 +149,7 @@ class ModelStore:
     def _network_and_organization(self, network: int | str, lock_out: bool = False) -> tuple[int, str, int | None, int]:
         field = "id" if isinstance(network, int) else "code"
         sql = (
-            "SELECT id, code AS codigo, model_version_id AS modelo_version_id, organization_id AS organizacion_id "  # noqa: S608
+            "SELECT id, code, model_version_id, organization_id "  # noqa: S608
             f"FROM networks WHERE {field} = :r"
         )
         if lock_out:
@@ -190,9 +191,7 @@ class ModelStore:
         keys = [model_key(sha256, org)] if org is not None else []
         if org is None and self.db is not None:  # without a session: only the storage
             registered_items = self.db.execute(
-                text(
-                    "SELECT DISTINCT object_key AS clave_objeto FROM model_versions WHERE sha256 = :s ORDER BY object_key"
-                ),
+                text("SELECT DISTINCT object_key FROM model_versions WHERE sha256 = :s ORDER BY object_key"),
                 {"s": sha256},
             ).scalars()
             keys.extend(str(c).removeprefix("obj:") for c in registered_items if c)
@@ -307,7 +306,7 @@ class ModelStore:
         sha = documents.sha256_bytes(content)
         cal = self.db.execute(
             text("""
-            SELECT id, approved_by AS aprobado_por FROM calibrations
+            SELECT id, approved_by FROM calibrations
              WHERE network_id = :r AND status = 'aprobado' AND approved_model_sha256 = :s
              ORDER BY approved_at DESC NULLS LAST, id DESC LIMIT 1
         """),
@@ -355,7 +354,5 @@ def active_path_in(db: Database, code: str) -> Path:
 
 def active_version_id(db: Database, network_id: int) -> int | None:
     """Id of the active version of the network's model (None if it has none)."""
-    v = db.execute(
-        text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": network_id}
-    ).scalar()
+    v = db.execute(text("SELECT model_version_id FROM networks WHERE id = :r"), {"r": network_id}).scalar()
     return int(v) if v is not None else None

@@ -1,29 +1,29 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import BarraProgreso, { type ProgresoTarea } from "@/components/estado/BarraProgreso";
+import ProgressBar, { type TaskProgress } from "@/components/status/ProgressBar";
 import React, { useMemo } from "react";
 import { Check, Layers } from "lucide-react";
-import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
+import type { ClosedElement, ShutdownNodeStatus, ShutdownPhase, ShutdownNode, ShutdownResult } from "@/hooks/useShutdownAnalysis";
 import { fmtInt, fmtNum } from "@/lib/format";
-import ErrorConReintento from "@/components/ErrorConReintento";
-import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import ErrorWithRetry from "@/components/ErrorWithRetry";
+import { BusyInline } from "@/components/status/Busy";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;
-  fase: FaseCierre;
-  progreso?: ProgresoTarea;
+  phase: ShutdownPhase;
+  progress?: TaskProgress;
   error: string | null;
-  resultado: ResultadoCierre | null;
-  confirmados: Set<string>;
-  onToggleConfirmado: (id: string) => void;
-  /** Reintentar tras un error (paso 0 de F10a). */
-  onReintentar?: () => void;
+  result: ShutdownResult | null;
+  confirmed: Set<string>;
+  onToggleConfirmed: (id: string) => void;
+  /** Retry after an error (step 0 of F10a). */
+  onRetry?: () => void;
 };
 
-// Orden y rótulo de los nodos que cambian con el cierre (lo demás no se lista)
-const LISTADOS: EstadoNodoCierre[] = ["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"];
-const ROTULO: Record<EstadoNodoCierre, string> = {
+// Order and label of the nodes that change with the shutdown (the rest are not listed)
+const LISTED: ShutdownNodeStatus[] = ["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"];
+const LABEL: Record<ShutdownNodeStatus, string> = {
   sin_servicio: "Sin servicio",
   bajo_minimo: "Bajo el mínimo",
   empeora_bajo_minimo: "Ya bajo el mínimo, empeora",
@@ -32,75 +32,75 @@ const ROTULO: Record<EstadoNodoCierre, string> = {
   sin_cambio: "Sin cambio",
   fuente: "Fuente",
 };
-const TIPO_ELEMENTO: Record<ElementoCerrado["tipo"], string> = {
+const ELEMENT_TYPE: Record<ClosedElement["type"], string> = {
   tuberia: "Tubería",
   valvula: "Válvula",
   bomba: "Bomba",
 };
 
 /**
- * ■ alarma (sin servicio) · ▲ advertencia (bajo el mínimo, o ya bajo él y
- * empeora más que el umbral de caída) · resto neutro (DESIGN.md).
+ * ■ alarm (without service) · ▲ warning (below the minimum, or already below it and worsening more
+ * than the drop threshold) · the rest neutral (DESIGN.md).
  */
-function Estado({ nodo }: { nodo: NodoCierre }) {
-  const { estado } = nodo;
-  if (estado === "sin_servicio") {
+function Status({ node }: { node: ShutdownNode }) {
+  const { status } = node;
+  if (status === "sin_servicio") {
     return (
       <span
         className="font-bold text-status-alarm"
-        title={nodo.motivo_estado === "presion_nula" ? "Presión ≤ 0 mca con el cierre" : "Sin camino a una fuente"}
+        title={node.status_reason === "presion_nula" ? "Presión ≤ 0 mca con el cierre" : "Sin camino a una fuente"}
       >
-        ■ {ROTULO[estado]}
+        ■ {LABEL[status]}
       </span>
     );
   }
-  if (estado === "bajo_minimo") {
-    return <span className="font-bold text-status-warning">▲ {ROTULO[estado]}</span>;
+  if (status === "bajo_minimo") {
+    return <span className="font-bold text-status-warning">▲ {LABEL[status]}</span>;
   }
-  if (estado === "empeora_bajo_minimo") {
+  if (status === "empeora_bajo_minimo") {
     return (
       <span className="font-bold text-status-warning" title="Ya bajo la mínima antes del cierre">
-        ▲ Empeora {nodo.delta_peor_mca == null ? "" : `${fmtNum(-nodo.delta_peor_mca, 1)} mca`}
+        ▲ Empeora {node.worst_delta_mwc == null ? "" : `${fmtNum(-node.worst_delta_mwc, 1)} mca`}
       </span>
     );
   }
-  return <span className="text-fg-muted">{ROTULO[estado]}</span>;
+  return <span className="text-fg-muted">{LABEL[status]}</span>;
 }
 
-/** Explicación de una fila afectada, en palabras. */
-function detalle(n: NodoCierre): string | null {
-  if (n.estado === "sin_servicio") {
-    return n.motivo_estado === "presion_nula"
+/** Explanation of an affected row, in words. */
+function detail(n: ShutdownNode): string | null {
+  if (n.status === "sin_servicio") {
+    return n.status_reason === "presion_nula"
       ? "Presión ≤ 0 mca con el cierre"
       : "Sin camino a ninguna fuente con el cierre";
   }
-  if (n.estado === "empeora_bajo_minimo" && n.delta_peor_mca != null) {
-    return `Ya bajo la mínima antes del cierre; empeora ${fmtNum(-n.delta_peor_mca, 1)} mca`;
+  if (n.status === "empeora_bajo_minimo" && n.worst_delta_mwc != null) {
+    return `Ya bajo la mínima antes del cierre; empeora ${fmtNum(-n.worst_delta_mwc, 1)} mca`;
   }
   return null;
 }
 
-const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
+const fmtMwc = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
 
 export default function ShutdownResults({
   selectedPipeId,
-  fase,
-  progreso,
+  phase,
+  progress,
   error,
-  resultado,
-  confirmados,
-  onToggleConfirmado,
-  onReintentar,
+  result,
+  confirmed,
+  onToggleConfirmed,
+  onRetry,
 }: ShutdownResultsProps) {
-  const listados = useMemo<NodoCierre[]>(() => {
-    if (!resultado) return [];
-    const peso = (e: EstadoNodoCierre) => (LISTADOS.includes(e) ? LISTADOS.indexOf(e) : LISTADOS.length);
-    // El backend ya clasifica como afectados a los que estaban bajo el mínimo
-    // y empeoran más que el umbral de caída (empeora_bajo_minimo)
-    return resultado.nodos
-      .filter((n) => LISTADOS.includes(n.estado))
-      .sort((a, b) => peso(a.estado) - peso(b.estado) || (a.delta_peor_mca ?? 0) - (b.delta_peor_mca ?? 0));
-  }, [resultado]);
+  const listed = useMemo<ShutdownNode[]>(() => {
+    if (!result) return [];
+    const weight = (e: ShutdownNodeStatus) => (LISTED.includes(e) ? LISTED.indexOf(e) : LISTED.length);
+    // The backend already classifies as affected those that were below the minimum and worsen more
+    // than the drop threshold (empeora_bajo_minimo)
+    return result.nodes
+      .filter((n) => LISTED.includes(n.status))
+      .sort((a, b) => weight(a.status) - weight(b.status) || (a.worst_delta_mwc ?? 0) - (b.worst_delta_mwc ?? 0));
+  }, [result]);
 
   if (!selectedPipeId) {
     return (
@@ -114,69 +114,69 @@ export default function ShutdownResults({
     );
   }
 
-  if (fase === "error") {
+  if (phase === "error") {
     return (
-      <ErrorConReintento
-        titulo="No se pudo analizar el cierre."
-        detalle={error}
-        onReintentar={onReintentar}
-        pista="Si se repite, revise que la API y el worker de simulación interactiva estén activos."
+      <ErrorWithRetry
+        title="No se pudo analizar el cierre."
+        detail={error}
+        onRetry={onRetry}
+        track="Si se repite, revise que la API y el worker de simulación interactiva estén activos."
       />
     );
   }
 
-  if (fase === "simulando" && progreso) {
+  if (phase === "simulando" && progress) {
     return (
       <div className="py-8">
-        <BarraProgreso titulo="Análisis del cierre" progreso={progreso} />
+        <ProgressBar title="Análisis del cierre" progress={progress} />
       </div>
     );
   }
 
-  if (fase !== "listo" || !resultado) {
+  if (phase !== "listo" || !result) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-fg-muted" aria-live="polite">
-        <OcupadoEnLinea className="mb-3 w-10 text-fg-muted" />
+        <BusyInline className="mb-3 w-10 text-fg-muted" />
         <span className="text-xs font-semibold">
-          {fase === "encolando" ? "Enviando el análisis al servidor…" : "Simulando la red completa en el servidor (WNTR)…"}
+          {phase === "encolando" ? "Enviando el análisis al servidor…" : "Simulando la red completa en el servidor (WNTR)…"}
         </span>
       </div>
     );
   }
 
-  const { resumen, aislamiento } = resultado;
-  const minimo = resultado.presion_minima_mca;
-  const caida = resultado.caida_umbral_mca;
-  const empeoran = resumen.por_estado.empeora_bajo_minimo;
+  const { summary, isolation } = result;
+  const minimum = result.minimum_pressure_mwc;
+  const drop = result.drop_threshold_mwc;
+  const worsen = summary.by_status.empeora_bajo_minimo;
 
   return (
     <div className="flex-1 flex flex-col gap-3 overflow-y-auto text-xs scrollbar-thin" data-testid="cierre-resultado">
-      {/* Cobertura: todos los nodos del modelo, sin recorte */}
+      {/* Coverage: every node of the model, without cuts */}
       <p className="text-fg-muted" data-testid="cierre-cobertura">
-        {fmtInt(resumen.total_nodos)} de {fmtInt(resumen.nodos_en_modelo)} nodos analizados · {resultado.simulacion.motor},{" "}
-        {fmtNum(resultado.simulacion.duracion_h, 0)} h · {fmtNum(resultado.duracion_s, 1)} s
-        {resultado.simulacion.duracion_modelo_h ? ` · primeras ${fmtNum(resultado.simulacion.duracion_h, 0)} h de ${fmtNum(resultado.simulacion.duracion_modelo_h, 0)}` : ""}
-        {resultado.simulacion.calidad_omitida ? " · solo presiones (sin calidad)" : ""}
-        {resultado.simulacion.base_reutilizada ? " · simulación base reutilizada" : ""}
+        {fmtInt(summary.total_nodes)} de {fmtInt(summary.nodes_in_model)} nodos analizados · {result.simulation.engine},{" "}
+        {fmtNum(result.simulation.duration_h, 0)} h · {fmtNum(result.duration_s, 1)} s
+        {result.simulation.model_duration_h ? ` · primeras ${fmtNum(result.simulation.duration_h, 0)} h de ${fmtNum(result.simulation.model_duration_h, 0)}` : ""}
+        {result.simulation.quality_skipped ? " · solo presiones (sin calidad)" : ""}
+        {result.simulation.base_reused ? " · simulación base reutilizada" : ""}
       </p>
 
-      {/* Qué se cerró en realidad */}
+      {/* What was really closed */}
       <div
         className={`rounded-lg border p-2.5 ${
-          aislamiento.modo === "solo_tuberia" ? "border-status-warning/40 bg-status-warning/10" : "border-line bg-surface-raised/35"
+          isolation.mode === "solo_tuberia" ? "border-status-warning/40 bg-status-warning/10" : "border-line bg-surface-raised/35"
         }`}
         data-testid="cierre-aislamiento"
       >
-        {aislamiento.modo === "solo_tuberia" && (
+        {isolation.mode === "solo_tuberia" && (
           <span className="font-bold text-status-warning">▲ Sin válvulas del modelo que aíslen el tramo. </span>
         )}
-        <span className="text-fg">{aislamiento.mensaje}</span>
+        <span className="text-fg">{isolation.message}</span>
       </div>
 
-      {/* Zona de cierre en el mapa (paso 0A de F27) */}
+      {/* Shutdown zone on the map (step 0A of F27) */}
       <p className="text-fg-muted" data-testid="cierre-zona">
-        {resultado.zona_cierre?.geometria ? (
-          resumen.por_estado.sin_servicio > 0 ? (
+        {result.shutdown_zone?.geometry ? (
+          summary.by_status.sin_servicio > 0 ? (
             <><span className="font-bold text-status-alarm">■ Zona de cierre</span> (relleno rojo): deja nodos sin servicio. </>
           ) : (
             <><span className="font-bold text-status-warning">▲ Zona de cierre</span> (contorno ámbar discontinuo). </>
@@ -184,96 +184,96 @@ export default function ShutdownResults({
         ) : (
           <>Zona de cierre: sin datos (las tuberías del segmento no tienen geometría). </>
         )}
-        {resultado.zona_cierre?.criterio}
+        {result.shutdown_zone?.criterion}
       </p>
 
-      {/* Métricas */}
+      {/* Metrics */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
           <span className="text-fg-muted font-bold">Sin servicio</span>
-          <span className={`text-lg tabular-nums font-bold ${resumen.por_estado.sin_servicio ? "text-status-alarm" : "text-fg"}`}>
-            {resumen.por_estado.sin_servicio ? "■ " : ""}
-            {fmtInt(resumen.por_estado.sin_servicio)}
+          <span className={`text-lg tabular-nums font-bold ${summary.by_status.sin_servicio ? "text-status-alarm" : "text-fg"}`}>
+            {summary.by_status.sin_servicio ? "■ " : ""}
+            {fmtInt(summary.by_status.sin_servicio)}
           </span>
           <span className="text-fg-muted">sin fuente o ≤ 0 mca</span>
         </div>
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
           <span className="text-fg-muted font-bold">Bajo el mínimo</span>
-          <span className={`text-lg tabular-nums font-bold ${resumen.por_estado.bajo_minimo ? "text-status-warning" : "text-fg"}`}>
-            {minimo == null ? "Sin datos" : `${resumen.por_estado.bajo_minimo ? "▲ " : ""}${fmtInt(resumen.por_estado.bajo_minimo)}`}
+          <span className={`text-lg tabular-nums font-bold ${summary.by_status.bajo_minimo ? "text-status-warning" : "text-fg"}`}>
+            {minimum == null ? "Sin datos" : `${summary.by_status.bajo_minimo ? "▲ " : ""}${fmtInt(summary.by_status.bajo_minimo)}`}
           </span>
           <span
             className="text-fg-muted"
-            title={`${resultado.regla_presion_minima.regla ?? ""} ${resultado.regla_presion_minima.nota}`.trim()}
+            title={`${result.minimum_pressure_rule.rule ?? ""} ${result.minimum_pressure_rule.note}`.trim()}
           >
-            {minimo == null ? "sin regla de presión" : `< ${fmtNum(minimo, 0)} mca (auditoria_reglas)`}
+            {minimum == null ? "sin regla de presión" : `< ${fmtNum(minimum, 0)} mca (auditoria_reglas)`}
           </span>
         </div>
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
           <span className="text-fg-muted font-bold">Peor caída</span>
           <span className="text-lg tabular-nums font-bold text-fg">
-            {resumen.caida_maxima_mca == null ? "Sin datos" : fmtNum(resumen.caida_maxima_mca, 1)}
+            {summary.maximum_drop_mwc == null ? "Sin datos" : fmtNum(summary.maximum_drop_mwc, 1)}
           </span>
-          <span className="text-fg-muted">mca · {fmtInt(resumen.nodos_con_caida)} nodos con caída</span>
+          <span className="text-fg-muted">mca · {fmtInt(summary.nodes_with_drop)} nodos con caída</span>
         </div>
       </div>
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-fg-muted">
         <dt>Demanda sin servicio</dt>
         <dd className="text-fg tabular-nums">
-          {resumen.demanda_sin_servicio_ls == null ? "Sin datos" : `${fmtNum(resumen.demanda_sin_servicio_ls, 2)} L/s (demanda base del modelo)`}
+          {summary.demand_without_service_ls == null ? "Sin datos" : `${fmtNum(summary.demand_without_service_ls, 2)} L/s (demanda base del modelo)`}
         </dd>
         <dt>Usuarios afectados</dt>
-        <dd className="text-fg" title={resultado.nota_usuarios}>
-          {resultado.usuarios_afectados == null ? "Sin datos" : fmtInt(resultado.usuarios_afectados)}
+        <dd className="text-fg" title={result.users_note}>
+          {result.affected_users == null ? "Sin datos" : fmtInt(result.affected_users)}
         </dd>
         <dt>Ya bajo el mínimo y empeoran</dt>
         <dd className="text-fg tabular-nums" data-testid="cierre-empeoran">
-          {minimo == null ? (
+          {minimum == null ? (
             "Sin datos (sin regla de presión)"
           ) : (
             <>
-              {empeoran > 0 && <span className="font-bold text-status-warning">▲ </span>}
-              {fmtInt(empeoran)} nodos empeoran{" "}
-              {caida == null
+              {worsen > 0 && <span className="font-bold text-status-warning">▲ </span>}
+              {fmtInt(worsen)} nodos empeoran{" "}
+              {drop == null
                 ? "(sin valor de CAIDA_CRITICA_OPERACION en auditoria_reglas: se cuenta cualquier caída)"
-                : `más de ${fmtNum(caida, 1)} mca (${resultado.regla_caida.regla ?? "auditoria_reglas"}${
-                    resultado.regla_caida.estado === "pendiente_revision_ingeniero" ? ", pendiente de revisión" : ""
+                : `más de ${fmtNum(drop, 1)} mca (${result.drop_rule.rule ?? "auditoria_reglas"}${
+                    result.drop_rule.status === "pendiente_revision_ingeniero" ? ", pendiente de revisión" : ""
                   })`}
             </>
           )}
         </dd>
         <dt>Ya bajo el mínimo</dt>
         <dd className="text-fg tabular-nums">
-          {fmtInt(resumen.por_estado.ya_bajo_minimo)} nodos antes del cierre que no empeoran más que el umbral
+          {fmtInt(summary.by_status.ya_bajo_minimo)} nodos antes del cierre que no empeoran más que el umbral
         </dd>
       </dl>
 
-      {/* Elementos que se cierran: plan de maniobra confirmable */}
+      {/* Elements that are closed: confirmable operation plan */}
       <div data-testid="cierre-elementos">
         <span className="block text-fg-muted font-bold mb-1.5">
-          Elementos que se cierran ({aislamiento.elementos_cerrados.length})
+          Elementos que se cierran ({isolation.closed_elements.length})
         </span>
         <div className="flex flex-col gap-1.5">
-          {aislamiento.elementos_cerrados.map((e) => {
-            const ok = confirmados.has(e.id);
+          {isolation.closed_elements.map((e) => {
+            const ok = confirmed.has(e.id);
             return (
               <button
                 key={e.id}
                 type="button"
                 role="checkbox"
                 aria-checked={ok}
-                onClick={() => onToggleConfirmado(e.id)}
+                onClick={() => onToggleConfirmed(e.id)}
                 className={`min-h-11 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
                   ok ? "bg-fg/10 border-line-strong" : "bg-surface-base/40 border-line hover:border-line-strong"
                 }`}
               >
                 <span className="flex flex-col truncate">
                   <span className="tabular-nums font-bold text-fg truncate">
-                    {TIPO_ELEMENTO[e.tipo]} {e.id}
+                    {ELEMENT_TYPE[e.type]} {e.id}
                   </span>
                   <span className="text-fg-muted truncate">
-                    {e.nodo_inicio} → {e.nodo_fin} · {e.motivo}
+                    {e.start_node} → {e.end_node} · {e.reason}
                   </span>
                 </span>
                 <span
@@ -290,15 +290,15 @@ export default function ShutdownResults({
         </div>
       </div>
 
-      {/* Nodos que cambian con el cierre */}
+      {/* Nodes that change with the shutdown */}
       <div className="flex shrink-0 flex-col min-h-[120px]" data-testid="affected-nodes">
-        <span className="block text-fg-muted font-bold mb-1.5">Nodos afectados ({fmtInt(listados.length)})</span>
-        {listados.length === 0 ? (
+        <span className="block text-fg-muted font-bold mb-1.5">Nodos afectados ({fmtInt(listed.length)})</span>
+        {listed.length === 0 ? (
           <div className="rounded-lg border border-line bg-surface-base/20 p-3 text-fg">
             Ningún nodo pierde servicio ni presión con este cierre (tolerancia 0,1 mca).
           </div>
         ) : (
-          // Región con scroll alcanzable con el teclado (axe: scrollable-region-focusable)
+          // Scrollable region reachable with the keyboard (axe: scrollable-region-focusable)
           <div
             className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin focus-visible:outline-2 focus-visible:outline-steel"
             tabIndex={0}
@@ -316,19 +316,19 @@ export default function ShutdownResults({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line tabular-nums">
-                {listados.map((n) => (
-                  <tr key={n.id} title={detalle(n) ?? undefined}>
+                {listed.map((n) => (
+                  <tr key={n.id} title={detail(n) ?? undefined}>
                     <td className="px-2 py-1.5 font-bold text-left break-all">
                       {n.id}
-                      {detalle(n) && <span className="block font-normal text-fg-muted">{detalle(n)}</span>}
+                      {detail(n) && <span className="block font-normal text-fg-muted">{detail(n)}</span>}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right text-fg-muted">{mca(n.presion_base_min_mca)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-fg-muted">{fmtMwc(n.min_base_pressure_mwc)}</td>
                     <td className="px-1.5 py-1.5 text-right">
-                      {n.motivo_estado === "sin_fuente" ? "—" : mca(n.presion_cierre_min_mca)}
+                      {n.status_reason === "sin_fuente" ? "—" : fmtMwc(n.min_shutdown_pressure_mwc)}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right">{n.delta_peor_mca == null ? "—" : fmtNum(n.delta_peor_mca, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right">{n.worst_delta_mwc == null ? "—" : fmtNum(n.worst_delta_mwc, 1)}</td>
                     <td className="px-1.5 py-1.5 text-right whitespace-nowrap">
-                      <Estado nodo={n} />
+                      <Status node={n} />
                     </td>
                   </tr>
                 ))}
@@ -337,7 +337,7 @@ export default function ShutdownResults({
           </div>
         )}
         <span className="mt-1 text-fg-subtle">
-          Presión mínima (mca) de las {fmtNum(resultado.simulacion.duracion_h, 0)} h simuladas; Δ: peor diferencia
+          Presión mínima (mca) de las {fmtNum(result.simulation.duration_h, 0)} h simuladas; Δ: peor diferencia
           con el cierre.
         </span>
       </div>

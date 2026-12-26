@@ -1,0 +1,47 @@
+[TITLE]
+Red ficticia con valvulas de regulacion y de cierre (E2E)
+
+[JUNCTIONS]
+;ID Elev Demand Pattern
+ J1 14 0.5 P1
+ J2 13 0.8 P1
+ J3 12 0.6 P1
+ J4 12 0.4 P1
+ J5 12 0.4 P1
+
+[RESERVOIRS]
+;ID Head
+ R1 60.0
+
+[PIPES]
+;ID N1 N2 Length Diam Rough Minor Status
+ T1 R1 J1 300 200 130 0 Open
+ T2 J2 J3 200 150 130 0 Open
+ T3 J4 J5 200 100 130 0 Open
+
+[VALVES]
+;ID N1 N2 Diam Type Setting Minor
+ V1 J1 J2 150 PRV 35 0
+ V2 J3 J4 100 TCV 0 0
+
+[PATTERNS]
+ P1 0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units LPS
+ Headloss H-W
+
+[TIMES]
+ Duration 24:00
+ Hydraulic Timestep 1:00
+ Pattern Timestep 1:00
+
+[COORDINATES]
+ R1 4693000.000 2540950.000
+ J1 4693200.000 2540950.000
+ J2 4693240.000 2540950.000
+ J3 4693290.000 2540950.000
+ J4 4693330.000 2540950.000
+ J5 4693400.000 2540950.000
+
+[END]

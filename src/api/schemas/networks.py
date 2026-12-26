@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 class ControlPointIn(BaseModel):
     """Punto de control: un nodo del modelo (o su x, y) y su ubicación real en WGS84."""
 
-    nodo: str | None = Field(None, description="Id del nodo del modelo (alternativa a x, y)")
+    node: str | None = Field(None, description="Id del nodo del modelo (alternativa a x, y)")
     x: float | None = None
     y: float | None = None
     lon: float = Field(..., ge=-180, le=180)
@@ -19,23 +19,23 @@ class ControlPointIn(BaseModel):
 class ConfirmImport(BaseModel):
     """Decisión del usuario sobre el informe previo; solo entonces se crea o reemplaza la red."""
 
-    nombre: str = Field(..., min_length=2, max_length=100)
-    departamento: str | None = Field(None, max_length=100)
-    poblacion: int | None = Field(None, gt=0, description="Población servida: elige la presión mínima del Art. 61")
-    poblacion_desconocida: bool = Field(
+    name: str = Field(..., min_length=2, max_length=100)
+    department: str | None = Field(None, max_length=100)
+    population: int | None = Field(None, gt=0, description="Población servida: elige la presión mínima del Art. 61")
+    population_unknown: bool = Field(
         False, description="Confirmar que no se conoce la población (el Art. 61 queda 'no evaluado')"
     )
     crs: str | None = Field(None, description="Sistema elegido si el informe lo pide (p. ej. EPSG:3116)")
-    puntos_control: list[ControlPointIn] | None = Field(None, description="Para coordenadas locales (2 o más)")
-    sin_mapa: bool = Field(False, description="Importar sin georreferenciar: la red no tendrá mapa")
-    es_demostracion: bool = Field(False, description="Red de demostración (no es el modelo del operador)")
-    red_existente_id: int | None = Field(None, description="Reemplazar ESTA red (elegida explícitamente)")
-    confirmacion_texto: str | None = Field(None, description="Para reemplazar: el nombre exacto de la red")
+    control_points: list[ControlPointIn] | None = Field(None, description="Para coordenadas locales (2 o más)")
+    without_map: bool = Field(False, description="Importar sin georreferenciar: la red no tendrá mapa")
+    is_demo: bool = Field(False, description="Red de demostración (no es el modelo del operador)")
+    existing_network_id: int | None = Field(None, description="Reemplazar ESTA red (elegida explícitamente)")
+    confirmation_text: str | None = Field(None, description="Para reemplazar: el nombre exacto de la red")
 
 
 class EditNetwork(BaseModel):
     """Datos editables de una red después del alta."""
 
-    poblacion: int | None = Field(None, gt=0)
-    departamento: str | None = Field(None, max_length=100)
-    es_demostracion: bool | None = None
+    population: int | None = Field(None, gt=0)
+    department: str | None = Field(None, max_length=100)
+    is_demo: bool | None = None

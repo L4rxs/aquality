@@ -462,8 +462,10 @@ def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
     table = "pipes" if data.element_type in ("pump", "pipe") else "nodes"
     found = set(
         db.execute(
-            text(f"SELECT id FROM {table} WHERE network_id = :red AND is_active AND type = :type AND id = ANY(:ids)"),  # noqa: S608
-            {"red": data.network_id, "type": data.element_type, "ids": ids},
+            text(
+                f"SELECT id FROM {table} WHERE network_id = :network AND is_active AND type = :type AND id = ANY(:ids)"
+            ),  # noqa: S608
+            {"network": data.network_id, "type": data.element_type, "ids": ids},
         ).scalars()
     )
     if missing := [i for i in ids if i not in found]:
