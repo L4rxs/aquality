@@ -105,9 +105,15 @@ test("F27 · perfil → validación del admin → firma con reautenticación →
   const det = await (await ing.request.get(`${API}/api/v1/signatures/${docId}`)).json();
   expect(pdf.headers()["x-content-sha256"]).toBe(det.signed_pdf_sha256);
   const view = await (await ing.request.get(`${API}/api/v1/audits/verify/${fingerprint}`)).json();
-  // The address printed in the QR codes kept its Spanish name (E0i4): both say the same
+  // The address printed in the QR codes keeps its path and its keys (E0i4), and says the same
   const printed = await (await ing.request.get(`${API}/api/v1/auditoria/verificar/${fingerprint}`)).json();
-  expect(printed).toEqual(view);
+  expect(printed).toMatchObject({
+    valido: view.is_valid,
+    estado: view.status,
+    huella_firma: view.signature_hash,
+    pdf_sha256: view.pdf_sha256,
+    firmante: { nombre: view.signer.name, matricula: view.signer.license_number },
+  });
   expect(view.is_valid).toBe(true);
   expect(view.signer).toMatchObject({ name: ING.name, license_number: ING.license_number });
 

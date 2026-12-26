@@ -92,10 +92,10 @@ test("20c. un marcador viejo de /campo abre la misma red y el mismo nodo", async
   const node = nodes.features[0].properties.id;
   await page.goto(`/campo?red=${network.id}&nodo=${encodeURIComponent(node)}`);
   await expect(page).toHaveURL(/\/field\?red=/);
-  await expect(page.locator("main")).toContainText(node);
+  await expect(page.getByRole("combobox", { name: "Nodo", exact: true })).toHaveValue(node);
 });
 
-test("20d. la dirección impresa en los QR responde igual que la nueva, sin sesión", async ({ playwright }) => {
+test("20d. la dirección impresa en los QR responde sin sesión, como la nueva", async ({ playwright }) => {
   const anonymous = await playwright.request.newContext();
   const fingerprint = "0".repeat(64);
   const printed = await anonymous.get(`${API}/api/v1/auditoria/verificar/${fingerprint}`);

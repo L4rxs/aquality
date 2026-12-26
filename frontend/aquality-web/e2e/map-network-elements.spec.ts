@@ -16,6 +16,7 @@ type MapWindow = {
   __aqMap: {
     jumpTo: (o: object) => void;
     getStyle: () => { layers: Array<{ id: string; layout?: { visibility?: string } }> };
+    querySourceFeatures: (source: string, o: { sourceLayer: string }) => Array<{ properties: Record<string, unknown> }>;
     queryRenderedFeatures: (o: { layers: string[] }) => Array<{ properties: Record<string, unknown> }>;
   };
 };
@@ -47,14 +48,24 @@ test("21. el mapa dibuja los nodos, las tuberías y las válvulas de la red", as
     const map = (window as unknown as MapWindow).__aqMap;
     return !!map?.getStyle().layers.some((l) => l.id === "valvulas-cierre");
   });
-  // The flight to the network ends first; then the camera goes to the valves
-  await page.waitForTimeout(3000);
-  await page.evaluate(() =>
-    (window as unknown as MapWindow).__aqMap.jumpTo({ center: [-75.79, 8.885], zoom: 17.2, pitch: 0, bearing: 0 })
-  );
+  // The flight to the network may end after the jump, so each attempt puts the camera at the valves again
+  const drawn = async (layer: string) => {
+    await page.evaluate(() =>
+      (window as unknown as MapWindow).__aqMap.jumpTo({ center: [-75.79, 8.885], zoom: 16, pitch: 0, bearing: 0 })
+    );
+    await page.waitForTimeout(1500);
+    return drawnIds(page, layer);
+  };
+  await expect.poll(() => drawn("valvulas-regulacion"), { timeout: 40_000 }).toEqual(["V1"]);
+  await expect.poll(() => drawn("nodos-junction-layer")).toEqual(expect.arrayContaining(["J1", "J2", "J3", "J4"]));
+  await expect.poll(() => drawn("tuberias-core-layer")).toEqual(expect.arrayContaining(["T1", "T2", "T3"]));
 
-  await expect.poll(() => drawnIds(page, "valvulas-regulacion"), { timeout: 30_000 }).toEqual(["V1"]);
-  await expect.poll(() => drawnIds(page, "valvulas-cierre"), { timeout: 15_000 }).toEqual(["V2"]);
-  await expect.poll(() => drawnIds(page, "nodos-junction-layer")).toEqual(expect.arrayContaining(["J1", "J2", "J3", "J4"]));
-  await expect.poll(() => drawnIds(page, "tuberias-core-layer")).toEqual(expect.arrayContaining(["T1", "T2", "T3"]));
+  // The map stops at zoom 16 and draws the isolation valves from zoom 17: V2 is checked in the tile
+  const valves = await page.evaluate(() =>
+    (window as unknown as MapWindow).__aqMap
+      .querySourceFeatures("tuberias", { sourceLayer: "mvt_pipes" })
+      .filter((f) => f.properties.type === "valve")
+      .map((f) => `${f.properties.id} ${f.properties.valve_type}`)
+  );
+  expect([...new Set(valves)].sort()).toEqual(["V1 PRV", "V2 TCV"]);
 });
