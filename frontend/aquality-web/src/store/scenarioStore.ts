@@ -3,12 +3,12 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { almacenCompat } from "@/lib/clavesAntiguas";
 import { hoyColombia } from "@/lib/format";
+import type { EscenarioResultPoint } from "@/hooks/useSimulacion";
 
 type ScenarioState = {
   // Escenario en curso y sus resultados de simulación hidráulica
   activeScenarioId: number | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  activeScenarioResults: any[] | null;
+  activeScenarioResults: EscenarioResultPoint[] | null;
   
   // Estado de visibilidad de la capa delta en el mapa
   isDeltaActive: boolean;
@@ -19,8 +19,7 @@ type ScenarioState = {
 
   // Acciones
   setActiveScenarioId: (id: number | null) => void;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  setActiveScenarioResults: (results: any[] | null) => void;
+  setActiveScenarioResults: (results: EscenarioResultPoint[] | null) => void;
   setDeltaActive: (active: boolean) => void;
   setSimulationDate: (date: string) => void;
   setSimulationHour: (hour: number) => void;

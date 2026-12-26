@@ -8,8 +8,8 @@ type ElementType = "nodo" | "tuberia";
 export type MapElement = {
   id: string;
   type: ElementType;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  properties: any;
+  /** Atributos de la tesela o de la API; quien los lee comprueba su tipo. */
+  properties: Record<string, unknown>;
 };
 
 type BaseMapType = "dark" | "satellite";

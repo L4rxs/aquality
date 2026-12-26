@@ -2,6 +2,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
+/** Fila de GET /alertas tal como la envía la API. */
+export type AlertDto = {
+  id: number;
+  nodo_id: string | null;
+  tipo: string;
+  severidad: string;
+  origen: string | null;
+  descripcion: string;
+  created_at: string;
+  lat: number | null;
+  lon: number | null;
+  detalle: { puntaje?: number; referencia?: number; nodos_afectados?: number } | null;
+};
+
 /** Alerta vigente de cualquier origen (GET /alertas?activa=true). */
 export type AlertaActiva = {
   id: number;
@@ -104,8 +118,7 @@ export function useAlertasActivas(redId: number | null) {
     queryKey: ["alertas-activas", redId],
     enabled: redId != null,
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- respuesta de /alertas sin tipo generado
-      const { data } = await apiClient.get<{ alertas: any[] }>("/alertas", {
+      const { data } = await apiClient.get<{ alertas: AlertDto[] }>("/alertas", {
         params: { activa: true, limit: 200, red_id: redId },
       });
       return (data.alertas ?? []).map((a) => ({

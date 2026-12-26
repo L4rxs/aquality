@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import type { AlertDto } from "@/hooks/useAlertasActivas";
 
 // Alertas de la IA sobre telemetría real (GET /alertas?origen=ia_telemetria).
 // F5: las alertas de la simulación (resultado del modelo) y las históricas de
@@ -28,8 +29,7 @@ export function useAnomalias(redId: number | null) {
   return useQuery<Anomalia[]>({
     queryKey: ["anomalias", redId],
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const response = await apiClient.get<{ alertas: any[] }>("/alertas", {
+      const response = await apiClient.get<{ alertas: AlertDto[] }>("/alertas", {
         params: { atendida: false, activa: true, limit: 100, red_id: redId, origen: "ia_telemetria" },
       });
       return (response.data.alertas ?? [])
@@ -37,7 +37,7 @@ export function useAnomalias(redId: number | null) {
         .filter((a) => ["presion_baja", "rotura_probable", "demanda_anomala", "patron_atipico"].includes(a.tipo))
         .map((a) => ({
           id: a.id,
-          nodo_id: a.nodo_id,
+          nodo_id: a.nodo_id ?? "",
           tipo: a.tipo as Anomalia["tipo"],
           severidad:
             a.severidad === "critical" || a.severidad === "alta"

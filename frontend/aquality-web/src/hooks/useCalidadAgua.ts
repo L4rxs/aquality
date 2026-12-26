@@ -18,6 +18,18 @@ export type CalidadNodo = {
   lon: number | null;
 };
 
+/** Fila de GET /calidad/cloro tal como la envía la API. */
+type QualitySampleDto = {
+  nodo: string;
+  timestamp: string;
+  cloro_mg: number | null;
+  edad_h: number | null;
+  cumple: boolean;
+  alerta: string | null;
+  lat: number | null;
+  lon: number | null;
+};
+
 /** Banda normal de la red (configuracion_calidad); null = sin configurar. */
 export type BandaCalidad = { cloro_min: number | null; cloro_max: number | null; edad_max_h: number | null };
 
@@ -80,15 +92,15 @@ export function useCalidadAgua(redCodigo: string | null) {
     queryKey: ["calidad-agua", redCodigo],
     enabled: !!redCodigo,
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const response = await apiClient.get<{ total: number; datos: any[]; banda?: BandaCalidad }>("/calidad/cloro", {
+      const response = await apiClient.get<{ total: number; datos: QualitySampleDto[]; banda?: BandaCalidad }>("/calidad/cloro", {
         params: { red_codigo: redCodigo },
       });
       const datos: CalidadNodo[] = (response.data?.datos ?? [])
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .filter((d: any) => typeof d.cloro_mg === "number" && typeof d.edad_h === "number")
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((d: any) => ({
+        .filter(
+          (d): d is QualitySampleDto & { cloro_mg: number; edad_h: number } =>
+            typeof d.cloro_mg === "number" && typeof d.edad_h === "number"
+        )
+        .map((d) => ({
           nodo: d.nodo,
           timestamp: d.timestamp,
           cloro_mg: d.cloro_mg,

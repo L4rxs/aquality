@@ -37,6 +37,9 @@ type ForecastChartProps = {
   nodoId: string;
 };
 
+/** Punto de una serie en el globo del gráfico (ECharts, `trigger: "axis"`): [instante, valor]. */
+type AxisPoint = { seriesName?: string; value: [number | string, number] };
+
 export default function ForecastChart({ historico, prediccion, nodoId }: ForecastChartProps) {
   const c = useColoresTema();
   
@@ -143,16 +146,14 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontFamily: "var(--tabular-nums)",
           fontSize: 12,
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        formatter: (params: any) => {
+        formatter: (params: AxisPoint[]) => {
           let timestamp = "";
           let histVal = "N/A";
           let predVal = "N/A";
           let lowerVal = "N/A";
           let upperVal = "N/A";
 
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          params.forEach((item: any) => {
+          params.forEach((item) => {
             timestamp = fmtDateTime(new Date(item.value[0]).toISOString());
 
             if (item.seriesName === "Demanda simulada (48 h)") {

@@ -2,13 +2,14 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import type { ExpressionSpecification } from "maplibre-gl";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useAuditoriaMapa, type Hallazgo, type Severidad } from "./store";
 
 const SRC = "auditoria-red";
-const COLOR_ESTADO = [
+const COLOR_ESTADO: ExpressionSpecification = [
   "match", ["get", "estado"],
   "incumple", MAP_COLORS.alarm,
   "advertencia", MAP_COLORS.warning,
@@ -17,13 +18,12 @@ const COLOR_ESTADO = [
 
 // Tramos y nodos que cumplen en "resultados"; ■/▲ en "símbolos", siempre
 // encima (ver lib/maplibre/capas.ts).
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const CAPAS: CapaEnGrupo[] = [
   {
     grupo: "resultados",
     spec: {
       id: "auditoria-tubos", type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": COLOR_ESTADO as any, "line-width": ["case", ["==", ["get", "estado"], "cumple"], 2.5, 4] },
+      paint: { "line-color": COLOR_ESTADO, "line-width": ["case", ["==", ["get", "estado"], "cumple"], 2.5, 4] },
       layout: { "line-cap": "round", "line-join": "round" },
     },
   },
@@ -44,11 +44,10 @@ const CAPAS: CapaEnGrupo[] = [
         "icon-image": ["case", ["==", ["get", "estado"], "incumple"], "square-sdf", "triangle-sdf"],
         "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
-      paint: { "icon-color": COLOR_ESTADO as any, ...HALO_SIMBOLO },
+      paint: { "icon-color": COLOR_ESTADO, ...HALO_SIMBOLO },
     },
   },
 ];
-/* eslint-enable @typescript-eslint/no-explicit-any */
 const PESO: Record<Severidad, number> = { incumple: 3, advertencia: 2, informativo: 1 };
 
 /**

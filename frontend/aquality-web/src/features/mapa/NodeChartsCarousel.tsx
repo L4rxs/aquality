@@ -52,8 +52,7 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 // ─────────────────────────────────────────────────────────────────────────────
 interface NodeChartsCarouselProps {
   nodeId: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  properties: Record<string, any>;
+  properties: Record<string, unknown>;
 }
 
 const TABS = [

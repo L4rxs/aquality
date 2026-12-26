@@ -7,8 +7,11 @@ export const TAMANO_PAGINA = 5000;
 /** Tope de seguridad: una red con más páginas que esto indica un cursor que no avanza. */
 const PAGINAS_MAXIMAS = 1000;
 
-type PaginaGeoJSON = {
-  features?: unknown[];
+/** Feature GeoJSON de un listado de la API: `P` son sus propiedades. */
+export type ApiFeature<P> = { geometry: GeoJSON.Geometry | null; properties: P };
+
+type PaginaGeoJSON<P> = {
+  features?: ApiFeature<P>[];
   siguiente?: string | null;
 };
 
@@ -18,15 +21,15 @@ type PaginaGeoJSON = {
  * Sustituye los topes fijos de 5 000 nodos y 1 000 válvulas: pide páginas de
  * `TAMANO_PAGINA` siguiendo `siguiente` hasta que el backend devuelve `null`.
  */
-export async function traerTodasLasPaginas(
+export async function traerTodasLasPaginas<P>(
   url: string,
   params: Record<string, unknown>,
   tamano: number = TAMANO_PAGINA
-): Promise<unknown[]> {
-  const todas: unknown[] = [];
+): Promise<ApiFeature<P>[]> {
+  const todas: ApiFeature<P>[] = [];
   let cursor: string | null = null;
   for (let pagina = 0; pagina < PAGINAS_MAXIMAS; pagina++) {
-    const respuesta: { data: PaginaGeoJSON | undefined } = await apiClient.get<PaginaGeoJSON>(url, {
+    const respuesta: { data: PaginaGeoJSON<P> | undefined } = await apiClient.get<PaginaGeoJSON<P>>(url, {
       params: { ...params, limit: tamano, ...(cursor ? { despues_de: cursor } : {}) },
     });
     const data = respuesta.data;

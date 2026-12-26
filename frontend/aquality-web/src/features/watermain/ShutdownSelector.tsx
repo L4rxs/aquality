@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import type { TuberiaCierre } from "@/hooks/useShutdownAnalysis";
+import type { ColeccionTuberias, TuberiaCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtNum } from "@/lib/format";
 import { encuadrarTrasMargenes, verticesDe } from "@/lib/maplibre/capas";
 
@@ -14,8 +14,7 @@ type ShutdownSelectorProps = {
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   tuberias: PipelineInfo[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tuberiasGeoJSON: any;
+  tuberiasGeoJSON: ColeccionTuberias | null;
 };
 
 export default function ShutdownSelector({
@@ -92,10 +91,7 @@ export default function ShutdownSelector({
   useEffect(() => {
     const id = encuadrePendiente.current;
     if (!id || !mapInstance || !tuberiasGeoJSON) return;
-    const pipeFeature = tuberiasGeoJSON.features?.find(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (f: any) => f.properties?.id === id
-    );
+    const pipeFeature = tuberiasGeoJSON.features.find((f) => f.properties.id === id);
     const vertices = verticesDe(pipeFeature?.geometry);
     if (vertices.length === 0) return;
     encuadrePendiente.current = null;

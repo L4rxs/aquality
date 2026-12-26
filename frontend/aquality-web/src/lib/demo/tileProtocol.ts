@@ -26,8 +26,7 @@ export function registerDemoTileProtocol() {
     const tile = index ? index.getTile(Number(m![2]), Number(m![3]), Number(m![4])) : null;
     if (!tile) return { data: new ArrayBuffer(0) };
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const pbf = fromGeojsonVt({ [m![1]]: tile } as any, { version: 2, extent: 4096 });
+    const pbf = fromGeojsonVt({ [m![1]]: tile } as unknown as Parameters<typeof fromGeojsonVt>[0], { version: 2, extent: 4096 });
     return { data: pbf.buffer.slice(pbf.byteOffset, pbf.byteOffset + pbf.byteLength) as ArrayBuffer };
   });
 

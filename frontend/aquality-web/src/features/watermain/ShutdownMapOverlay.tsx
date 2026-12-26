@@ -9,7 +9,7 @@ import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO, urlTeselas } fro
 import { encuadrarTrasMargenes, useCapaGeoJSON, useCapaTeselas, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
 import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
-import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
+import type { ColeccionTuberias, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 
 const SRC = "cierre-fuente";
 
@@ -154,8 +154,7 @@ type Props = {
   selectedPipeId: string | null;
   resultado: ResultadoCierre | null;
   /** Geometría solo de la tubería elegida y de las que cierra el análisis (F24b). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tuberiasGeoJSON: { features: Array<{ geometry: any; properties: { id: string } }> } | null;
+  tuberiasGeoJSON: ColeccionTuberias | null;
   /** Red del análisis, para dibujar sus sectores (F24a). */
   redId?: number | null;
 };
@@ -175,8 +174,7 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
 
   const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!selectedPipeId || !tuberiasGeoJSON) return null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const features: any[] = [];
+    const features: GeoJSON.Feature[] = [];
     const geomTubo = new Map(tuberiasGeoJSON.features.map((f) => [f.properties.id, f.geometry]));
     const g = geomTubo.get(selectedPipeId);
     if (g) features.push({ type: "Feature", geometry: g, properties: { rol: "tubo", id: selectedPipeId } });

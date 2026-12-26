@@ -9,6 +9,7 @@ import {
   formaPorEstado,
   ordenPorEstado,
   tamanoNodo,
+  type MapExpression,
   type UmbralesPresion,
 } from "@/lib/maplibre/styles";
 import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/capas";
@@ -56,15 +57,13 @@ export function useAnomaliesLayer(
     ].filter((id) => !enCritico.has(id));
 
     // Envuelve la expresión por presión con un "match" por id de nodo anómalo
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const conAnomalias = (porDefecto: any, critico: string, advertencia: string) => {
+    const conAnomalias = (porDefecto: MapExpression, critico: string, advertencia: string) => {
       if (criticalIds.length === 0 && warningIds.length === 0) return porDefecto;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const expr: any[] = ["match", ["to-string", ["coalesce", ["get", "id"], ["id"]]]];
+      const expr: unknown[] = ["match", ["to-string", ["coalesce", ["get", "id"], ["id"]]]];
       if (criticalIds.length > 0) expr.push(criticalIds, critico);
       if (warningIds.length > 0) expr.push(warningIds, advertencia);
       expr.push(porDefecto);
-      return expr;
+      return expr as MapExpression;
     };
 
     const update = () => {

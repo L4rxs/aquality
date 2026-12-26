@@ -294,6 +294,18 @@ export function useSistemasCoordenadas(habilitado: boolean) {
   });
 }
 
+/** Resultado de la tarea que carga la red. */
+export type NetworkLoadResult = { import_stats?: { nodos?: number; tuberias?: number } };
+
+/** Lo que se usa de GET /tareas/{task_id} al esperar la carga. */
+type LoadTask = {
+  state?: string;
+  estado_db?: string | null;
+  progress?: number | null;
+  result?: NetworkLoadResult | null;
+  error?: string | null;
+};
+
 /**
  * Espera la carga (importación a la base + simulación inicial). Plazo acotado
  * y tolerancia solo a errores transitorios (Paso 0 de F10a).
@@ -302,21 +314,20 @@ export async function esperarCarga(
   taskId: string,
   alProgresar: (porcentaje: number) => void = () => {},
   intervaloMs = 3000
-): Promise<Record<string, unknown> | null> {
+): Promise<NetworkLoadResult | null> {
   const intentos = Math.ceil(PLAZOS_MS.red / intervaloMs);
   let fallosSeguidos = 0;
   for (let i = 0; i < intentos; i++) {
     await new Promise((r) => setTimeout(r, intervaloMs));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let data: any;
+    let data: LoadTask;
     try {
-      data = (await apiClient.get(`/tareas/${taskId}`)).data;
+      data = (await apiClient.get<LoadTask>(`/tareas/${taskId}`)).data;
       fallosSeguidos = 0;
     } catch (err) {
       if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) continue;
       throw new Error(describirErrorEspera(err));
     }
-    const estado: string = data.estado_db || data.state || "PENDING";
+    const estado = data.estado_db || data.state || "PENDING";
     if (typeof data.progress === "number" && data.progress > 0) alProgresar(data.progress);
     if (estado === "COMPLETED" || estado === "SUCCESS") return data.result ?? null;
     if (estado === "FAILED" || estado === "FAILURE") {

@@ -116,27 +116,27 @@ export function semaforoDelta(abs: number | null, u: UmbralesValidacion): "alarm
 export type UmbralesPresion = { minima: number | null; maxima: number | null };
 export const SIN_UMBRALES: UmbralesPresion = { minima: null, maxima: null };
 
-// Las expresiones de MapLibre se componen como arreglos anidados; se tipan como `any`
-// en los fragmentos reutilizables y se validan al asignarlas a cada capa.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Expr = any;
+/** Valor de una propiedad de capa: una expresión de MapLibre o una constante. */
+export type MapExpression = maplibregl.ExpressionSpecification | string;
+type Expr = maplibregl.ExpressionSpecification;
+type PressureState = "alarma" | "advertencia" | "normal";
 
 /** Presión del nodo; sin dato es null (no se inventa un valor). */
 const presion: Expr = ["coalesce", ["get", "presion_prom"], ["get", "presion_actual"]];
 const tienePresion: Expr = ["!=", presion, null];
 
 /** "alarma" | "advertencia" | "normal" según los umbrales de la red. */
-export function estadoPresion(u: UmbralesPresion): Expr {
-  const casos: Expr[] = ["case"];
+export function estadoPresion(u: UmbralesPresion): Expr | PressureState {
+  const casos: unknown[] = ["case"];
   if (u.minima != null) casos.push(["all", tienePresion, ["<", ["to-number", presion], u.minima]], "alarma");
   if (u.maxima != null) casos.push(["all", tienePresion, [">", ["to-number", presion], u.maxima]], "advertencia");
   if (casos.length === 1) return "normal";
   casos.push("normal");
-  return casos;
+  return casos as Expr;
 }
 
 /** Estado de presión en la interfaz (mismo criterio que el mapa). */
-export function estadoDePresion(valor: number | null | undefined, u: UmbralesPresion): "alarma" | "advertencia" | "normal" {
+export function estadoDePresion(valor: number | null | undefined, u: UmbralesPresion): PressureState {
   if (valor == null || !Number.isFinite(valor)) return "normal";
   if (u.minima != null && valor < u.minima) return "alarma";
   if (u.maxima != null && valor > u.maxima) return "advertencia";
@@ -495,7 +495,7 @@ export const capasFlujo: maplibregl.LayerSpecification[] = (["pos", "neg"] as co
         ["!=", tipoEnlace, "valve"],
         sentido === "pos" ? [">", caudal, CAUDAL_MINIMO_FLUJO] : ["<", caudal, -CAUDAL_MINIMO_FLUJO],
         [">=", velocidad, desde],
-        ...(Number.isFinite(hasta) ? [["<", velocidad, hasta]] : []),
+        ...(Number.isFinite(hasta) ? [["<", velocidad, hasta] satisfies Expr] : []),
       ] as Expr,
       paint: {
         "line-color": MAP_COLORS.pipeHover,
@@ -688,6 +688,5 @@ export const etiquetasUnionesLayerSpec: maplibregl.LayerSpecification = {
 };
 
 /** Filtro propio de una capa (las de fondo no tienen). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const filtroDe = (spec: maplibregl.LayerSpecification): any[] | undefined =>
-  "filter" in spec ? (spec.filter as unknown as unknown[]) : undefined;
+export const filtroDe = (spec: maplibregl.LayerSpecification): maplibregl.ExpressionSpecification | undefined =>
+  "filter" in spec ? (spec.filter as maplibregl.ExpressionSpecification) : undefined;

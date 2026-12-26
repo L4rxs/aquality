@@ -103,8 +103,7 @@ export default function AnadirRedPanel() {
           setMensaje("Importando la red y ejecutando la simulación inicial…");
           try {
             const resultado = await esperarCarga(res.task_id, (p) => setMensaje(`Procesando la red… ${p} %`));
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const stats = (resultado as any)?.import_stats;
+            const stats = resultado?.import_stats;
             const resumen = stats
               ? `Red "${decision.nombre}" cargada: ${stats.nodos ?? "?"} nodos y ${stats.tuberias ?? "?"} tuberías.`
               : `Red "${decision.nombre}" cargada.`;

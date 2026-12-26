@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo } from "react";
 import type maplibregl from "maplibre-gl";
+import type { ExpressionSpecification } from "maplibre-gl";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
@@ -54,18 +55,17 @@ export default function ConfianzaLayer() {
   // Las capas van en sus grupos (ver lib/maplibre/capas.ts): el círculo de nivel
   // en "resultados" y la forma en "símbolos", siempre sobre la red.
   const capas = useMemo<CapaEnGrupo[]>(() => {
-    const porNivel = (prop: "fill" | "stroke" | "radio") => [
+    const porNivel = (prop: "fill" | "stroke" | "radio"): ExpressionSpecification => [
       "match", ["get", "nivel"],
       0, CONFIANZA_ESTILO[0][prop],
       1, CONFIANZA_ESTILO[1][prop],
       2, CONFIANZA_ESTILO[2][prop],
       CONFIANZA_ESTILO[3][prop],
     ];
-    const supera = (umbral: number | null) => (umbral == null ? ["==", 1, 0] : [">", ["get", "delta_abs"], umbral]);
-    const esAlarma = ["all", ["==", ["get", "nivel"], 3], supera(validacion.alarma)];
-    const esAdvertencia = ["all", ["==", ["get", "nivel"], 3], supera(validacion.advertencia)];
-    const conForma = ["any", esAlarma, esAdvertencia];
-    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const supera = (umbral: number | null): ExpressionSpecification => (umbral == null ? ["==", 1, 0] : [">", ["get", "delta_abs"], umbral]);
+    const esAlarma: ExpressionSpecification = ["all", ["==", ["get", "nivel"], 3], supera(validacion.alarma)];
+    const esAdvertencia: ExpressionSpecification = ["all", ["==", ["get", "nivel"], 3], supera(validacion.advertencia)];
+    const conForma: ExpressionSpecification = ["any", esAlarma, esAdvertencia];
     return [
       {
         grupo: "resultados",
@@ -74,12 +74,12 @@ export default function ConfianzaLayer() {
           type: "circle",
           source: SOURCE,
           paint: {
-            "circle-radius": porNivel("radio") as any,
-            "circle-color": porNivel("fill") as any,
+            "circle-radius": porNivel("radio"),
+            "circle-color": porNivel("fill"),
             // Donde hay forma de semáforo, el círculo se oculta (la forma lo reemplaza)
-            "circle-opacity": ["case", conForma, 0, 1] as any,
-            "circle-stroke-opacity": ["case", conForma, 0, 1] as any,
-            "circle-stroke-color": porNivel("stroke") as any,
+            "circle-opacity": ["case", conForma, 0, 1],
+            "circle-stroke-opacity": ["case", conForma, 0, 1],
+            "circle-stroke-color": porNivel("stroke"),
             "circle-stroke-width": ["match", ["get", "nivel"], 0, 1.5, 3, 2.5, 0],
           },
         },
@@ -90,21 +90,20 @@ export default function ConfianzaLayer() {
           id: LAYER_FORMA,
           type: "symbol",
           source: SOURCE,
-          filter: conForma as any,
+          filter: conForma,
           layout: {
-            "icon-image": ["case", esAlarma, "square-sdf", "triangle-sdf"] as any,
+            "icon-image": ["case", esAlarma, "square-sdf", "triangle-sdf"],
             "icon-size": TAMANO_ESTADO,
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,
           },
           paint: {
-            "icon-color": ["case", esAlarma, MAP_COLORS.alarm, MAP_COLORS.warning] as any,
+            "icon-color": ["case", esAlarma, MAP_COLORS.alarm, MAP_COLORS.warning],
             ...HALO_SIMBOLO,
           },
         },
       },
     ];
-    /* eslint-enable @typescript-eslint/no-explicit-any */
   }, [validacion]);
 
   useCapaGeoJSON(mapInstance, { fuente: SOURCE, datos: activa ? geojson : null, capas });

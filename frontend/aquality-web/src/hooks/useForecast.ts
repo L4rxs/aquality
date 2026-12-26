@@ -4,6 +4,7 @@ import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import type { PuntoSerie } from "@/hooks/useNodosRed";
 
 export type HistoricoPoint = {
   timestamp: string;
@@ -60,16 +61,14 @@ export function useForecast(nodoId: string) {
 
       const [predRes, serieRes] = await Promise.all([
         apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId, red_id: redId } }),
-        apiClient.get(`/red/nodos/${encodeURIComponent(nodoId)}/serie`, {
+        apiClient.get<{ puntos: PuntoSerie[] }>(`/red/nodos/${encodeURIComponent(nodoId)}/serie`, {
           params: { red_id: redId, horas: 48 },
         }),
       ]);
 
       const historico: HistoricoPoint[] = (serieRes.data?.puntos ?? [])
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .filter((p: any) => typeof p.demanda_lps === "number")
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((p: any) => ({ timestamp: p.timestamp, demanda_ls: p.demanda_lps }));
+        .filter((p): p is PuntoSerie & { demanda_lps: number } => typeof p.demanda_lps === "number")
+        .map((p) => ({ timestamp: p.timestamp, demanda_ls: p.demanda_lps }));
 
       const delNodo = predRes.data.predicciones.find((p) => p.nodo_id === nodoId);
       const base = historico.length > 0 ? new Date(historico[historico.length - 1].timestamp) : null;

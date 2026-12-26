@@ -48,12 +48,10 @@ export function useBalanceHidrico(redCodigo: string | null) {
     queryKey: ["balance-hidrico", redCodigo],
     enabled: !!redCodigo,
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const response = await apiClient.get<{ total: number; datos: any[] }>("/balance/ianc", {
+      const response = await apiClient.get<{ total: number; datos: RedBalance[] }>("/balance/ianc", {
         params: { red_codigo: redCodigo },
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const historico: RedBalance[] = (response.data?.datos ?? []).map((d: any) => ({
+      const historico: RedBalance[] = (response.data?.datos ?? []).map((d) => ({
         timestamp: d.timestamp,
         red: d.red,
         entrada_ls: d.entrada_ls,

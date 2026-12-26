@@ -69,6 +69,8 @@ const CAPAS_NODOS = [
 import MapControls from "./MapControls";
 import { AqualityMark } from "@/components/brand/AqualityLogo";
 
+type NetworkFilter = maplibregl.ExpressionSpecification;
+
 /** Organización del usuario (F13), para las teselas sin red elegida; la fija el componente. */
 let organizacionDelMapa: number | null = null;
 
@@ -128,11 +130,10 @@ export default function HydraulicMap() {
       pitch: 0,
       bearing: 0,
       pitchWithRotate: true,
-      preserveDrawingBuffer: true,
+      canvasContextAttributes: { preserveDrawingBuffer: true },
       // F27b: la atribución la dibuja AtribucionMapa por encima de los paneles (siempre visible)
       attributionControl: false,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any);
+    });
 
     // Capas de la red (tuberías y nodos), siempre debajo de los resultados de
     // cada pantalla: se insertan en la ranura "red" (ver lib/maplibre/capas.ts).
@@ -156,24 +157,21 @@ export default function HydraulicMap() {
 
       // Paso 0A de F27: teselas de la red elegida con su versión (ver urlTeselas)
       const redTeselas = redTeselasActual();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.addSource("nodos", { ...nodosSourceSpec(martinUrl, redTeselas), promoteId: "id" } as any);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl, redTeselas), promoteId: "id" } as any);
+      map.addSource("nodos", { ...nodosSourceSpec(martinUrl, redTeselas), promoteId: "id" });
+      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl, redTeselas), promoteId: "id" });
 
       // Filtro de la red elegida desde el nacimiento de la capa
       const initialNetworkId = useMapStore.getState().selectedNetworkId;
-      const initialNetworkFilter = initialNetworkId !== null
+      const initialNetworkFilter: NetworkFilter | null = initialNetworkId !== null
         ? ["==", ["to-number", ["get", "red_id"]], initialNetworkId]
         : null;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const addLayerWithFilter = (layerSpec: any, baseFilter?: any[]) => {
-        let filterToApply = baseFilter || null;
+      const addLayerWithFilter = (layerSpec: maplibregl.LayerSpecification, baseFilter?: NetworkFilter) => {
+        let filterToApply: NetworkFilter | null = baseFilter || null;
         if (initialNetworkFilter) {
           filterToApply = filterToApply ? ["all", filterToApply, initialNetworkFilter] : initialNetworkFilter;
         }
-        agregarCapa(map, filterToApply ? { ...layerSpec, filter: filterToApply } : layerSpec, "red");
+        agregarCapa(map, filterToApply ? ({ ...layerSpec, filter: filterToApply } as maplibregl.LayerSpecification) : layerSpec, "red");
       };
 
       // Orden dentro del grupo "red": tuberías, flujo, válvulas y bombas, halo, uniones, activos, etiquetas
@@ -363,23 +361,19 @@ export default function HydraulicMap() {
     if (!mapInstance || !capasListas(mapInstance)) return;
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const applyNetworkFilter = (layerId: string, baseFilter?: any[]) => {
+      const applyNetworkFilter = (layerId: string, baseFilter?: NetworkFilter) => {
         if (!mapInstance.getLayer(layerId)) return;
         
         if (selectedNetworkId === null) {
           // Restaurar filtro base si existe
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          mapInstance.setFilter(layerId, (baseFilter as any) || null);
+          mapInstance.setFilter(layerId, baseFilter || null);
         } else {
           // Combinar filtro base con el filtro de red asegurando casteo a número
-          const networkFilter = ["==", ["to-number", ["get", "red_id"]], selectedNetworkId];
+          const networkFilter: NetworkFilter = ["==", ["to-number", ["get", "red_id"]], selectedNetworkId];
           if (baseFilter) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter] as any);
+            mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter]);
           } else {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            mapInstance.setFilter(layerId, networkFilter as any);
+            mapInstance.setFilter(layerId, networkFilter);
           }
         }
       };
@@ -387,19 +381,16 @@ export default function HydraulicMap() {
       // Actualizar filtros dinámicos (Simulación de anomalías/fugas)
       const activeLayer = mapInstance.getLayer("nodos-point");
       if (activeLayer) {
-        const networkFilter = selectedNetworkId !== null ? ["==", ["get", "state"], "alert"] : null;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        mapInstance.setFilter("nodos-point", networkFilter as any);
+        const networkFilter: NetworkFilter | null = selectedNetworkId !== null ? ["==", ["get", "state"], "alert"] : null;
+        mapInstance.setFilter("nodos-point", networkFilter);
         
         // Aplicar estilo resaltado
         mapInstance.setPaintProperty(
           "nodos-point",
           "circle-color",
           selectedNetworkId !== null 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            ? (["match", ["get", "state"], "alert", "#FF4D4D", "#8FB8DE"] as any)
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            : (["match", ["get", "type"], "Tank", "#A8AFB7", "Reservoir", "#8FB8DE", "Junction", "#8FB8DE", "#C6CBD1"] as any)
+            ? (["match", ["get", "state"], "alert", "#FF4D4D", "#8FB8DE"] as NetworkFilter)
+            : (["match", ["get", "type"], "Tank", "#A8AFB7", "Reservoir", "#8FB8DE", "Junction", "#8FB8DE", "#C6CBD1"] as NetworkFilter)
         );
       }
 

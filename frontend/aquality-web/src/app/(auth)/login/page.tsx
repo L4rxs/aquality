@@ -4,6 +4,7 @@
 import React, { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
+import { asApiError } from "@/lib/api/errors";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { destinoInterno } from "@/lib/destinoInterno";
 
@@ -95,12 +96,12 @@ export default function LoginPage() {
       setTimeout(() => {
         router.push(destino);
       }, 500);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
+    } catch (e) {
+      const err = asApiError(e);
       // El interceptor convierte los 401 en { message: "401_UNAUTHORIZED" }.
       const unauthorized =
-        err?.message === "401_UNAUTHORIZED" || err?.response?.status === 401;
-      if (err?.response?.status === 429) {
+        err.message === "401_UNAUTHORIZED" || err.response?.status === 401;
+      if (err.response?.status === 429) {
         // Bloqueo temporal por exceso de intentos fallidos (F2)
         setError(mensajeBloqueo(err.response.headers?.["retry-after"]));
       } else {

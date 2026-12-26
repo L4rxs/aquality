@@ -35,8 +35,7 @@ const TIPO_ANOMALIA: Record<string, string> = {
 };
 
 /** Número de una propiedad del activo, o null si falta o no es numérico. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function num(value: any): number | null {
+function num(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;

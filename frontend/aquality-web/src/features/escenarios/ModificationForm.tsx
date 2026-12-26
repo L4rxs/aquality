@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { Modificacion } from "@/hooks/useSimulacion";
+import type { Modificacion, ScenarioParameters } from "@/hooks/useSimulacion";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Trash2, Plus, Info, Settings2, Sliders, PlayCircle } from "lucide-react";
 
@@ -72,8 +72,7 @@ export default function ModificationForm({
       return;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let parametros: Record<string, any> = {};
+    let parametros: ScenarioParameters = {};
 
     switch (tipo) {
       case "VALVE_STATUS":
@@ -147,8 +146,7 @@ export default function ModificationForm({
           id="modificacion-tipo"
           data-testid="modification-type"
           value={tipo}
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          onChange={(e) => setTipo(e.target.value as any)}
+          onChange={(e) => setTipo(e.target.value as Modificacion["tipo"])}
           className="h-9 w-full bg-surface-card border border-fg/10 rounded-lg px-2.5 text-xs text-fg font-sans font-medium focus:outline-none focus:border-steel transition-colors cursor-pointer"
         >
           <option value="VALVE_STATUS" className="bg-surface-card">Estado de Válvula (Abierto/Cerrado)</option>
@@ -372,7 +370,7 @@ export default function ModificationForm({
                     ) : mod.tipo === "TANK_LEVEL" ? (
                       <span> ➔ {mod.parametros.nivel_m} m</span>
                     ) : mod.tipo === "PUMP_SPEED" ? (
-                      <span> ➔ {Math.round(mod.parametros.velocidad * 100)}%</span>
+                      <span> ➔ {Math.round((mod.parametros.velocidad ?? 0) * 100)}%</span>
                     ) : (
                       <span> ➔ {mod.parametros.nodo_inicio} a {mod.parametros.nodo_fin}</span>
                     )}

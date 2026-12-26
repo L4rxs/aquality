@@ -24,6 +24,9 @@ export type NodoRed = {
   delta_mca: number | null;
 };
 
+/** Propiedades de cada feature de GET /red/nodos. */
+type NodeProperties = Omit<Partial<NodoRed>, "id" | "lat" | "lon" | "nivel"> & { id: string | number; nivel?: number | null };
+
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
 /** Nodos REALES de la red activa (GET /red/nodos), todas las páginas: sin tope de tamaño (F25). */
@@ -32,11 +35,10 @@ export function useNodosRed(redId: number | null) {
     queryKey: ["nodos-red", redId],
     enabled: redId != null,
     queryFn: async () => {
-      const features = await traerTodasLasPaginas("/red/nodos", { red_id: redId });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return features.map((f: any) => {
-        const p = f.properties ?? {};
-        const c = f.geometry?.coordinates;
+      const features = await traerTodasLasPaginas<NodeProperties>("/red/nodos", { red_id: redId });
+      return features.map((f) => {
+        const p = f.properties;
+        const c = f.geometry?.type === "Point" ? f.geometry.coordinates : null;
         return {
           id: String(p.id),
           tipo: String(p.tipo ?? "junction"),
@@ -68,10 +70,10 @@ export function useSerieNodo(nodoId: string | null, redId: number | null, horas 
     queryKey: ["serie-nodo", redId, nodoId, horas],
     enabled: !!nodoId && redId != null,
     queryFn: async () => {
-      const { data } = await apiClient.get(`/red/nodos/${encodeURIComponent(nodoId!)}/serie`, {
+      const { data } = await apiClient.get<{ puntos: PuntoSerie[] }>(`/red/nodos/${encodeURIComponent(nodoId!)}/serie`, {
         params: { red_id: redId, horas },
       });
-      return (data?.puntos ?? []) as PuntoSerie[];
+      return data?.puntos ?? [];
     },
     staleTime: 300000,
   });

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
+import { asApiError } from "@/lib/api/errors";
 import { nombreDeDescarga } from "@/lib/api/descargas";
 import {
   PLAZOS_MS,
@@ -59,6 +60,13 @@ export type ErrorAuditoria = {
 
 export type Veredicto = "APROBADO" | "APROBADO_CON_OBSERVACIONES" | "RECHAZADO";
 
+/** Un escenario de la auditoría dentro del resultado de la ejecución. */
+export type AuditScenario = {
+  estado: string;
+  motivo?: string | null;
+  impacto_existentes?: ImpactoExistentes | null;
+};
+
 export type Ejecucion = {
   id: number;
   estado: "pendiente" | "ejecutando" | "completado" | "error";
@@ -66,8 +74,7 @@ export type Ejecucion = {
   huella_sha256: string | null;
   pdf_sha256: string | null;
   modo_hidraulico: string | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  escenarios: Record<string, any> | null;
+  escenarios: Record<string, AuditScenario> | null;
   resumen: {
     incumplimientos: number;
     advertencias: number;
@@ -209,12 +216,12 @@ export type Regla = {
   version: number;
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function aErrorAuditoria(err: any): ErrorAuditoria {
-  const data = err?.response?.data;
-  if (data && typeof data === "object") {
+function aErrorAuditoria(err: unknown): ErrorAuditoria {
+  const response = asApiError(err).response;
+  const data = response?.data;
+  if (response && data && typeof data === "object") {
     const det = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail ?? data);
-    return { status: err.response.status, ...data, detail: det };
+    return { status: response.status, ...data, detail: det };
   }
   throw err;
 }

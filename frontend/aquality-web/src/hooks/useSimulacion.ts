@@ -8,6 +8,18 @@ import { apiClient } from "@/lib/api/client";
 // mutación/consulta queda en error y la UI lo informa.
 // ──────────────────────────────────────────────────────────────────────
 
+/** Parámetros de una modificación; cada tipo usa los suyos. */
+export type ScenarioParameters = {
+  nuevo_estado?: "open" | "closed";
+  diametro_mm?: number;
+  demanda_ls?: number;
+  nivel_m?: number;
+  velocidad?: number;
+  nodo_inicio?: string;
+  nodo_fin?: string;
+  longitud_m?: number;
+};
+
 /** Tipos de modificación que ofrece la UI. */
 export type Modificacion = {
   tipo:
@@ -20,8 +32,7 @@ export type Modificacion = {
     | "PIPE_ADD"
     | "PUMP_SPEED";
   elemento_id: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  parametros: Record<string, any>;
+  parametros: ScenarioParameters;
 };
 
 /** Tipos que el motor (api/tasks/scenarios.py) sabe aplicar hoy. */
@@ -89,9 +100,35 @@ export function aModificacionBackend(m: Modificacion) {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapEscenario(data: any): Escenario {
-  const r = data?.resumen_resultados;
+/** Escenario tal como lo envía la API (POST /escenarios y GET /escenarios/{id}). */
+type ScenarioDto = {
+  id: number;
+  nombre: string;
+  estado: Escenario["estado"];
+  simulado_en?: string | null;
+  notas_resultado?: string | null;
+  red_codigo: string;
+  resultados?: Array<{
+    nodo_id: string;
+    hora?: number | null;
+    presion_modificada_mca?: number | null;
+    delta_presion_mca: number;
+    lat?: number | null;
+    lon?: number | null;
+  }>;
+  resumen_resultados?: {
+    total_nodos: number;
+    nodos_mejoran_verde: number;
+    nodos_leve_amarillo: number;
+    nodos_criticos_rojo: number;
+    delta_min_mca?: number | null;
+    delta_max_mca?: number | null;
+    delta_promedio_mca?: number | null;
+  } | null;
+};
+
+function mapEscenario(data: ScenarioDto): Escenario {
+  const r = data.resumen_resultados;
   return {
     id: data.id,
     nombre: data.nombre,
@@ -99,8 +136,7 @@ function mapEscenario(data: any): Escenario {
     simulado_en: data.simulado_en ?? null,
     notas_resultado: data.notas_resultado ?? null,
     red_codigo: data.red_codigo,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resultados: (data.resultados ?? []).map((x: any) => ({
+    resultados: (data.resultados ?? []).map((x) => ({
       nodo_id: x.nodo_id,
       hora_simulacion: x.hora ?? null,
       presion_mca: x.presion_modificada_mca ?? null,
@@ -128,7 +164,7 @@ export function useSimulacion() {
   const crearMutation = useMutation<Escenario, unknown, EscenarioPayload>({
     mutationFn: async (payload) => {
       const modificaciones = payload.modificaciones.map(aModificacionBackend);
-      const { data } = await apiClient.post("/escenarios", {
+      const { data } = await apiClient.post<ScenarioDto>("/escenarios", {
         nombre: payload.nombre,
         red_codigo: payload.red_codigo,
         modificaciones,
@@ -161,7 +197,7 @@ export function useEscenarioStatus(id: number | null) {
     queryKey: ["escenario", id],
     queryFn: async () => {
       if (!id) return null;
-      const { data } = await apiClient.get(`/escenarios/${id}`);
+      const { data } = await apiClient.get<ScenarioDto>(`/escenarios/${id}`);
       return mapEscenario(data);
     },
     enabled: !!id,

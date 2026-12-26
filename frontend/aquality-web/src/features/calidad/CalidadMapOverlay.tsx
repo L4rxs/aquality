@@ -71,8 +71,7 @@ export default function CalidadMapOverlay() {
           },
         };
       })
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .filter(Boolean) as any[];
+      .filter((f) => f !== null);
 
     const geojson = {
       type: "FeatureCollection" as const,
@@ -149,8 +148,7 @@ export default function CalidadMapOverlay() {
       mapInstance.getCanvas().style.cursor = "";
     };
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const onClick = (e: any) => {
+    const onClick = (e: maplibregl.MapLayerMouseEvent) => {
       if (e.features && e.features.length > 0) {
         const props = e.features[0].properties;
         

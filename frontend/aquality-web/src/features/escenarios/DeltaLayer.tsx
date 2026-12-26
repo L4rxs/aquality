@@ -30,8 +30,7 @@ export default function DeltaLayer() {
   // Controlar adición, actualización y eliminación de la capa en MapLibre GL
   useEffect(() => {
     // Definir handler de click con referencia estable para cumplir con el tipado de off() (R23)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const handleDeltaClick = (e: any) => {
+    const handleDeltaClick = (e: maplibregl.MapLayerMouseEvent) => {
       if (!e.features || e.features.length === 0) return;
       const clickedFeature = e.features[0];
       const props = clickedFeature.properties;

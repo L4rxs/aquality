@@ -14,7 +14,7 @@
  *   limpieza de tareas colgadas del backend, F3) y al vencer se informa.
  */
 import { useCallback, useEffect, useRef } from "react";
-import { describeApiError } from "@/lib/api/errors";
+import { asApiError, describeApiError } from "@/lib/api/errors";
 
 /** Reintentos automáticos ante un error transitorio antes de mostrarlo. */
 export const REINTENTOS_TRANSITORIOS = 3;
@@ -45,11 +45,10 @@ export class EsperaVencida extends Error {
 /** ¿El error es de los que suelen pasar solos (proxy, arranque, red)? */
 export function esErrorTransitorio(err: unknown): boolean {
   if (err instanceof EsperaVencida) return false;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- errores de axios sin tipo común
-  const e = err as any;
-  const estado: number | undefined = e?.response?.status;
+  const e = asApiError(err);
+  const estado = e.response?.status;
   if (estado !== undefined) return estado === 502 || estado === 503 || estado === 504;
-  return e?.code === "ECONNABORTED" || e?.code === "ERR_NETWORK" || e?.code === "ETIMEDOUT" || !!e?.request;
+  return e.code === "ECONNABORTED" || e.code === "ERR_NETWORK" || e.code === "ETIMEDOUT" || !!e.request;
 }
 
 /** `retry` para TanStack Query: solo errores transitorios, pocas veces. */

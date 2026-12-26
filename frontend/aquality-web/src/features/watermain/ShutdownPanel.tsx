@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import ShutdownSelector from "./ShutdownSelector";
 import ShutdownResults from "./ShutdownResults";
-import type { ResultadoCierre, TuberiaCierre } from "@/hooks/useShutdownAnalysis";
+import type { ResultadoCierre, TuberiaCierre, ColeccionTuberias } from "@/hooks/useShutdownAnalysis";
 import type { FaseCierre } from "@/hooks/useShutdownAnalysis";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -25,8 +25,7 @@ type ShutdownPanelProps = {
   onReintentar?: () => void;
   resultado: ResultadoCierre | null;
   tuberias: TuberiaCierre[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tuberiasGeoJSON: any;
+  tuberiasGeoJSON: ColeccionTuberias | null;
   isLoading: boolean;
   loadError: string | null;
 };

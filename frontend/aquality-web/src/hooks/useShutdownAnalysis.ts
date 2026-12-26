@@ -138,11 +138,11 @@ export type FaseCierre = "inactivo" | "encolando" | "simulando" | "listo" | "err
 
 const TERMINALES = new Set(["COMPLETED", "FAILED"]);
 
-type ColeccionTuberias = {
+export type ColeccionTuberias = {
   type: "FeatureCollection";
   count: number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  features: Array<{ type: "Feature"; geometry: any; properties: TuberiaCierre }>;
+  /** `geometry` es null en la lista del selector, que se pide sin geometría. */
+  features: Array<{ type: "Feature"; geometry: GeoJSON.Geometry | null; properties: TuberiaCierre }>;
 };
 
 export function useShutdownAnalysis(pipeId: string | null, redId: number | null) {

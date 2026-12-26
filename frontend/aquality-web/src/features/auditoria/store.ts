@@ -28,8 +28,11 @@ export type Hallazgo = {
   lat: number | null;
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type GeoJSONRed = { type: "FeatureCollection"; features: any[] };
+/** Red del proyecto auditado: nodos (Point) y tramos (LineString) con su id. */
+export type GeoJSONRed = {
+  type: "FeatureCollection";
+  features: GeoJSON.Feature<GeoJSON.Point | GeoJSON.LineString, { id: string; [key: string]: unknown }>[];
+};
 
 type AuditoriaMapaState = {
   /** Red del proyecto (EPSG:4326) que se dibuja en el mapa */

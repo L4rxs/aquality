@@ -97,10 +97,19 @@ function impactoDesdeComando(cmd: ComandoApi): SimulacionImpacto {
   };
 }
 
-function primeraCoordenada(geometry: unknown): [number, number] | null {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const coords = (geometry as any)?.coordinates;
-  if (Array.isArray(coords) && Array.isArray(coords[0]) && coords[0].length >= 2) {
+/** Propiedades de cada feature de GET /red/tuberias que usa esta pantalla. */
+type LinkProperties = {
+  id: string | number;
+  tipo: string;
+  estado_inicial?: EstadoDispositivo | null;
+  diametro_mm?: number | null;
+  nodo_inicio_id?: string | null;
+  nodo_fin_id?: string | null;
+};
+
+function primeraCoordenada(geometry: GeoJSON.Geometry | null): [number, number] | null {
+  const coords = geometry?.type === "LineString" ? geometry.coordinates : null;
+  if (coords?.[0] && coords[0].length >= 2) {
     return [Number(coords[0][0]), Number(coords[0][1])];
   }
   return null;
@@ -121,24 +130,23 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
     enabled: redId != null,
     queryFn: async () => {
       // Todas las páginas: sin tope de 1 000 válvulas y bombas (F25)
-      const features = await traerTodasLasPaginas("/red/tuberias", {
+      const features = await traerTodasLasPaginas<LinkProperties>("/red/tuberias", {
         red_id: redId,
         tipo: "valve,pump",
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return features.map((f: any) => {
-        const p = f.properties ?? {};
+      return features.map((f): Omit<Dispositivo, "estado" | "fuenteEstado"> & { estadoInicial: EstadoDispositivo | null } => {
+        const p = f.properties;
         const coord = primeraCoordenada(f.geometry);
         return {
           id: String(p.id),
           tipo: p.tipo === "pump" ? "pump" : "valve",
-          estadoInicial: (p.estado_inicial ?? null) as EstadoDispositivo | null,
+          estadoInicial: p.estado_inicial ?? null,
           diametro_mm: p.diametro_mm ?? null,
           zona: `${p.nodo_inicio_id ?? "?"} → ${p.nodo_fin_id ?? "?"}`,
           lon: coord?.[0] ?? null,
           lat: coord?.[1] ?? null,
         };
-      }) as Array<Omit<Dispositivo, "estado" | "fuenteEstado"> & { estadoInicial: EstadoDispositivo | null }>;
+      });
     },
     staleTime: 120000,
   });
@@ -148,10 +156,10 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
     queryKey: ["telecontrol-comandos", redCodigo],
     enabled: !!redCodigo,
     queryFn: async () => {
-      const { data } = await apiClient.get("/scada/control/comandos", {
+      const { data } = await apiClient.get<{ comandos: ComandoApi[] }>("/scada/control/comandos", {
         params: { red_codigo: redCodigo },
       });
-      return (data?.comandos ?? data ?? []) as ComandoApi[];
+      return data?.comandos ?? [];
     },
     staleTime: 15000,
   });
@@ -214,7 +222,7 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
   >({
     mutationFn: async ({ dispositivoId, nuevoEstado }) => {
       if (!redCodigo) throw new Error("No hay una red seleccionada");
-      const { data } = await apiClient.post(
+      const { data } = await apiClient.post<{ comando_id?: number }>(
         `/scada/control/valvula/${encodeURIComponent(dispositivoId)}`,
         { estado: nuevoEstado, confirmar: true, red_codigo: redCodigo }
       );
