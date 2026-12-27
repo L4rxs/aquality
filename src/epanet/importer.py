@@ -546,7 +546,7 @@ def persist_model(db: Session, network_id: int, model: NetworkModel, recreate: b
         "patrones": _save_patterns(db, network_id, model),
     }
     count_value["sectores"] = _save_sectors(db, network_id)
-    # New version of the network's tiles (F27 step 0A): the map adds it to the URL and Martin cannot return a tile of
+    # New version of the network's tiles (F27 step 0A): the map adds it to the URL and no cache can return a tile of
     # the previous version.
     db.execute(
         text(

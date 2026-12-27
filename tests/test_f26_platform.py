@@ -109,14 +109,13 @@ class TestServiceImages:
         r = _compose(name)["services"]["redis"]
         assert r["image"].startswith("valkey/valkey:9.0.8-alpine@sha256:")
         # redis-cli exists in the Valkey and Redis images
-        assert r["healthcheck"]["test"] == ["CMD", "redis-cli", "ping"]
+        assert "redis-cli" in " ".join(r["healthcheck"]["test"]) and "ping" in " ".join(r["healthcheck"]["test"])
 
     def test_production_services_pinned_by_digest(self):
         images = _images("docker-compose.prod.yml")
         expected_items = {
             "postgres": "postgis/postgis:18-3.6@",
             "redis": "valkey/valkey:9.0.8-alpine@",
-            "martin": "${MARTIN_IMAGE:-ghcr.io/maplibre/martin:1.16.1@",
             "caddy": "caddy:2.11.9-alpine@",
             "grafana": "grafana/grafana:12.4.16@",
             "uptime-kuma": "louislam/uptime-kuma:2.5.13@",
@@ -129,7 +128,6 @@ class TestServiceImages:
         prod, dev = _images("docker-compose.prod.yml"), _images("docker-compose.yml")
         for service in ("postgres", "redis", "grafana"):
             assert dev[service] == prod[service], service
-        assert prod["martin"] == "${MARTIN_IMAGE:-" + dev["martin"] + "}"
 
 
 class TestCi:

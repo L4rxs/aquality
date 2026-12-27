@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
@@ -236,7 +237,7 @@ def _import_row(db: Session, import_id: str, for_update: bool = False) -> dict[s
         )
         row = db.execute(text(query + (" FOR UPDATE" if for_update else "")), {"i": import_id})
         r = row.mappings().first()
-    except Exception as exc:  # malformed UUID → DataError from the driver
+    except DataError as exc:  # malformed UUID
         db.rollback()
         raise DomainError(404, "Importación no encontrada") from exc
     if r is None:

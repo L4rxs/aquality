@@ -10,7 +10,7 @@ import { fillLogin } from "./support/login";
 //   - there was no failed request (ERR_INSUFFICIENT_RESOURCES, 4xx/5xx tiles, etc.).
 // It also leaves the number of requests per screen in the annotations.
 //
-// Requirements: those of the rest of the suite (frontend, API, worker, Martin and an engineer
+// Requirements: those of the rest of the suite (frontend, API, worker and an engineer
 // account in E2E_USER/E2E_PASSWORD). If the CARTO base map is not reachable from the test machine,
 // E2E_MAPA_BASE_LOCAL=1 serves an empty style instead (the user's PC is tested with the real map).
 // ─────────────────────────────────────────────────────────────────────────────

@@ -383,38 +383,6 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Martin: servidor de vector tiles MVT desde PostGIS — Fase 10.4 (Reactivado para SCADA HMI)
-  martin:
-    # Misma versión fijada que producción (nunca `latest`)
-    image: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
-    container_name: aq_martin
-    restart: always
-    # Solo publica las vistas de teselas del mapa (F2)
-    command: ["--config", "/etc/martin/config.yaml"]
-    volumes:
-      - ./martin/config.yaml:/etc/martin/config.yaml:ro
-    ports:
-      - "3001:3000"
-    env_file: .env
-    environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - aq_red
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   # COMENTADO — Fase 8 obsoleta, reemplazada por Fase 8.5
   # Nginx: Servidor estático y reverse proxy para tiles — Fase 8A
   # mapa-gerencia:
@@ -427,7 +395,6 @@ services:
   #     - ./frontend/gerencia/dist:/usr/share/nginx/html:ro
   #     - ./frontend/gerencia/nginx.conf:/etc/nginx/conf.d/default.conf:ro
   #   depends_on:
-  #     - martin
   #   networks:
   #     - aq_red
   #   healthcheck:

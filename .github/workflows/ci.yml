@@ -336,7 +336,7 @@ jobs:
 
   # ── PRODUCCIÓN: IMÁGENES REALES + COMPOSE + HUMO (F1) ──────
   # ── E2E: PLAYWRIGHT CONTRA EL BACKEND REAL, AXE AA Y REGRESIÓN VISUAL (F24b) ──
-  # Toda la suite de e2e/ contra API, Celery, Martin y el frontend de producción
+  # Toda la suite de e2e/ contra API (que también sirve las teselas), Celery y el frontend de producción
   # (next build + start) sobre una base nueva inicializada como en producción
   # (redes de demostración importadas y simuladas). Incluye axe-core sin
   # violaciones WCAG 2.2 AA en todas las pantallas y la regresión visual
@@ -383,7 +383,6 @@ jobs:
       APP_ENV: development
       E2E_API_URL: http://localhost:8000
       E2E_MAPA_BASE_LOCAL: "1"
-      MARTIN_IMAGE: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
       PW_IMAGEN: mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
 
     steps:
@@ -436,17 +435,14 @@ jobs:
           test -n "$red"
           python -m scripts.seed_test_telemetry --red "$red"
 
-      - name: Martin (teselas), API y worker Celery
+      - name: API (con las teselas del mapa) y worker Celery
         run: |
-          docker run -d --name martin --network host -e DATABASE_URL \
-            -v "$PWD/martin/config.yaml:/etc/martin/config.yaml:ro" \
-            "$MARTIN_IMAGE" --config /etc/martin/config.yaml --listen-addresses 0.0.0.0:3001
           nohup uvicorn api.main:app --port 8000 > api-e2e.log 2>&1 &
           nohup celery -A core.celery_app worker \
             --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
-          for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog >/dev/null && break; sleep 2; done
-          curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog | head -c 300
+          for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && break; sleep 2; done
+          curl -fsS localhost:8000/health >/dev/null
 
       - name: Frontend de producción (next build + start)
         working-directory: frontend/aquality-web
@@ -513,6 +509,7 @@ jobs:
           {
             echo "POSTGRES_USER=aquality"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "REDIS_PASSWORD=$(openssl rand -hex 32)"
             echo "SECRET_KEY=$(openssl rand -hex 32)"
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
             echo "ADMIN_INICIAL_USUARIO=admin_ci"
@@ -568,6 +565,20 @@ jobs:
           # HUMO_BLOQUEO=1: el compose de CI es desechable, se puede bloquear su IP
           BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
             HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" HUMO_BLOQUEO=1 scripts/humo_produccion.sh
+
+      # E0b: la IP que queda en access_logs es la que informa Caddy, no la que escribe el
+      # cliente, ni por Caddy ni llamando a la API por su puerto de diagnóstico.
+      - name: Una IP falsificada no cambia la registrada (E0b)
+        run: |
+          consulta="SELECT count(*) FILTER (WHERE ip IN ('203.0.113.66','203.0.113.67')), count(*) FROM access_logs"
+          for destino in https://localhost http://127.0.0.1:8000; do
+            curl -sk -o /dev/null -H 'X-Forwarded-For: 203.0.113.66' -H 'X-Real-IP: 203.0.113.67' \
+              --data-urlencode username=ip_falsa_ci --data-urlencode password=incorrecta "$destino/api/v1/auth/login"
+          done
+          r=$(docker compose -f docker-compose.prod.yml exec -T postgres sh -c \
+            'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$consulta")
+          echo "falsificadas|total: $r"
+          [ "${r%%|*}" = 0 ] && [ "${r##*|}" -ge 2 ] || { echo "❌ la IP registrada se puede falsificar"; exit 1; }
 
       # F7: respaldo cifrado del despliegue (con el dictamen y el reporte del
       # humo) y restauración en un compose aparte con volúmenes nuevos: mismo

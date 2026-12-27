@@ -3,23 +3,39 @@
 # ═══════════════════════════════════════════════════════════════
 # Todo bajo el MISMO dominio (sin CORS):
 #   /api/*  y /health  → API FastAPI
-#   /tiles/*           → Martin (se quita el prefijo /tiles), solo con sesión
-#                        válida y de una red de su organización: forward_auth
-#                        contra /api/v1/auth/tiles (F2, F13)
+#   /tiles/*           → la misma API, en /api/v1/tiles/* (E0b, ADR 0019): exige
+#                        sesión y aplica la autorización y la RLS del usuario
 #   /                  → frontend Next.js
 #
 # Variables:
 #   DOMAIN            aquality.empresa.com (Let's Encrypt automático)
 #                     localhost (CA interna) · :80 (solo HTTP, pruebas/CI)
 #   API_UPSTREAM      por defecto api:8000          (dentro del compose)
-#   MARTIN_UPSTREAM   por defecto martin:3000
 #   FRONT_UPSTREAM    por defecto frontend-hub:3002
 # Con Caddy instalado en el host (scripts/install-caddy.sh) se usan
-# localhost:8000, localhost:3100 y localhost:3002.
+# localhost:8000 y localhost:3002, y la API debe confiar en ese Caddy
+# (FORWARDED_ALLOW_IPS en el .env, ver .env.example).
 #
 # Los subdominios administrativos (Grafana, Uptime Kuma) con BasicAuth van
 # en caddy/admin/*.caddy (ver el .example); se importan solo si existen.
 # ═══════════════════════════════════════════════════════════════
+
+(api_proxy) {
+	reverse_proxy {$API_UPSTREAM:api:8000} {
+		header_up X-Real-IP {remote_host}
+		# Paso 0 de F10a: Caddy cierra las conexiones ociosas a los 60 s,
+		# antes que uvicorn (75 s), para que nunca reutilice una que la API
+		# ya cerró (502 sin registro en la API). Si la API no acepta la
+		# conexión (arranque o reinicio), Caddy reintenta hasta 10 s: es
+		# seguro incluso con POST, porque la petición aún no se envió.
+		transport http {
+			keepalive 60s
+			dial_timeout 3s
+		}
+		lb_try_duration 10s
+		lb_try_interval 500ms
+	}
+}
 
 {$DOMAIN:localhost} {
 	encode zstd gzip
@@ -39,30 +55,20 @@
 
 	@api path /api/* /health /docs /redoc /openapi.json
 	handle @api {
-		reverse_proxy {$API_UPSTREAM:api:8000} {
-			header_up X-Real-IP {remote_host}
-			# Paso 0 de F10a: Caddy cierra las conexiones ociosas a los 60 s,
-			# antes que uvicorn (75 s), para que nunca reutilice una que la API
-			# ya cerró (502 sin registro en la API). Si la API no acepta la
-			# conexión (arranque o reinicio), Caddy reintenta hasta 10 s: es
-			# seguro incluso con POST, porque la petición aún no se envió.
-			transport http {
-				keepalive 60s
-				dial_timeout 3s
-			}
-			lb_try_duration 10s
-			lb_try_interval 500ms
-		}
+		import api_proxy
 	}
 
-	# Teselas de la red solo con sesión (F2) y de una red u organización visible
-	# para el usuario (F13): Caddy consulta a la API con las cookies y la URI de la
-	# petición (X-Forwarded-Uri); 401/403 se devuelven tal cual y Martin no se toca.
-	handle_path /tiles/* {
-		forward_auth {$API_UPSTREAM:api:8000} {
-			uri /api/v1/auth/tiles
+	# Teselas del mapa: la dirección que usa el navegador no cambia (/tiles/…) y la
+	# API responde en /api/v1/tiles/…, con la misma sesión y los mismos permisos.
+	# Caddy no comprime este tipo de contenido por defecto.
+	handle /tiles/* {
+		encode {
+			zstd
+			gzip
+			match header Content-Type application/vnd.mapbox-vector-tile*
 		}
-		reverse_proxy {$MARTIN_UPSTREAM:martin:3000}
+		rewrite * /api/v1{uri}
+		import api_proxy
 	}
 
 	handle {

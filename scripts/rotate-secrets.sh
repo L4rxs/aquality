@@ -6,6 +6,7 @@
 #   - SECRET_KEY (JWT)
 #   - POSTGRES_PASSWORD
 #   - GRAFANA_ADMIN_PASSWORD
+#   - REDIS_PASSWORD (Valkey, E0b)
 # ═══════════════════════════════════════════════════════════════
 
 set -e
@@ -56,6 +57,7 @@ echo "  Este script rotará los siguientes secretos:"
 echo "    • SECRET_KEY (JWT)"
 echo "    • POSTGRES_PASSWORD"
 echo "    • GRAFANA_ADMIN_PASSWORD"
+echo "    • REDIS_PASSWORD (Valkey)"
 echo ""
 echo "  Todos los usuarios activos deberán iniciar sesión de nuevo."
 echo ""
@@ -85,6 +87,7 @@ NEW_SECRET_KEY=$(openssl rand -hex 32)
 NEW_POSTGRES_PASSWORD=$(openssl rand -base64 32)
 # Reemplazar caracteres problemáticos para URLs en PostgreSQL si los hay
 NEW_POSTGRES_PASSWORD=$(echo "$NEW_POSTGRES_PASSWORD" | tr -d '/+=' | cut -c1-32)
+NEW_REDIS_PASSWORD=$(openssl rand -hex 32)
 NEW_GRAFANA_PASSWORD=$(openssl rand -base64 24)
 NEW_GRAFANA_PASSWORD=$(echo "$NEW_GRAFANA_PASSWORD" | tr -d '/+=' | cut -c1-24)
 
@@ -98,6 +101,13 @@ sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$NEW_SECRET_KEY|" "$INSTALL_DIR/.env"
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$NEW_POSTGRES_PASSWORD|" "$INSTALL_DIR/.env"
 sed -i "s|^GF_SECURITY_ADMIN_PASSWORD=.*|GF_SECURITY_ADMIN_PASSWORD=$NEW_GRAFANA_PASSWORD|" "$INSTALL_DIR/.env"
 sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$NEW_GRAFANA_PASSWORD|" "$INSTALL_DIR/.env"
+
+# E0b: una instalación anterior puede no tener todavía la línea
+if grep -q '^REDIS_PASSWORD=' "$INSTALL_DIR/.env"; then
+    sed -i "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=$NEW_REDIS_PASSWORD|" "$INSTALL_DIR/.env"
+else
+    printf '\nREDIS_PASSWORD=%s\n' "$NEW_REDIS_PASSWORD" >> "$INSTALL_DIR/.env"
+fi
 
 # Actualizar DATABASE_URL y DATABASE_URL_HOST dinámicamente manteniendo el usuario
 sed -i "s|postgresql://\([^:]*\):[^@]*@|postgresql://\1:$NEW_POSTGRES_PASSWORD@|g" "$INSTALL_DIR/.env"
@@ -133,4 +143,5 @@ echo ""
 echo "  SECRET_KEY:                 $NEW_SECRET_KEY"
 echo "  POSTGRES_PASSWORD:          $NEW_POSTGRES_PASSWORD"
 echo "  GRAFANA_ADMIN_PASSWORD:     $NEW_GRAFANA_PASSWORD"
+echo "  REDIS_PASSWORD:             en el .env (solo la usa la plataforma)"
 echo ""

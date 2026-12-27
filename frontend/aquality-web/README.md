@@ -9,7 +9,7 @@
 La aplicación está construida sobre las siguientes tecnologías premium de frontend:
 - **Framework Principal**: [Next.js 16.x (Turbopack)](https://nextjs.org) con App Router y Server Components.
 - **Estilos**: [Tailwind CSS v4](https://tailwindcss.com) ofreciendo una estética oscura de vidriomorfismo y contrastes de neón SCADA.
-- **GIS e Interactividad Geográfica**: [MapLibre GL JS 5.x](https://maplibre.org) con data-driven styling y capas vectoriales MVT de Martin.
+- **GIS e Interactividad Geográfica**: [MapLibre GL JS 5.x](https://maplibre.org) con data-driven styling y teselas vectoriales MVT que sirve la API.
 - **Gráficos de Telemetría**: [Apache ECharts 6.x](https://echarts.apache.org) utilizando el motor acelerado por GPU **Canvas Renderer** para navegación fluida a 60 FPS estables.
 - **Gestor de Estado**: [Zustand 5.x](https://github.com/pmndrs/zustand) dividiendo estados geográficos de referencias de instancias reactivas.
 - **Cálculo hidráulico**: siempre en el backend (WNTR con EPANET 2.2, tareas Celery). El navegador no simula ni funciona sin conexión: se retiró el motor WASM y no hay PWA (decisión de producto, `docs/proximos-pasos/PLAN_MAESTRO.md` §1.2; ver `docs/archive/`).
@@ -21,7 +21,7 @@ La aplicación está construida sobre las siguientes tecnologías premium de fro
 ## 3. Requisitos Previos
 Antes de levantar el frontend, asegúrese de contar con:
 - **Node.js**: Versión `20.x` o superior.
-- **Docker** y **Docker Compose**: Para ejecutar la API central de Aquality y el servidor de teselas Martin.
+- **Docker** y **Docker Compose**: Para ejecutar la API central de Aquality, que también sirve las teselas del mapa.
 
 ---
 
@@ -56,8 +56,8 @@ Cree un archivo `.env.local` en la raíz de este directorio para configurar los 
 # URL de la API del Gemelo Digital (FastAPI de Aquality)
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 
-# URL de exposición del Servidor MVT Martin
-NEXT_PUBLIC_MARTIN_URL=http://localhost:3001
+# Dirección base de las teselas del mapa (las sirve la API; este es el valor por defecto)
+NEXT_PUBLIC_MARTIN_URL=http://localhost:8000/api/v1/tiles
 ```
 
 ---

@@ -12,7 +12,7 @@ import { fillLogin } from "./support/login";
 //   19c. Automatic legend of 8 lines at most, with the families folded.
 //   19d. © OpenStreetMap © CARTO attribution visible in every screen with a map.
 //
-// Requirements: those of the rest of the suite (frontend, API, Martin and an account in
+// Requirements: those of the rest of the suite (frontend, API and an account in
 // E2E_USER/E2E_PASSWORD). E2E_RED_DEMO chooses the network by its name (by default, the one that
 // says "demostración"). E2E_MAPA_BASE_LOCAL=1 serves an empty base map if CARTO is not reachable.
 // Chromium only (CDP).

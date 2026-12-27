@@ -113,7 +113,10 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
 # Caddy podía reutilizar una conexión que uvicorn estaba cerrando y responder 502
 # sin que la petición llegara a la app (Go no reintenta un POST). El chequeo de
 # los procesos hijos se amplía a 30 s para no matar uno ocupado en el arranque.
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-keep-alive", "75", "--timeout-worker-healthcheck", "30"]
+# E0b: la IP del cliente (X-Forwarded-For) solo se acepta de las direcciones de
+# FORWARDED_ALLOW_IPS (la de Caddy, docker-compose.prod.yml); sin esa variable, solo de
+# 127.0.0.1. Nunca `*`: cualquiera falsearía la IP de access_logs y el límite de intentos.
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--timeout-keep-alive", "75", "--timeout-worker-healthcheck", "30"]
 
 # ── Etapa 3: imagen opcional `worker-ml` ──────────────────────
 FROM api AS worker-ml

@@ -4,8 +4,8 @@ F13: organizations, municipio → red renaming and isolation by Row-Level Securi
 A fictitious organization B is created (mark ``ZQXB`` in names and ids) with networks, nodes, links,
 alerts, scenarios, reports, tasks, audits, visit plans, commands, documents and imports. A user of
 organization A (the initial one, that of the users of the other tests) cannot read, list, modify or ask
-for tiles, reports, models or objects of B: not through the API, nor through Celery tasks, nor through
-Martin (Caddy asks ``/api/v1/auth/tiles``).
+for tiles, reports, models or objects of B: not through the API (tiles included, see also
+``test_e0b_tiles.py``), nor through Celery tasks.
 
 No passwords in the code: the test users enter with sessions opened directly (``tests.auth_util``) and
 their password, which nobody uses, is random or that of ``PRUEBA_F13_CLAVE`` if it is set.
@@ -645,47 +645,43 @@ class TestCelery:
         assert own.json()["db_status"] == "SUCCESS" and BRAND in own.text
 
 
-# ─── Tiles (Martin behind Caddy) ────────────────────────────────────────────
+# ─── Tiles (served by the API since E0b) ────────────────────────────────────
 
 
 class TestTiles:
     @staticmethod
     def _ask(client, token, uri):
-        return client.get("/api/v1/auth/tiles", headers={**_h(token), "X-Forwarded-Uri": uri})
+        return client.get(f"/api/v1{uri}", headers=_h(token))
 
-    def test_caddy_authorization(self, client, org_b):
+    def test_authorization(self, client, org_b):
         cases = [
             (org_b.token_a, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 403),
-            (org_b.token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 204),
+            (org_b.token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 200),
             (org_b.token_a, f"/tiles/mvt_network_pipes/15/9000/15000?org={org_b.org}", 403),
-            (org_b.token, f"/tiles/mvt_network_pipes/15/9000/15000?org={org_b.org}", 204),
-            (org_b.token_a, f"/tiles/mvt_network_nodes/15/9000/15000?org={ORG_A}", 204),
+            (org_b.token, f"/tiles/mvt_network_pipes/15/9000/15000?org={org_b.org}", 200),
+            (org_b.token_a, f"/tiles/mvt_network_nodes/15/9000/15000?org={ORG_A}", 200),
             # no network or organization, several, or views of every network: never
             (org_b.token, "/tiles/mvt_network_nodes/15/9000/15000", 403),
             (org_b.token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}&network={org_b.red2}", 403),
             (org_b.token, "/tiles/mvt_nodes/15/9000/15000", 403),
-            (org_b.token, "/tiles/mvt_pipes", 403),
+            (org_b.token, "/tiles/mvt_pipes/15/9000/15000", 403),
             # the limited user does not ask for the view of the whole organization or for networks outside their list
             (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?org={org_b.org}", 403),
             (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red2}", 403),
-            (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 204),
-            # with no data of any network
-            (org_b.token_a, "/tiles/catalog", 204),
-            (org_b.token_a, "/tiles/mvt_network_nodes", 204),
+            (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 200),
+            # Martin's addresses that did not carry data of any network: they no longer exist
+            (org_b.token_a, "/tiles/catalog", 404),
+            (org_b.token_a, "/tiles/mvt_network_nodes", 404),
         ]
         for token, uri, expected in cases:
             r = self._ask(client, token, uri)
-            obtained = 204 if r.status_code in (200, 204) else r.status_code
-            assert obtained == expected, (uri, r.status_code, r.text)
+            assert r.status_code == expected, (uri, r.status_code, r.text)
 
     def test_without_session_there_are_no_tiles(self, client, org_b):
-        r = client.get(
-            "/api/v1/auth/tiles", headers={"X-Forwarded-Uri": f"/tiles/mvt_network_nodes/1/1/1?network={org_b.red}"}
-        )
-        assert r.status_code == 401
+        assert client.get(f"/api/v1/tiles/mvt_network_nodes/1/1/1?network={org_b.red}").status_code == 401
 
     def test_the_per_organization_function_does_not_mix_networks(self, db, org_b):
-        """What Martin serves with ?org= (or ?network=) belongs only to that organization (or network)."""
+        """What the function returns with ?org= (or ?network=) belongs only to that organization (or network)."""
         import math
 
         lon, lat, z = -75.8000, 8.8850, 15
@@ -707,15 +703,6 @@ class TestTiles:
             assert mark + b"-R2" not in tile_bytes(function, f'{{"network": "{org_b.red}"}}')
             assert mark + b"-R2" in tile_bytes(function, f'{{"org": "{org_b.org}"}}')
             assert mark not in tile_bytes(function, f'{{"org": "{ORG_A}"}}')
-
-    def test_martin_and_caddy_configured(self):
-        import yaml
-
-        conf = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text(encoding="utf-8"))
-        assert not conf["postgres"].get("tables")
-        assert set(conf["postgres"]["functions"]) == {"mvt_network_nodes", "mvt_network_pipes"}
-        caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
-        assert "uri /api/v1/auth/tiles" in caddy
 
 
 # ─── Object storage and model repository ────────────────────────────────────

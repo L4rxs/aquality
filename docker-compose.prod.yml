@@ -9,7 +9,7 @@
 # Todo queda bajo un solo dominio detrás de Caddy (ver Caddyfile):
 #   https://$DOMAIN/        → frontend
 #   https://$DOMAIN/api/... → API
-#   https://$DOMAIN/tiles/  → Martin
+#   https://$DOMAIN/tiles/  → API (teselas del mapa, E0b)
 #
 # Imágenes: ${IMAGE_REGISTRY}/api, /worker-ml y /frontend con la etiqueta
 # ${VERSION}. Si no existen en el registro, `docker compose build` las
@@ -21,8 +21,8 @@
 #
 # Puertos publicados solo en 127.0.0.1 (diagnóstico local); hacia fuera solo
 # Caddy (80/443). Todos se cambian por variable en el .env (ver .env.example):
-# PUERTO_REDIS, PUERTO_API, PUERTO_FRONTEND, PUERTO_MARTIN, PUERTO_GRAFANA,
-# PUERTO_UPTIME_KUMA, PUERTO_FLOWER, CADDY_HTTP_PORT y CADDY_HTTPS_PORT.
+# PUERTO_REDIS, PUERTO_API, PUERTO_FRONTEND, PUERTO_GRAFANA, PUERTO_UPTIME_KUMA,
+# PUERTO_FLOWER, CADDY_HTTP_PORT y CADDY_HTTPS_PORT.
 # Postgres no se publica (ver el servicio).
 # ═══════════════════════════════════════════════════════════════
 
@@ -39,7 +39,9 @@ x-imagen-api: &imagen-api
 
 x-entorno-backend: &entorno-backend
   DATABASE_URL: postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
-  REDIS_URL: redis://redis:6379/0
+  # E0b: Valkey exige contraseña. Sin REDIS_PASSWORD en el .env, compose se detiene aquí,
+  # antes de tocar ningún contenedor (guía de actualización, sección 8).
+  REDIS_URL: "redis://:${REDIS_PASSWORD:?falta en el .env; agregue REDIS_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 8)}@redis:6379/0"
   SECRET_KEY: ${SECRET_KEY:?definir SECRET_KEY}
   JWT_ALGORITHM: HS256
   # Sesiones (F2): acceso corto, refresh rotativo y límite de intentos de login
@@ -138,7 +140,7 @@ services:
       # respaldo → restauración (docs/operacion/GUIA_BACKUP_RESTORE.md).
       - postgres18_data:/var/lib/postgresql
     # Sin puerto en el host (F0.5: el 5432 chocaba con un PostgreSQL local).
-    # Nada lo necesita: API, workers, Martin, Grafana, respaldo y restauración
+    # Nada lo necesita: API, workers, Grafana, respaldo y restauración
     # usan la red interna o `docker compose exec`. Para un psql desde el host:
     #   docker compose -f docker-compose.prod.yml -f scripts/compose.postgres-host.yml up -d postgres
     # (publica 127.0.0.1:${PUERTO_POSTGRES:-5432}).
@@ -168,13 +170,31 @@ services:
   redis:
     image: valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
     restart: always
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    # E0b: la contraseña entra por la entrada estándar (`-`), no por los argumentos del
+    # proceso, que se ven con `ps` y `docker inspect`. Va dentro de REDIS_URL: solo se
+    # aceptan caracteres que no rompen una URL.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}   # la usa redis-cli (salud, restauración)
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDIS_PASSWORD" in
+          ''|GENERAR_*|*[!A-Za-z0-9._~-]*)
+            echo "REDIS_PASSWORD no sirve: genere una con 'openssl rand -hex 32' (solo letras, números y . _ ~ -)" >&2
+            exit 1 ;;
+        esac
+        exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction - <<EOF
+        requirepass $$REDIS_PASSWORD
+        EOF
     volumes:
       - valkey_data:/data
     ports:
       - "127.0.0.1:${PUERTO_REDIS:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # redis-cli termina bien aunque Valkey rechace la contraseña: hay que ver el PONG
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -246,8 +266,14 @@ services:
   api:
     <<: *imagen-api
     restart: always
+    networks: [default, edge]
     environment:
       <<: *entorno-backend
+      # E0b: una consulta de la API que pase de este tiempo se corta y responde 503. Solo la
+      # aplica el proceso de la API: workers, init, migraciones y respaldos no tienen límite.
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-30000}
+      # E0b: solo se cree la IP del cliente (X-Forwarded-For) que informa Caddy
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-${EDGE_NETWORK_PREFIX:-10.213.77}.10}
     volumes:
       - ia_modelos:/app/ia/modelos
       - epanet_modelos:/app/epanet/modelos:ro
@@ -436,29 +462,6 @@ services:
         limits: { memory: 256M, cpus: "0.25" }
     logging: *logs
 
-  # ── MARTIN (teselas vectoriales desde PostGIS) ──────────────
-  # Versión fijada por digest (nunca `latest`). Es la misma 1.16.1 que usa el
-  # compose de desarrollo; MARTIN_IMAGE permite fijar otra.
-  martin:
-    image: ${MARTIN_IMAGE:-ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca}
-    restart: always
-    # Solo publica las vistas de teselas del mapa (F2); /tiles exige sesión en Caddy
-    command: ["--config", "/etc/martin/config.yaml"]
-    volumes:
-      - ./martin/config.yaml:/etc/martin/config.yaml:ro
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
-    ports:
-      # 3001 es de Uptime Kuma y 3000 de Grafana: Martin queda en 3100
-      - "127.0.0.1:${PUERTO_MARTIN:-3100}:3000"
-    depends_on:
-      init:
-        condition: service_completed_successfully
-    deploy:
-      resources:
-        limits: { memory: 512M, cpus: "1.0" }
-    logging: *logs
-
   # ── FRONTEND (Next.js standalone) ───────────────────────────
   # Una sola imagen para cualquier cliente: las URLs se leen en ejecución
   # desde /config.json (AQUALITY_API_URL, AQUALITY_MARTIN_URL).
@@ -468,6 +471,7 @@ services:
       context: ./frontend/aquality-web
       dockerfile: Dockerfile
     restart: always
+    networks: [default, edge]
     environment:
       NODE_ENV: production
       AQUALITY_API_URL: ""        # mismo origen: /api/v1 detrás de Caddy
@@ -491,6 +495,10 @@ services:
   caddy:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: always
+    # E0b: dirección fija, la única de la que la API acepta la IP del cliente
+    networks:
+      edge:
+        ipv4_address: ${EDGE_NETWORK_PREFIX:-10.213.77}.10
     environment:
       DOMAIN: ${DOMAIN:-localhost}
       GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
@@ -510,8 +518,6 @@ services:
     depends_on:
       api:
         condition: service_healthy
-      martin:
-        condition: service_started
       frontend-hub:
         condition: service_started
     logging: *logs
@@ -520,6 +526,7 @@ services:
   grafana:
     image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
     restart: always
+    networks: [default, edge]
     user: "472:472"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
@@ -557,6 +564,7 @@ services:
   uptime-kuma:
     image: louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
     restart: always
+    networks: [default, edge]
     volumes:
       - uptime_kuma_data:/app/data
     ports:
@@ -573,6 +581,16 @@ services:
       resources:
         limits: { memory: 512M, cpus: "0.5" }
     logging: *logs
+
+networks:
+  # E0b: red entre Caddy y lo que publica. Caddy solo está aquí (no alcanza la base ni
+  # Valkey) y tiene la dirección .10; Docker reparte las demás desde .128. Si ese rango ya
+  # se usa en el servidor, cambie EDGE_NETWORK_PREFIX en el .env (tres primeros números).
+  edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_NETWORK_PREFIX:-10.213.77}.0/24
+          ip_range: ${EDGE_NETWORK_PREFIX:-10.213.77}.128/25
 
 volumes:
   postgres18_data:

@@ -4,7 +4,7 @@ Pressure status of a network from its latest simulation (F9 step 0).
 
 A single source for `/map`: the grouped pressure alerts left by `check_alerts` (F5) and the
 thresholds of `RegulatoryService`. The screen used to contradict itself (F12 check on the
-user's PC): the "bajo 15 mca" count read a pressure that Martin's tiles do not publish
+user's PC): the "bajo 15 mca" count read a pressure that the map tiles do not publish
 (always 0) and "Sin alarmas" only looked at the AI alerts on telemetry, while the simulation
 had a current alert with nodes between 3 and 5 mwc.
 

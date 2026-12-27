@@ -6,7 +6,7 @@ Authentication: login, session and own profile.
 - POST /api/v1/auth/refresh  → renews the session with the refresh (and rotates it)
 - POST /api/v1/auth/logout   → revokes the session in Redis and deletes the cookies
 - GET  /api/v1/auth/me       → profile of the authenticated user
-- GET  /api/v1/auth/session   → 204 if the session is valid (Caddy's forward_auth for /tiles)
+- GET  /api/v1/auth/session   → 204 if the session is valid
 - GET  /api/v1/auth/access-logs  → log of accesses and sensitive actions (admin)
 
 Security (F2):
@@ -42,7 +42,6 @@ from api.core.security import (
 from api.deps import get_db
 from api.schemas.authentication import ChangePasswordRequest, TokenResponse, UnlockRequest, UserResponse
 from api.services import authentication as svc
-from api.services import tiles
 from core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -180,28 +179,7 @@ def log_out(request: Request, response: Response) -> Response:
 def verify_session(current_user: dict = Depends(require_role(ALL_ROLES))) -> Response:
     """
     204 si la petición trae una sesión válida; 401 si no.
-
-    Lo usa Caddy (`forward_auth`) antes de entregar cada tesela de Martin en
-    `/tiles`: sin sesión no hay teselas de la red.
     """
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.get("/tiles", status_code=status.HTTP_204_NO_CONTENT, summary="Autorizar Teselas")
-def authorize_tiles(
-    request: Request,
-    current_user: dict[str, Any] = Depends(require_role(ALL_ROLES)),
-    db: Session = Depends(get_db),
-) -> Response:
-    """
-    204 si la tesela pedida es de una red visible para el usuario; 401/403 si no (F13).
-
-    Caddy la llama (``forward_auth``) antes de pasar a Martin cada petición de
-    ``/tiles``; Martin no puede fijar la organización por petición, así que el
-    aislamiento entre organizaciones de las teselas se decide aquí, con la URI
-    original que Caddy envía en ``X-Forwarded-Uri``.
-    """
-    tiles.authorize(db, current_user, request.headers.get("X-Forwarded-Uri", ""))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

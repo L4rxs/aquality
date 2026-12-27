@@ -7,7 +7,7 @@ F2 — Access security.
 - Sessions: 30-minute access tied to a session in Redis, rotating refresh, revocation on
   sign-out and on password change.
 - SCADA WebSocket: session of the httpOnly cookie and allowed role.
-- /auth/session (Caddy's forward_auth for /tiles) and Martin configuration.
+- /auth/session and the route of the tiles in Caddy.
 - Access log.
 """
 
@@ -436,33 +436,19 @@ class TestWebSocketAndTiles:
         assert data["type"] == "scada_update"
         assert data["network_id"] == 1
 
-    def test_session_for_tiles(self, client, admin_token):
+    def test_session_check(self, client, admin_token):
         assert client.get("/api/v1/auth/session").status_code == 401
         client.cookies.set("access_token", f"Bearer {admin_token}")
         assert client.get("/api/v1/auth/session").status_code == 204
 
-    def test_caddy_protects_tiles_with_forward_auth(self):
+    def test_caddy_sends_the_tiles_to_the_api(self):
+        """E0b: the session, the network and the RLS of a tile are checked by the API that serves it."""
         caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
-        block = caddy[caddy.index("handle_path /tiles/*") :]
+        block = caddy[caddy.index("handle /tiles/*") :]
         block = block[: block.index("\n\t}\n")]
-        assert "forward_auth" in block
-        # F13: the API also decides whether the requested network (or organization) belongs to the user
-        assert "uri /api/v1/auth/tiles" in block
-        assert block.index("forward_auth") < block.index("reverse_proxy {$MARTIN_UPSTREAM")
-
-    def test_martin_only_publishes_the_tile_views(self):
-        conf = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text(encoding="utf-8"))
-        pg = conf["postgres"]
-        assert pg["auto_publish"] is False
-        # F13: the views of every network are no longer published (there is no way to filter the organization); only
-        # the functions per network or organization
-        assert not pg.get("tables")
-        # Step 0A of F27: only the two tile functions per network (same attributes as the views)
-        assert set(pg.get("functions") or {}) == {"mvt_network_nodes", "mvt_network_pipes"}
+        assert "rewrite * /api/v1{uri}" in block and "import api_proxy" in block
         for compose in ("docker-compose.prod.yml", "docker-compose.yml"):
-            martin = yaml.safe_load((ROOT / compose).read_text(encoding="utf-8"))["services"]["martin"]
-            assert "--config" in martin["command"], compose
-            assert any("martin/config.yaml" in v for v in martin["volumes"]), compose
+            assert "martin" not in yaml.safe_load((ROOT / compose).read_text(encoding="utf-8"))["services"], compose
 
 
 # =============================================================================

@@ -128,7 +128,6 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 | PostgreSQL | `postgis/postgis:18-3.6` | PostgreSQL License | |
 | PostGIS | `postgis/postgis:18-3.6` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
 | Valkey | `valkey/valkey:9.0.8-alpine` | BSD-3-Clause | Desde F26 es el broker de los compose (fijado por digest), en lugar de `redis:7.2-alpine`. El CI prueba también `redis:7.4-alpine` (RSALv2/SSPLv1) solo para garantizar compatibilidad con Redis gestionado en la nube; esa imagen no se distribuye. |
-| Martin | `ghcr.io/maplibre/martin:1.16.1` | MIT / Apache-2.0 | |
 | Caddy | `caddy:2.11.9-alpine` | Apache-2.0 | |
 | Grafana | `grafana/grafana:12.4.16` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |
 | Uptime Kuma | `louislam/uptime-kuma:2.5.13` | MIT | |

@@ -8,7 +8,7 @@
 #   e2e/contenedor.sh                         # toda la suite
 #   e2e/contenedor.sh e2e/visual.spec.ts --update-snapshots   # regenerar las referencias
 #
-# La plataforma (Next en :3002, API en :8000, Martin en :3001) corre en el anfitrión; el
+# La plataforma (Next en :3002, API y teselas en :8000) corre en el anfitrión; el
 # contenedor la alcanza por la red del anfitrión. Las credenciales de prueba se pasan por
 # las variables E2E_* del entorno, nunca en el repositorio.
 set -euo pipefail

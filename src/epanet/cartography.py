@@ -11,7 +11,7 @@ Data of the network's cartography that come from the simulation (F24a).
   store them; here only the missing ones are filled in.
 
 Every time flows are written, the network's ``tiles_version`` changes: the URL of the tiles
-changes and neither Martin nor the browser serves the previous flow.
+changes and no cache serves the previous flow.
 """
 
 from __future__ import annotations

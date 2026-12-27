@@ -67,7 +67,6 @@ class TestPorts:
         "redis": ("PUERTO_REDIS", "6379"),
         "api": ("PUERTO_API", "8000"),
         "flower": ("PUERTO_FLOWER", "5555"),
-        "martin": ("PUERTO_MARTIN", "3100"),
         "frontend-hub": ("PUERTO_FRONTEND", "3002"),
         "grafana": ("PUERTO_GRAFANA", "3000"),
         "uptime-kuma": ("PUERTO_UPTIME_KUMA", "3001"),

@@ -106,7 +106,7 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await expect(page.locator("canvas.maplibregl-canvas").first()).toBeVisible();
 
   // Step 0A of F27: the map asks for the tiles of THIS network with the version of its import
-  // (Martin cannot return an old tile from its cache) and those tiles bring data without restarting
+  // (no cache can return an old tile) and those tiles bring data without restarting
   // anything.
   expect(network!.tiles_version, "la API entrega la versión de las teselas").toBeTruthy();
   const sourceUrl = await page.waitForFunction(
