@@ -34,11 +34,11 @@ datasources:
     uid: PBFA97CFB590B2093
     access: proxy
     url: postgres:5432
-    database: ${POSTGRES_DB}
     user: grafana_bi
     secureJsonData:
       password: ${GRAFANA_BI_PASSWORD}
     jsonData:
+      database: ${POSTGRES_DB} # aquí y no afuera: sin esto Grafana 12 no consulta nada desde el navegador
       sslmode: disable
       timescaledb: false
       postgresVersion: 1500

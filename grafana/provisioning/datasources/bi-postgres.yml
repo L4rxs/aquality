@@ -4,14 +4,16 @@ apiVersion: 1
 datasources:
   - name: Aquality BI (Read-Only)
     type: postgres
-    uid: aquality-bi
+    # El uid que Grafana ya le había dado (sale del nombre). No cambiarlo: en una instalación
+    # existente Grafana no arranca ("data source not found").
+    uid: PDFA5061322C50911
     access: proxy
     url: postgres:5432
-    database: ${POSTGRES_DB}
     user: grafana_bi
     secureJsonData:
       password: ${GRAFANA_BI_PASSWORD}
     jsonData:
+      database: ${POSTGRES_DB} # aquí y no afuera: sin esto Grafana 12 no consulta nada desde el navegador
       sslmode: disable
       postgresVersion: 1500
       timescaledb: false

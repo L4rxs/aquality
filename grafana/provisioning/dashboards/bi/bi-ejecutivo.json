@@ -20,7 +20,7 @@
         "type": "query",
         "datasource": {
           "type": "postgres",
-          "uid": "aquality-bi"
+          "uid": "PDFA5061322C50911"
         },
         "query": "SELECT id AS __value, name AS __text FROM networks WHERE is_active ORDER BY name",
         "refresh": 1,
@@ -39,7 +39,7 @@
       "type": "stat",
       "datasource": {
         "type": "postgres",
-        "uid": "aquality-bi"
+        "uid": "PDFA5061322C50911"
       },
       "gridPos": {
         "h": 8,
@@ -76,7 +76,7 @@
           "refId": "A",
           "datasource": {
             "type": "postgres",
-            "uid": "aquality-bi"
+            "uid": "PDFA5061322C50911"
           },
           "format": "table",
           "rawQuery": true,
@@ -92,7 +92,7 @@
       "type": "timeseries",
       "datasource": {
         "type": "postgres",
-        "uid": "aquality-bi"
+        "uid": "PDFA5061322C50911"
       },
       "gridPos": {
         "h": 8,
@@ -133,7 +133,7 @@
           "refId": "A",
           "datasource": {
             "type": "postgres",
-            "uid": "aquality-bi"
+            "uid": "PDFA5061322C50911"
           },
           "format": "time_series",
           "rawQuery": true,
@@ -149,7 +149,7 @@
       "type": "timeseries",
       "datasource": {
         "type": "postgres",
-        "uid": "aquality-bi"
+        "uid": "PDFA5061322C50911"
       },
       "gridPos": {
         "h": 8,
@@ -195,7 +195,7 @@
           "refId": "A",
           "datasource": {
             "type": "postgres",
-            "uid": "aquality-bi"
+            "uid": "PDFA5061322C50911"
           },
           "format": "time_series",
           "rawQuery": true,

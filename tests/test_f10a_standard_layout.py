@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -159,6 +160,22 @@ class TestSingleBrand:
             assert "user: grafana_bi" in ds and "${POSTGRES_DB}" in ds, path.name
             assert "password: ${GRAFANA_BI_PASSWORD}" in ds, path.name
             assert "${POSTGRES_USER}" not in ds and "${POSTGRES_PASSWORD}" not in ds, path.name
+
+    def test_a_grafana_source_keeps_its_uid_and_names_the_database(self) -> None:
+        # E0c: Grafana does not start on an existing volume when the uid of a source changes ("data source not
+        # found"). A source without uid gets one from its name, so these are the ones already installed.
+        installed = {
+            "PostgreSQL Aquality": "PBFA97CFB590B2093",
+            "Aquality PostgreSQL": None,
+            "Aquality BI (Read-Only)": "PDFA5061322C50911",
+        }
+        found = {}
+        for path in (ROOT / "grafana/provisioning/datasources").iterdir():
+            for ds in yaml.safe_load(path.read_text(encoding="utf-8"))["datasources"]:
+                found[ds["name"]] = ds.get("uid")
+                # Without it here, Grafana 12 shows an error in every panel although its API answers
+                assert ds["jsonData"]["database"] == "${POSTGRES_DB}", ds["name"]
+        assert found == installed
 
     def test_compatibility_script(self) -> None:
         script = ROOT / "scripts/compat_nombres.sh"
