@@ -15,7 +15,7 @@ from sqlalchemy import text
 import api.tasks.calibration as cal
 from api.core import rls
 from api.core.security import hash_password
-from tests.auth_util import token_for
+from tests.auth_util import ADMIN_PASSWORD, token_for
 
 
 def _auth(token):
@@ -100,7 +100,11 @@ class TestPipelineDoesNotTouchActive:
 class TestApproval:
     def test_billing_only_requires_explicit_confirmation(self, client, admin_token, upload_calibration):
         r = upload_calibration()
-        res = client.post(f"/api/v1/calibrations/{r['calibracion_id']}/approve", headers=_auth(admin_token))
+        res = client.post(
+            f"/api/v1/calibrations/{r['calibracion_id']}/approve",
+            headers=_auth(admin_token),
+            json={"password": ADMIN_PASSWORD},
+        )
         assert res.status_code == 422
         assert "confirm_without_validation" in res.json()["detail"]
 
@@ -115,7 +119,7 @@ class TestApproval:
         res = client.post(
             f"/api/v1/calibrations/{r['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert res.status_code == 200, res.text
         body = res.json()
@@ -143,7 +147,7 @@ class TestApproval:
         other = client.post(
             f"/api/v1/calibrations/{r['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert other.status_code == 409
 
@@ -155,14 +159,14 @@ class TestApproval:
         ok = client.post(
             f"/api/v1/calibrations/{r1['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert ok.status_code == 200
         # r2 was built on the earlier model: it no longer applies
         res = client.post(
             f"/api/v1/calibrations/{r2['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert res.status_code == 409
         assert "cambió" in res.json()["detail"]
@@ -175,13 +179,15 @@ class TestApproval:
         res = client.post(
             f"/api/v1/calibrations/{r['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert res.status_code == 409
         assert _bytes(isolated_calibration.active_model) == original
 
     def test_unknown_404(self, client, admin_token, isolated_calibration):
-        res = client.post("/api/v1/calibrations/99999999/approve", headers=_auth(admin_token))
+        res = client.post(
+            "/api/v1/calibrations/99999999/approve", headers=_auth(admin_token), json={"password": ADMIN_PASSWORD}
+        )
         assert res.status_code == 404
 
     def test_management_role_cannot_approve(self, client, upload_calibration, db):
@@ -200,6 +206,6 @@ class TestApproval:
         res = client.post(
             f"/api/v1/calibrations/{r['calibracion_id']}/approve",
             headers=_auth(token),
-            json={"confirm_without_validation": True},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
         )
         assert res.status_code == 403

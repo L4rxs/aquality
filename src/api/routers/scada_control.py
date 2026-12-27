@@ -16,7 +16,7 @@ Flow of a SCADA command:
     4. If is_high_risk → rejected automatically
     5. If it is fine → pendiente_aprobacion
     6. An ingeniero approves or rejects it
-    7. ejecutado ← only if approved
+    7. orden_registrada ← only if approved, with the password again (E0a); it acts on no equipment
 
 Security:
     - Required role: ingeniero or admin
@@ -33,9 +33,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from api.core import access_log, realtime
+from api.core.errors import DomainError
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.remote_control import OperateValveRequest, RejectRequest
+from api.schemas.remote_control import ApproveCommandRequest, OperateValveRequest, RejectRequest
 from api.services import remote_control as svc
 
 logger = logging.getLogger(__name__)
@@ -129,18 +130,31 @@ def get_command(
 )
 def approve_command(
     command_id: int,
+    data: ApproveCommandRequest,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REMOTE_CONTROL_ROLES)),
 ) -> dict[str, Any]:
     """
-    Aprobar un comando que pasó la simulación previa.
+    Aprobar un comando que pasó la simulación previa. La orden solo se registra: no actúa sobre equipos.
 
-    Solo se puede aprobar un comando en estado 'simulacion_exitosa'.
+    Solo se puede aprobar un comando en estado 'simulacion_exitosa'. Pide la contraseña de nuevo: 422 si
+    falta, 403 si no coincide y 429 al quinto fallo en 15 minutos. La sesión sigue abierta.
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    order = svc.approve(db, command_id, current_user)
+    try:
+        order = svc.approve(db, command_id, current_user, data.password)
+    except DomainError as e:
+        db.rollback()
+        access_log.register(
+            access_log.REMOTE_CONTROL_APPROVED,
+            request=request,
+            user=current_user,
+            success=False,
+            detail={"comando_id": command_id, "estado_http": e.status, "motivo": e.detail},
+        )
+        raise
     access_log.register(
         access_log.REMOTE_CONTROL_APPROVED,
         request=request,
@@ -151,7 +165,7 @@ def approve_command(
             "estado_solicitado": order["requested_status"],
         },
     )
-    return {"message": "Orden aprobada y registrada", **order, "status": "ejecutado"}
+    return {"message": "Orden registrada", **order, "status": "orden_registrada"}
 
 
 @router.post("/commands/{command_id}/reject", summary="Rechazar comando SCADA", response_model=None)

@@ -10,7 +10,7 @@ PATCH /signatures/{id}                   changes the title of a pending one; a s
 POST  /signatures/{id}/void            voids a signed one with a reason and issues its pending replacement
 GET   /signatures/rules/endorsement            current version of the rule set, its endorsement and the history
 POST  /signatures/rules/endorsement            endorse the current version: validated profile + declaration + password
-POST  /signatures/rules/endorsement/{id}/revoke  revokes an endorsement with a reason (its author or an admin; F27b)
+POST  /signatures/rules/endorsement/{id}/revoke  revokes an endorsement: reason + password (its author or an admin; F27b)
 
 The public verification by QR is still GET /audits/verify/{fingerprint}
 (and its old address, the one printed in the QR codes: GET /auditoria/verificar/{huella}).
@@ -52,6 +52,7 @@ class VoidIn(BaseModel):
 
 class RevokeEndorsementIn(BaseModel):
     reason: str = Field(..., min_length=5, max_length=1000)
+    password: str = Field(..., min_length=1, max_length=200)
 
 
 class EndorseIn(BaseModel):
@@ -116,10 +117,10 @@ def revoke_endorsement(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
-    """Revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian."""
+    """Revoca un aval con motivo y contraseña de nuevo (quien lo dio o un admin). Los dictámenes firmados no cambian."""
     try:
         r = rule_endorsements.revoke(
-            db, endorsement_id, current_user["id"], user_role(current_user["id"]) == "admin", body.reason
+            db, endorsement_id, current_user["id"], user_role(current_user["id"]) == "admin", body.reason, body.password
         )
     except DomainError as e:
         db.rollback()

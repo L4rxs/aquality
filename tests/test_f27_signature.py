@@ -237,8 +237,10 @@ class TestSignatureFlow:
 
         redis_client().delete(f"aq:firma:fallos:{signer['id']}")
         _validate(client, signer)
-        for _ in range(signature.MAX_REAUTHENTICATION_FAILURES):
+        for _ in range(signature.MAX_REAUTHENTICATION_FAILURES - 1):
             assert _sign(client, signer["token"], pending_opinion["doc_id"], password="mala").status_code == 403
+        # E0a: the fifth failure already says it is locked, and the right password does not get past it
+        assert _sign(client, signer["token"], pending_opinion["doc_id"], password="mala").status_code == 429
         assert _sign(client, signer["token"], pending_opinion["doc_id"]).status_code == 429
         redis_client().delete(f"aq:firma:fallos:{signer['id']}")
 

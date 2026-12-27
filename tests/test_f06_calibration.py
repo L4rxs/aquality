@@ -24,7 +24,7 @@ import api.tasks.calibration as cal
 from api.core import sessions
 from api.core.database import SessionLocal
 from api.core.security import hash_password
-from tests.auth_util import token_for
+from tests.auth_util import ADMIN_PASSWORD, token_for
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONT = ROOT / "frontend" / "aquality-web" / "src"
@@ -141,15 +141,30 @@ class TestScreenFlow:
         wrong = client.post(
             f"/api/v1/calibrations/{cid}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True, "confirmation_text": "si"},
+            json={"password": ADMIN_PASSWORD, "confirm_without_validation": True, "confirmation_text": "si"},
         )
         assert wrong.status_code == 422 and cal.NO_VALIDATION_PHRASE in wrong.json()["detail"]
+        # E0a: the right phrase without the right password does not replace the model either
+        denied = client.post(
+            f"/api/v1/calibrations/{cid}/approve",
+            headers=_auth(admin_token),
+            json={
+                "password": "errada",
+                "confirm_without_validation": True,
+                "confirmation_text": cal.NO_VALIDATION_PHRASE,
+            },
+        )
+        assert denied.status_code == 403
         assert _bytes(is_active) == original
 
         ok = client.post(
             f"/api/v1/calibrations/{cid}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True, "confirmation_text": cal.NO_VALIDATION_PHRASE},
+            json={
+                "password": ADMIN_PASSWORD,
+                "confirm_without_validation": True,
+                "confirmation_text": cal.NO_VALIDATION_PHRASE,
+            },
         )
         assert ok.status_code == 200, ok.text
         body = ok.json()
@@ -187,7 +202,11 @@ class TestScreenFlow:
         ok = client.post(
             f"/api/v1/calibrations/{r1['calibracion_id']}/approve",
             headers=_auth(admin_token),
-            json={"confirm_without_validation": True, "confirmation_text": cal.NO_VALIDATION_PHRASE},
+            json={
+                "password": ADMIN_PASSWORD,
+                "confirm_without_validation": True,
+                "confirmation_text": cal.NO_VALIDATION_PHRASE,
+            },
         )
         assert ok.status_code == 200
         d = client.get(f"/api/v1/calibrations/history/{r2['calibracion_id']}", headers=_auth(admin_token)).json()
@@ -205,7 +224,7 @@ class TestScreenFlow:
             client.post(
                 f"/api/v1/calibrations/{r['calibracion_id']}/approve",
                 headers=_auth(tok),
-                json={"confirm_without_validation": True},
+                json={"password": ADMIN_PASSWORD, "confirm_without_validation": True},
             ).status_code
             == 403
         )

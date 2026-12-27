@@ -466,15 +466,19 @@ def approve(
     user: dict[str, Any],
     confirm_without_validation: bool,
     confirmation_text: str | None,
+    password: str,
 ) -> dict[str, Any]:
     """Promotes the candidate to active model and enqueues the interactive re-simulation.
 
+    E0a: it asks for the password again before touching the model (403, or 429 after 5 failures).
     The rejections of ``approve_calibration`` (404, 409, 422) are returned with their code. If
     the broker does not answer, the approval is already recorded and ``simulation_task_id`` is
     None.
     """
+    from api.services.signature import reauthenticate
     from api.tasks.calibration import ApprovalError, approve_calibration
 
+    reauthenticate(db, user["id"], password, action="la aprobación de la calibración")
     try:
         result: dict[str, Any] = approve_calibration(
             db,

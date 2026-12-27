@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from api.core import access_log
+from api.core.errors import DomainError
 from api.core.security import require_role
 from api.core.stored_json import to_api
 from api.deps import get_db
@@ -164,8 +165,8 @@ def model_versions(
 )
 def approve_calibration_endpoint(
     calibration_id: int,
+    body: ApproveRequest,
     request: Request,
-    body: ApproveRequest | None = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -174,13 +175,24 @@ def approve_calibration_endpoint(
 
     - 404 si no existe; 409 si el estado no es aprobable, el candidato no existe
       o el modelo activo cambió después de generarlo (candidato obsoleto).
-    - 422 si es 'calibrado_solo_facturacion' y no se confirma explícitamente.
+    - 422 si falta la contraseña, o si es 'calibrado_solo_facturacion' y no se confirma explícitamente.
+    - 403 si la contraseña no coincide; 429 al quinto fallo en 15 minutos. La sesión sigue abierta.
 
     **Roles:** `admin`, `ingeniero`
     """
-    confirm = bool(body and body.confirm_without_validation)
-    text_value = body.confirmation_text if body else None
-    result = svc.approve(db, calibration_id, current_user, confirm, text_value)
+    confirm, text_value = body.confirm_without_validation, body.confirmation_text
+    try:
+        result = svc.approve(db, calibration_id, current_user, confirm, text_value, body.password)
+    except DomainError as e:
+        db.rollback()
+        access_log.register(
+            access_log.CALIBRATION_APPROVED,
+            request=request,
+            user=current_user,
+            success=False,
+            detail={"calibracion_id": calibration_id, "estado_http": e.status, "motivo": e.detail},
+        )
+        raise
     access_log.register(
         access_log.CALIBRATION_APPROVED,
         request=request,

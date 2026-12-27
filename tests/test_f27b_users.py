@@ -276,16 +276,30 @@ class TestRevokeEndorsement:
         create_user(PREFIX + "otro_ing", "ingeniero", ENG_PASSWORD)
         url = f"{ENDORSEMENT}/{endorsement['endorsement_id']}/revoke"
         assert (
-            client.post(url, headers=auth(token(PREFIX + "otro_ing")), json={"reason": "No me parece"}).status_code
+            client.post(
+                url,
+                headers=auth(token(PREFIX + "otro_ing")),
+                json={"reason": "No me parece", "password": ENG_PASSWORD},
+            ).status_code
             == 403
         )
-        assert client.post(url, headers=auth(signer["token"]), json={"reason": "x"}).status_code == 422
-        r = client.post(url, headers=auth(signer["token"]), json={"reason": "Revisión de la regla del art. 71"})
+        assert (
+            client.post(url, headers=auth(signer["token"]), json={"reason": "x", "password": ENG_PASSWORD}).status_code
+            == 422
+        )
+        r = client.post(
+            url,
+            headers=auth(signer["token"]),
+            json={"reason": "Revisión de la regla del art. 71", "password": ENG_PASSWORD},
+        )
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["endorsement"]["is_endorsed"] is False
         assert d["history"][0]["revoked_at"] and d["history"][0]["endorses"] is False
-        assert client.post(url, headers=auth(admin_token), json={"reason": "Otra vez"}).status_code == 409
+        assert (
+            client.post(url, headers=auth(admin_token), json={"reason": "Otra vez", "password": "da igual"}).status_code
+            == 409
+        )
         b = _latest(db, "reglas_aval_revocado")
         assert b["succeeded"] is False and b["detail"]["estado_http"] == 409
 

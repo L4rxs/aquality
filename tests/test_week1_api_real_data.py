@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from api.tasks.scenarios import run_scenario_simulation
+from tests.auth_util import ADMIN_PASSWORD
 
 
 def _auth(token):
@@ -144,8 +145,12 @@ class TestScadaPriorSimulation:
             assert det["status"] in ("simulacion_exitosa", "rechazado")
             assert det["prior_simulation"] is not None
             if det["status"] == "simulacion_exitosa":
-                ok = client.post(f"/api/v1/scada/control/commands/{cmd_id}/approve", headers=_auth(admin_token))
-                assert ok.status_code == 200 and ok.json()["status"] == "ejecutado"
+                ok = client.post(
+                    f"/api/v1/scada/control/commands/{cmd_id}/approve",
+                    headers=_auth(admin_token),
+                    json={"password": ADMIN_PASSWORD},
+                )
+                assert ok.status_code == 200 and ok.json()["status"] == "orden_registrada"
         finally:
             db.execute(text("DELETE FROM scada_commands WHERE id = :i"), {"i": cmd_id})
             db.commit()

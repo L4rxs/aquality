@@ -24,11 +24,11 @@ from core.tracked_task import enqueue
 
 logger = logging.getLogger(__name__)
 
-FINAL_STATUSES = ("ejecutado", "rechazado", "rollback")
+FINAL_STATUSES = ("orden_registrada", "rechazado", "rollback")
 
 _COLUMNS = """
     c.id, c.valve_id, c.requested_status, c.status, c.is_high_risk, c.affected_nodes, c.max_negative_delta,
-    c.prior_simulation, c.rejection_reason, c.created_at, c.simulated_at, c.executed_at
+    c.prior_simulation, c.rejection_reason, c.created_at, c.simulated_at, c.recorded_at
 """
 
 
@@ -62,7 +62,7 @@ def _command(r: Any) -> dict[str, Any]:
         "rejection_reason": r[8],
         "created_at": _iso(r[9]),
         "simulated_at": _iso(r[10]),
-        "executed_at": _iso(r[11]),
+        "recorded_at": _iso(r[11]),
     }
 
 
@@ -152,28 +152,36 @@ def _status(db: Session, command_id: int) -> str:
     return str(status)
 
 
-def approve(db: Session, command_id: int, user: dict[str, Any]) -> dict[str, Any]:
+def approve(db: Session, command_id: int, user: dict[str, Any], password: str) -> dict[str, Any]:
     """
-    Approves an order in ``simulacion_exitosa`` and records it (status ``ejecutado`` in the database).
+    Approves an order in ``simulacion_exitosa`` and records it (status ``orden_registrada``).
 
-    It acts on no equipment. The status is checked in the same ``UPDATE`` (S0, P2-01): if someone
-    else approves or rejects the order at the same time, the second request waits and changes
-    nothing.
+    It acts on no equipment. E0a: it asks for the password again and stores who approved. The row stays
+    locked from the status check to the ``UPDATE`` (S0, P2-01): if someone else approves or rejects the
+    order at the same time, the second request waits and changes nothing.
     """
+    from api.services.signature import reauthenticate
+
     cmd = db.execute(
-        text("""
-        UPDATE scada_commands SET status = 'ejecutado', executed_at = NOW()
-         WHERE id = :id AND status = 'simulacion_exitosa'
-        RETURNING valve_id, requested_status
-    """),
+        text("SELECT valve_id, requested_status, status FROM scada_commands WHERE id = :id FOR UPDATE"),
         {"id": command_id},
     ).fetchone()
     if not cmd:
+        raise DomainError(404, "Comando no encontrado")
+    if cmd[2] != "simulacion_exitosa":
         raise DomainError(
             400,
-            f"Comando en estado '{_status(db, command_id)}', solo se puede aprobar desde 'simulacion_exitosa'",
+            f"Comando en estado '{cmd[2]}', solo se puede aprobar desde 'simulacion_exitosa'",
             error_code="SCADA_INVALID_STATE",
         )
+    reauthenticate(db, user["id"], password, action="la aprobación de la orden")
+    db.execute(
+        text("""
+        UPDATE scada_commands SET status = 'orden_registrada', recorded_at = NOW(), approved_by = :user
+         WHERE id = :id
+    """),
+        {"id": command_id, "user": user["id"]},
+    )
     db.commit()
     logger.info(
         "SCADA: Orden %d aprobada y registrada: %s → %s por %s", command_id, cmd[0], cmd[1], user.get("username")
@@ -198,7 +206,7 @@ def reject(db: Session, command_id: int, reason: str, user: dict[str, Any]) -> N
 
 
 def real_time_data(db: Session, network_id: int) -> dict[str, Any]:
-    """Summary the WebSocket sends: pending orders, active alerts and last executed order.
+    """Summary the WebSocket sends: pending orders, active alerts and last recorded order.
 
     A read error does not cut the WebSocket: ``scada_error`` is sent with a fixed message and the
     detail goes to the log.
@@ -223,10 +231,10 @@ def real_time_data(db: Session, network_id: int) -> dict[str, Any]:
         ).scalar_one()
         last = db.execute(
             text("""
-                SELECT valve_id, requested_status, executed_at
+                SELECT valve_id, requested_status, recorded_at
                 FROM scada_commands
-                WHERE network_id = :mun AND status = 'ejecutado'
-                ORDER BY executed_at DESC LIMIT 1
+                WHERE network_id = :mun AND status = 'orden_registrada'
+                ORDER BY recorded_at DESC LIMIT 1
             """),
             {"mun": network_id},
         ).fetchone()
@@ -236,7 +244,7 @@ def real_time_data(db: Session, network_id: int) -> dict[str, Any]:
             "timestamp": datetime.now().isoformat(),
             "pending_commands": pending,
             "active_alerts": alerts,
-            "last_command": {"valve_id": last[0], "status": last[1], "executed_at": _iso(last[2])} if last else None,
+            "last_command": {"valve_id": last[0], "status": last[1], "recorded_at": _iso(last[2])} if last else None,
         }
     except Exception as e:
         logger.error("SCADA WS: Error obteniendo datos RT: %s", e, exc_info=True)

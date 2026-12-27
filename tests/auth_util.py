@@ -11,6 +11,9 @@ from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import issue_tokens
 
+# Password of the test admin created by the `admin_token` fixture (tests/conftest.py)
+ADMIN_PASSWORD = "SecureTestPass75!"
+
 
 def tokens_for(username: str) -> dict:
     """Opens a session for an existing user and returns its tokens."""

@@ -129,8 +129,12 @@ def status(db: Session) -> dict[str, Any]:
     }
 
 
-def revoke(db: Session, endorsement_id: int, user_id: int, is_admin: bool, reason: str) -> dict[str, Any]:
-    """Revokes an endorsement (whoever gave it or an admin), with a reason. 409 if it was already revoked.
+def revoke(
+    db: Session, endorsement_id: int, user_id: int, is_admin: bool, reason: str, password: str
+) -> dict[str, Any]:
+    """Revokes an endorsement (whoever gave it or an admin), with a reason and the password again.
+
+    409 if it was already revoked.
 
     Opinions already signed do not change: they keep the endorsement they were signed with.
     """
@@ -154,6 +158,9 @@ def revoke(db: Session, endorsement_id: int, user_id: int, is_admin: bool, reaso
         raise DomainError(403, "Solo el ingeniero que dio el aval o un administrador pueden revocarlo")
     if row["revocation_id"]:
         raise DomainError(409, "Ese aval ya está revocado")
+    from api.services.signature import reauthenticate
+
+    reauthenticate(db, user_id, password, action="la revocación del aval")
     db.execute(
         text("INSERT INTO endorsement_revocations (endorsement_id, revoked_by, reason) VALUES (:a, :u, :m)"),
         {"a": endorsement_id, "u": user_id, "m": reason},
