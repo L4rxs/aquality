@@ -387,7 +387,8 @@ git checkout <versión anterior> && $DC build && $DC up -d && $DC restart caddy
 - **Grafana entra a la base con su propio rol, `grafana_bi`.** Es una variable nueva y obligatoria del `.env`,
   `GRAFANA_BI_PASSWORD`, aunque no use Grafana. Si falta, **ningún** comando de `docker compose` corre: dice
   qué agregar y no toca los contenedores. El respaldo programado también se detiene con ese mensaje.
-- **Los tableros de la carpeta de reportes ya muestran datos.** Leen seis vistas que se recalculan cada hora, al
+- **Los tableros de Grafana vuelven a mostrar datos.** Desde Grafana 12 todos daban error en el navegador, porque a
+  la fuente le faltaba el nombre de la base. Los de la carpeta de reportes leen seis vistas que se recalculan cada hora, al
   minuto 30, y en cada arranque. Donde no hay datos dicen "Sin datos". Una consulta de más de 5 segundos se corta.
 - **Un `admin` puede crear claves para que otro sistema envíe telemetría** (Usuarios → Claves para otros
   sistemas). Nada cambia para quien ya la envía con un usuario.
@@ -461,5 +462,5 @@ git checkout <versión anterior> && $DC build && $DC up -d
 
 **Se pierden las claves creadas:** los sistemas que las usaban dejan de enviar datos y, al volver a E0c, hay que
 crear otras. No se pierde ninguna lectura ni ninguna fila de las tablas que ya existían. El rol `grafana_bi`
-queda en el servidor sin permisos; Grafana vuelve a entrar con el usuario de la aplicación y los tableros de
-reportes vuelven a quedar vacíos, como antes. `GRAFANA_BI_PASSWORD` puede quedarse en el `.env`.
+queda en el servidor sin permisos; Grafana vuelve a entrar con el usuario de la aplicación y los tableros
+vuelven a dar error, como antes. `GRAFANA_BI_PASSWORD` puede quedarse en el `.env`.

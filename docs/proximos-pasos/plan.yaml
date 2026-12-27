@@ -335,7 +335,7 @@ fases:
     confirmaciones_previas: ["G-HAL-04#4", "G-HAL-04#5"]
     migraciones: ["0024_service_accounts", "0025_bi_views"]
     estado: "en curso"
-    pr: null
+    pr: 33
     r_ids: ["R-ETA-00", "R-EST-03.06", "R-EST-04.03", "R-BRE-07", "R-BRE-10", "R-PRI-05", "R-DEC-10"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-26..28"

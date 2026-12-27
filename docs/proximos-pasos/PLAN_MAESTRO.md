@@ -168,7 +168,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `hecha` | `PR #28` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `hecha` | `PR #30` |
 | `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `hecha` | `PR #32` |
-| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `en curso` | `HorizonF10` |
+| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `en curso` | `PR #33` |
 | `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md), propuesta) | `E0` | `E0c` | `—` *(el usuario aprueba el `ADR 0020` antes de programar)* | `0025a_app_role` | `pendiente` | `—` |
 | `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
@@ -632,7 +632,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0c. Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing
 
-- **Estado (`HorizonF10`):** en curso; ver [`2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md`](../verificaciones/2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md). El código quedó con nombres en inglés (`ADR 0018`): donde el alcance dice `cuentas_servicio`, `requiere_cuenta_servicio` o `usuario_o_cuenta`, en el código es `service_accounts`, `authenticate` y `user_or_service_account`.
+- **Estado (`HorizonF10`, PR #33):** en curso; ver [`2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md`](../verificaciones/2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md). El código quedó con nombres en inglés (`ADR 0018`): donde el alcance dice `cuentas_servicio`, `requiere_cuenta_servicio` o `usuario_o_cuenta`, en el código es `service_accounts`, `authenticate` y `user_or_service_account`.
 - **Por qué:** se requieren identidades máquina no humanas con RLS para telemetría y MCP (`R-EST-03.06`), las vistas BI estaban rotas fuera de Alembic y usaban credenciales fijas/principales (`R-EST-02.16`, `G-E0-44`), y `frontend/aquality-landing` contiene cifras, logos externos y enlaces falsos que violan `R-PRI-05` (`R-BRE-10`).
 - **Qué `R-…` cumple:** `R-ETA-00` (`E0.6b`, `E0.7`, `E0.8`), `R-EST-03.06`, `R-EST-04.03`, `R-BRE-07`, `R-BRE-10`, `R-PRI-05`, `R-DEC-10`.
 - **Qué `G-…` debe seguir:**
