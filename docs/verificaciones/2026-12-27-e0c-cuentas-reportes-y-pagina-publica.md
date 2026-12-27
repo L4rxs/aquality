@@ -63,7 +63,7 @@ La clave no aparece en los registros de ningún servicio del compose, en las res
 
 La segunda corrida en navegador falló en la leyenda del mapa (19c). No era la prueba: el mapa no terminaba de abrir. MapLibre avisa que cargó al dibujar un cuadro, y una tesela que falla no pide dibujar. Mientras no se conoce la organización, las teselas se piden con `org=0` y la API las niega; si todas fallaban después del último cuadro, el aviso no llegaba nunca y la persona veía el mapa sin red.
 
-Es anterior a E0c. Repitiendo solo esa prueba, pasó en 12 de 22 intentos; con el arreglo, en 0 de 25.
+Es anterior a E0c. Repitiendo solo esa prueba, el mapa quedó vacío en 12 de 22 intentos; con el arreglo, en ninguno de 25.
 
 ## Actualización y vuelta atrás, con el Compose de producción
 
