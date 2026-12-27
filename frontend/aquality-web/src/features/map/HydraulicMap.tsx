@@ -219,6 +219,14 @@ export default function HydraulicMap() {
       addNetwork().catch((err) => console.error("[AQUALITY] No se pudieron agregar las capas de la red:", err));
     });
 
+    // MapLibre only fires `load` when it draws a frame, and a tile that fails does not ask for one: if
+    // every tile fails after the last frame (without a chosen network, until the organization is
+    // known), `load` never came and the map stayed empty.
+    map.on("error", (e) => {
+      console.error("[AQUALITY] Error del mapa:", e.error);
+      map.triggerRepaint();
+    });
+
     map.on("load", () => {
       setMapInstance(map);
       setMapZoom(map.getZoom());

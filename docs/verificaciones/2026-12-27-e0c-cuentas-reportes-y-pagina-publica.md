@@ -14,7 +14,7 @@ Cómo actualizar: [`GUIA_ACTUALIZACION.md`](../operacion/GUIA_ACTUALIZACION.md),
 | Comprobación | Resultado |
 | --- | --- |
 | `ruff check`, `ruff format --check`, `mypy` (188 archivos), `guardrails.py` | Sin errores |
-| Pruebas del servidor, con un worker real | 1.617 correctas y 1 omitida (antes de E0c: 1.528 y la misma omitida) |
+| Pruebas del servidor, con un worker real | 1.618 correctas y 1 omitida (antes de E0c: 1.528 y la misma omitida) |
 | `npm run lint`, `npm run build`, Vitest | Sin errores; 187 de 187 |
 | Pruebas en navegador, `e2e/contenedor.sh --trace off`, dos veces seguidas sobre la misma base | Pendiente: corriendo al escribir esta versión |
 | Página pública: lint y build | Sin errores |
@@ -58,6 +58,12 @@ La clave no aparece en los registros de ningún servicio del compose, en las res
 
 1. **Los tableros llevaban sin funcionar en el navegador desde el paso a Grafana 12.** Esa versión exige la base en `jsonData.database`; sin ella todos los paneles daban error, aunque la API de Grafana sí respondía. Corregido en las tres fuentes.
 2. **La primera versión de E0c impedía que Grafana arrancara al actualizar**, porque cambiaba el identificador de una fuente existente. Se fijó el que ya estaba instalado. Una prueba cuida ambas cosas.
+
+## El mapa podía quedar vacío
+
+La segunda corrida en navegador falló en la leyenda del mapa (19c). No era la prueba: el mapa no terminaba de abrir. MapLibre avisa que cargó al dibujar un cuadro, y una tesela que falla no pide dibujar. Mientras no se conoce la organización, las teselas se piden con `org=0` y la API las niega; si todas fallaban después del último cuadro, el aviso no llegaba nunca y la persona veía el mapa sin red.
+
+Es anterior a E0c. Repitiendo solo esa prueba, pasó en 12 de 22 intentos; con el arreglo, en 0 de 25.
 
 ## Actualización y vuelta atrás, con el Compose de producción
 
