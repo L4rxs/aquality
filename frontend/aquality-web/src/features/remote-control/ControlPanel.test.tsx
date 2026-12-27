@@ -68,7 +68,7 @@ describe("Telecontrol (E0a)", () => {
     expect(await screen.findByText("ORDEN REGISTRADA")).toBeTruthy();
     fireEvent.click(screen.getAllByText("V9")[0]);
     expect(await screen.findByText("Cerrada")).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/ejecutad/i);
+    expect(document.body.textContent).not.toMatch(/ejecuta/i);
   });
 
   it("no aprueba sin contraseña y la envía al aprobar", async () => {
@@ -83,7 +83,7 @@ describe("Telecontrol (E0a)", () => {
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/scada/control/commands/7/approve", { password: "clave-ficticia" }));
     await waitFor(() => expect(screen.queryByTestId("aprobar-orden")).toBeNull());
     expect(await screen.findByText("ORDEN REGISTRADA")).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/ejecutad/i);
+    expect(document.body.textContent).not.toMatch(/ejecuta/i);
   });
 
   it("con la contraseña errada deja el diálogo abierto, con el mensaje y la orden intacta", async () => {
