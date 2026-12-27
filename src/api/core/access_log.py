@@ -6,6 +6,9 @@ Log of accesses and sensitive actions (F2). Table `access_logs`
 It is written on its own connection and committed at once: the record stays even if
 the request's transaction fails or is rolled back. If the write fails, it goes to the
 error log and the request continues (a login is never blocked by this log).
+
+E0a: the rows are immutable and chained by the database (``0021``, ``0022``). The chain puts the
+writes in line, so the wait for its turn is bounded.
 """
 
 from __future__ import annotations
@@ -20,6 +23,9 @@ from sqlalchemy import text
 from api.core.database import system_session
 
 logger = logging.getLogger(__name__)
+
+# Longest wait for the turn in the chain; a normal write takes milliseconds
+LOCK_TIMEOUT = "5s"
 
 # Acciones registradas
 LOGIN_OK = "login"
@@ -92,6 +98,7 @@ def register(
         # F13: the log is always written (also before the organization is known); a trigger fills in its organization
         # from the user.
         with system_session() as db:
+            db.execute(text("SELECT set_config('lock_timeout', :t, TRUE)"), {"t": LOCK_TIMEOUT})
             db.execute(
                 text("""
                 INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail)
@@ -109,4 +116,4 @@ def register(
             )
             db.commit()
     except Exception as exc:  # the log never brings a request down
-        logger.error("No se pudo escribir en bitacora_accesos (%s): %s", action, exc, exc_info=True)
+        logger.error("No se pudo escribir en access_logs (%s): %s", action, exc, exc_info=True)

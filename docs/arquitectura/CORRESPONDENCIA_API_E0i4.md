@@ -197,7 +197,7 @@ Los campos de la norma (`type`, `title`, `status`, `detail`, `instance`) y los t
 | `scada_update` | `red_id` | `network_id` |
 | `scada_update` | `comandos_pendientes` | `pending_commands` |
 | `scada_update` | `alertas_activas` | `active_alerts` |
-| `scada_update` | `ultimo_comando` (`valvula_id`, `estado`, `ejecutado_en`) | `last_command` (`valve_id`, `status`, `executed_at`) |
+| `scada_update` | `ultimo_comando` (`valvula_id`, `estado`, `ejecutado_en`) | `last_command` (`valve_id`, `status`, `recorded_at`; hasta `E0a`, `executed_at`) |
 | `scada_error` | `red_id`, `mensaje` | `network_id`, `message` |
 
 El campo `tipo` del mensaje pasa a `type`; sus valores (`scada_update`, `scada_error`) no cambian.

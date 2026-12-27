@@ -34,6 +34,7 @@ from sqlalchemy.exc import DBAPIError
 from api.core import rls
 from api.core.database import SessionLocal
 from api.core.security import hash_password
+from tests.access_log_util import delete_organization_logs
 from tests.auth_util import token_for
 from tests.schema_names import english_row
 
@@ -78,7 +79,7 @@ def _delete_organization(org: int) -> None:
         sql_statements += [
             f"DELETE FROM {t} WHERE organization_id = :o"
             for t in _tables_with(db, "organization_id")
-            if t not in ("networks", "users")
+            if t not in ("networks", "users", "access_logs")
         ]
         sql_statements += [
             "DELETE FROM user_networks WHERE user_id = ANY(:u)",
@@ -86,6 +87,7 @@ def _delete_organization(org: int) -> None:
             "DELETE FROM users WHERE organization_id = :o",
             "DELETE FROM organizations WHERE id = :o",
         ]
+        delete_organization_logs(db, org)  # immutable: only the owner of the database can (E0a)
         pending = sql_statements
         for _ in range(8):
             failed_items = []
