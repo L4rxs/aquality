@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { CONTACT_EMAIL } from '../../contact';
 
 export const Navbar: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -38,32 +39,22 @@ export const Navbar: React.FC = () => {
         {/* Desktop Nav */}
         <div className="hidden lg:flex items-center gap-6 xl:gap-10 shrink-0">
           {[
-            { label: 'Soluciones', hasDropdown: true },
-            { label: 'Plataforma', hasDropdown: true },
-            { label: 'Precios', hasDropdown: false },
-            { label: 'Recursos', hasDropdown: true },
-            { label: 'Sobre Aquality', hasDropdown: false },
+            { label: 'Plataforma', href: '#plataforma' },
+            { label: 'EPANET', href: '#epanet' },
+            { label: 'Simulación', href: '#simulacion' },
+            { label: 'Balance', href: '#balance' },
           ].map((item) => (
-            <a key={item.label} href="#" className="flex items-center gap-1.5 text-[15px] font-medium text-gray-200 hover:text-white transition-colors whitespace-nowrap">
+            <a key={item.label} href={item.href} className="text-[15px] font-medium text-gray-200 hover:text-white transition-colors whitespace-nowrap">
               {item.label}
-              {item.hasDropdown && (
-                <svg className="w-3.5 h-3.5 text-gray-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
-                </svg>
-              )}
             </a>
           ))}
         </div>
 
-        {/* CTAs */}
-        <div className="hidden md:flex items-center gap-6 shrink-0">
-          <a href="#" className="text-[15px] font-semibold text-gray-200 hover:text-white transition-colors whitespace-nowrap">
-            Iniciar sesión
+        {CONTACT_EMAIL && (
+          <a href="#contacto" className="hidden md:block bg-brand-blue hover:bg-blue-600 text-white text-[15px] font-bold py-2.5 px-6 rounded-lg transition-colors whitespace-nowrap">
+            Contacto
           </a>
-          <a href="#contacto" className="bg-[#06B6D4] hover:bg-[#0891B2] text-white text-[15px] font-bold py-2.5 px-6 rounded-lg transition-all shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] border border-white/10 whitespace-nowrap">
-            Habla con nosotros
-          </a>
-        </div>
+        )}
       </div>
     </header>
   );

@@ -1,26 +1,27 @@
 import React, { useRef } from 'react';
 import { motion, useScroll, useMotionValueEvent } from 'framer-motion';
+import { ExampleFigure, type FigureKind } from '../ui/ExampleFigure';
 
-const features = [
+const features: { title: string; desc: string; figure: FigureKind }[] = [
   {
-    title: "Comprende tu red de agua al instante",
-    desc: "Visualiza tu red de agua como una réplica digital. Usa nuestro Telecontrol Virtual para validar maniobras críticas en tiempo real.",
-    img: "/Telecontrol Virtual.png"
+    title: "Mira tu red en el mapa",
+    desc: "Tuberías, válvulas, bombas y tanques de tu modelo EPANET, con las presiones de la última simulación y el nivel de confianza de cada punto.",
+    figure: "network"
   },
   {
     title: "Simula las operaciones antes de actuar",
-    desc: "Prueba el impacto de escenarios What-If de forma virtual antes de implementarlos con precisión milimétrica en campo.",
-    img: "/Escenarios What if.png"
+    desc: "Prueba escenarios hipotéticos sobre el modelo y compara el resultado con la situación de partida.",
+    figure: "scenario"
   },
   {
-    title: "Gestiona incidentes al instante",
-    desc: "Ante una rotura de tubería, el módulo de Watermain Shutdown aísla automáticamente el área e identifica clientes afectados.",
-    img: "/Watermain Shutdown.png"
+    title: "Prepara el cierre de una tubería",
+    desc: "Aquality identifica las válvulas que aíslan el tramo y la zona que quedaría afectada. El cierre lo hace tu personal en campo.",
+    figure: "shutdown"
   },
   {
-    title: "Optimiza el balance hídrico",
-    desc: "Reduce pérdidas de agua generando reportes y balances hídricos automatizados para la Superintendencia (SSPD).",
-    img: "/Balance Hidraulico.png"
+    title: "Calcula el balance hídrico",
+    desc: "Compara el agua suministrada con la facturada y obtén el IANC. Si falta un dato, lo dice en lugar de inventarlo.",
+    figure: "balance"
   }
 ];
 
@@ -41,8 +42,8 @@ export const FeatureSplitSection: React.FC = () => {
   });
 
   return (
-    <section ref={targetRef} className="bg-[#0A0D14] relative h-[400vh]">
-      <div className="sticky top-0 h-screen flex flex-col justify-center overflow-hidden border-b border-white/5">
+    <section id="plataforma" ref={targetRef} className="bg-[#0A0D14] relative lg:h-[400vh]">
+      <div className="py-24 lg:py-0 lg:sticky lg:top-0 lg:h-screen flex flex-col justify-center overflow-hidden border-b border-white/5">
         <div className="max-w-7xl w-full mx-auto px-6">
           
           <motion.div 
@@ -53,10 +54,10 @@ export const FeatureSplitSection: React.FC = () => {
             className="text-center mb-10 md:mb-16 mt-8"
           >
             <h2 className="font-sora text-4xl md:text-5xl font-extrabold mb-6 text-white tracking-tight">
-              Información digital con impacto en el mundo real.
+              Del modelo a la decisión.
             </h2>
             <p className="text-gray-400 text-lg md:text-xl max-w-3xl mx-auto">
-              Toma decisiones más inteligentes en un entorno digital sin riesgos.
+              Prueba las operaciones en el gemelo digital antes de llevarlas al terreno.
             </p>
           </motion.div>
 
@@ -70,14 +71,14 @@ export const FeatureSplitSection: React.FC = () => {
               className="lg:col-span-7 relative rounded-2xl border border-white/10 bg-[#111827] overflow-hidden shadow-[0_0_40px_rgba(0,0,0,0.8)] aspect-[16/10] flex items-center justify-center"
             >
               {features.map((feature, idx) => (
-                <img 
+                <div
                   key={idx}
-                  src={feature.img} 
-                  alt={feature.title} 
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
+                  className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
                     activeIndex === idx ? 'opacity-100 z-10' : 'opacity-0 z-0'
-                  }`} 
-                />
+                  }`}
+                >
+                  <ExampleFigure kind={feature.figure} />
+                </div>
               ))}
             </motion.div>
 
@@ -105,7 +106,7 @@ export const FeatureSplitSection: React.FC = () => {
                       {feature.title}
                     </h3>
                     
-                    <div className={`grid transition-all duration-500 ease-in-out ${isActive ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                    <div className={`grid transition-all duration-500 ease-in-out ${isActive ? 'grid-rows-[1fr] opacity-100' : 'lg:grid-rows-[0fr] lg:opacity-0'}`}>
                       <div className="overflow-hidden">
                         <p className="text-gray-400 leading-relaxed pt-1 text-sm md:text-base">
                           {feature.desc}
