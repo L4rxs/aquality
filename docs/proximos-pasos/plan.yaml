@@ -288,7 +288,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#2", "G-HAL-04#3"]
     migraciones: ["0021_immutable_access_log", "0022_chained_access_log", "0023_recorded_order"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 30
     r_ids: ["R-ETA-00", "R-EST-03.01", "R-EST-03.02", "R-EST-03.03", "R-AUT-02.02", "R-AUT-02.03", "R-AUT-02.04", "R-PRI-02"]
     g_ids:
@@ -310,10 +310,10 @@ fases:
     etapa: "E0"
     depends_on: ["E0a"]
     bloqueada_por: []
-    confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#4"]
+    confirmaciones_previas: ["G-HAL-04#1"]
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: 32
     r_ids: ["R-ETA-00", "R-EST-03.04", "R-EST-03.07", "R-BRE-11"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-22"
@@ -321,7 +321,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-09..10"
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..46"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizations.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0b_tiles.py tests/test_e0b_statement_timeout.py tests/test_e0b_hardening.py tests/test_f13_organizations.py -q pasa"
       - "make compose-config && scripts/humo_produccion.sh pasa sin puertos de Martin publicados"
       - "Valkey rechaza conexiones sin contraseña y un X-Forwarded-For falso no cambia la IP registrada (P2-03, P3-01)"
       - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
@@ -331,7 +331,7 @@ fases:
     etapa: "E0"
     depends_on: ["E0b"]
     bloqueada_por: ["R-DEC-10"]
-    confirmaciones_previas: ["G-HAL-04#5"]
+    confirmaciones_previas: ["G-HAL-04#4", "G-HAL-04#5"]
     migraciones: ["0024_cuentas_servicio", "0025_vistas_bi"]
     estado: "pendiente"
     pr: null
