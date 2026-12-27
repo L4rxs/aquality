@@ -1,6 +1,6 @@
 # AGENTS.md — Aquality
 
-Aquality is a hydraulic engineering and water-network operations platform for the Colombian market (Python 3.14 / FastAPI / WNTR / Celery / PostgreSQL 18 + PostGIS 3.6 + RLS / Valkey-Redis / Martin / Next.js 16 + MapLibre GL).
+Aquality is a hydraulic engineering and water-network operations platform for the Colombian market (Python 3.14 / FastAPI / WNTR / Celery / PostgreSQL 18 + PostGIS 3.6 + RLS / Valkey-Redis / Next.js 16 + MapLibre GL).
 
 ## Context & Code Exploration Discipline
 

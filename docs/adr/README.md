@@ -9,7 +9,7 @@ otra la marca como "Reemplazada por".
 | [0001](0001-celery-colas-separadas.md) | Celery + Redis con colas separadas y tareas rastreadas | Aceptada (F3) |
 | [0002](0002-alembic.md) | Alembic como único camino del esquema | Aceptada (F9) |
 | [0003](0003-sin-wasm-ni-pwa.md) | Cálculo hidráulico solo en el backend; sin WASM ni modo sin conexión | Aceptada (F4) |
-| [0004](0004-martin-teselas.md) | Martin para teselas MVT detrás de la sesión | Aceptada (F1, F2) |
+| [0004](0004-martin-teselas.md) | Martin para teselas MVT detrás de la sesión | Reemplazada por [0019](0019-teselas-por-la-api.md) |
 | [0005](0005-red-en-vez-de-municipio.md) | `red` en vez de `municipio` en el dominio | Aceptada; aplicada en F13 |
 | [0006](0006-dos-modos-de-despliegue.md) | Dos modos de despliegue con el mismo código | Aceptada |
 | [0007](0007-errores-rfc9457.md) | Errores de la API en formato RFC 9457 | Aceptada (F10a) |
@@ -24,3 +24,4 @@ otra la marca como "Reemplazada por".
 | [0016](0016-organizaciones-y-rls.md) | Organizaciones y aislamiento con Row-Level Security de PostgreSQL (API, Celery, Martin y almacén) | Aceptada (F13) |
 | [0017](0017-impacto-incremental-sobre-usuarios-existentes.md) | Art. 61 en el proyecto (hora de máxima demanda, área) e impacto incremental sobre usuarios existentes, con excepción justificada (criterio técnico del ingeniero civil revisor) | Aceptada (F24c) |
 | [0018](0018-codigo-y-esquema-en-ingles.md) | El código nuevo se escribe en inglés, con glosario y comprobación automática; lo anterior se traduce una sola vez | Aceptada (HorizonF1) |
+| [0019](0019-teselas-por-la-api.md) | Las teselas del mapa las sirve la API, con autorización y RLS; Martin sale | Aceptada (HorizonF9, `E0b`) |

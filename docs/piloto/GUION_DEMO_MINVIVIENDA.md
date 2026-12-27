@@ -22,7 +22,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Infraestructura** (detalle en `docs/horizonte/ROADMAP_EVOLUCION.md`, sección "Lista de verificación de despliegue"):
 
-- [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulation_interactive`, `default` y `audit`.
+- [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, frontend y los workers Celery de las colas `simulation_interactive`, `default` y `audit`.
 - [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/audits`, todas las reglas deben aparecer como **Confirmado**.
 - [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/network-elements/confidence/recompute?network_id=…`.
 - [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organization_name`).

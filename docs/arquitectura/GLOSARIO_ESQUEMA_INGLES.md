@@ -516,6 +516,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `simulations` | sin cambio |
 | `tareas` | `tasks` |
 | `telemetria` | `telemetry` |
+| `tiles` | sin cambio |
 | `usuarios` | `users` |
 | `visitas` | `visits` |
 
