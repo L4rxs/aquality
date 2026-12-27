@@ -16,7 +16,7 @@ Cómo actualizar: [`GUIA_ACTUALIZACION.md`](../operacion/GUIA_ACTUALIZACION.md),
 | `ruff check`, `ruff format --check`, `mypy` (188 archivos), `guardrails.py` | Sin errores |
 | Pruebas del servidor, con un worker real | 1.618 correctas y 1 omitida (antes de E0c: 1.528 y la misma omitida) |
 | `npm run lint`, `npm run build`, Vitest | Sin errores; 187 de 187 |
-| Pruebas en navegador, `e2e/contenedor.sh --trace off`, dos veces seguidas sobre la misma base | Pendiente: corriendo al escribir esta versión |
+| Pruebas en navegador, `e2e/contenedor.sh --trace off`, dos veces seguidas sobre la misma base | 50 de 50 en cada una, sin regenerar capturas |
 | Página pública: lint y build | Sin errores |
 | Compose de producción: instalación nueva, actualización, respaldo, restauración en sitio y vuelta atrás | Correcto |
 | Secretos en los cambios (`gitleaks` 8.30.1) | Ninguno |
