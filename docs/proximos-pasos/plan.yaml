@@ -1,5 +1,5 @@
 version: 2
-actualizado: "2026-12-22"
+actualizado: "2026-12-27"
 estado_plan: "vigente_post_m2"
 fuente_plan: "docs/proximos-pasos/PLAN_MAESTRO.md"
 fuente_roadmap: "docs/horizonte/AQUALITY_ROADMAP.md"
@@ -83,10 +83,11 @@ decisiones_estrategicas:
     bloquea: []
   R-DEC-10:
     descripcion: "Destino de frontend/aquality-landing (corregir | retirar)"
-    estado: "abierta"
-    recomendacion: "corregir"
+    estado: "cerrada"
+    respuesta: "corregir"
+    fecha: "2026-12-27"
     quien_decide: "usuario"
-    bloquea: ["E0c"]
+    bloquea: []
 
 fases:
   - id: "S0"
@@ -312,7 +313,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#1"]
     migraciones: []
-    estado: "en curso"
+    estado: "hecha"
     pr: 32
     r_ids: ["R-ETA-00", "R-EST-03.04", "R-EST-03.07", "R-BRE-11"]
     g_ids:
@@ -330,11 +331,11 @@ fases:
     nombre: "Cuentas de servicio por organización (aqs_), vistas BI en Alembic y honestidad en landing"
     etapa: "E0"
     depends_on: ["E0b"]
-    bloqueada_por: ["R-DEC-10"]
+    bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#4", "G-HAL-04#5"]
-    migraciones: ["0024_cuentas_servicio", "0025_vistas_bi"]
-    estado: "pendiente"
-    pr: null
+    migraciones: ["0024_service_accounts", "0025_bi_views"]
+    estado: "en curso"
+    pr: 33
     r_ids: ["R-ETA-00", "R-EST-03.06", "R-EST-04.03", "R-BRE-07", "R-BRE-10", "R-PRI-05", "R-DEC-10"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-26..28"
@@ -342,16 +343,34 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..47"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E5-03"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizations.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0c_service_accounts.py tests/test_e0c_bi.py tests/test_f13_organizations.py -q pasa"
       - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "Ninguna fuente de Grafana usa POSTGRES_USER y la prueba P1-06 cubre también los tableros bi/"
-      - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_standard_layout.py"
+      - "Landing sin cifras no medidas L1-L17; scripts/guardrails.py impide que vuelvan"
+      - "docs/adr/0020-usuario-de-la-aplicacion.md en estado propuesta"
       - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
+
+  - id: "E0c2"
+    nombre: "Usuario de la aplicación separado del dueño de la base (ADR 0020)"
+    etapa: "E0"
+    depends_on: ["E0c"]
+    bloqueada_por: ["aprobacion_adr_0020"]
+    confirmaciones_previas: ["G-HAL-04#4"]
+    migraciones: ["0025a_app_role"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-EST-03.04", "R-BRE-04"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-45"
+    hecho_cuando:
+      - "La suite completa pasa con la API y los workers entrando como aquality_app_login"
+      - "Ese usuario no puede cambiar el esquema, quitar disparadores, editar access_logs ni pasar al dueño"
+      - "Compose de producción: instalación nueva, actualización desde E0c, respaldo, restauración y vuelta atrás"
 
   - id: "E0e"
     nombre: "Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador"
     etapa: "E0"
-    depends_on: ["E0c"]
+    depends_on: ["E0c2"]
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []
@@ -409,7 +428,7 @@ fases:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_deployment.py -q pasa sin torch"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q pasa"
       - "docker compose -f docker-compose.prod.yml build api respeta techo acordado e importa statsforecast/mlforecast/holidays"
-      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0025_vistas_bi && upgrade head verdes en nube"
+      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0025a_app_role && upgrade head verdes en nube"
 
   - id: "E1b"
     nombre: "Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (F15)"
@@ -532,7 +551,7 @@ fases:
       - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-09..13"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0020-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
+      - "docs/adr/0021-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
       - "gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q pasa"
 
   - id: "E3a"
@@ -612,7 +631,7 @@ fases:
       - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-14..18"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0021-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
+      - "docs/adr/0022-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q y prueba de volumen en nube documentada"
 
   - id: "E4a"
@@ -712,7 +731,7 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0022-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
+      - "docs/adr/0023-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
       - "PYTHONPATH=src:. python scripts/generate_third_party_notices.py --verificar valida licencias sin ODbL ni deuda abierta"
 
   - id: "E6b"

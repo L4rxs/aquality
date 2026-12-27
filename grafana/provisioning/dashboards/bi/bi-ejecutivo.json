@@ -1,59 +1,206 @@
 {
   "title": "BI Ejecutivo",
   "uid": "bi-ejecutivo",
-  "tags": ["bi", "ejecutivo"],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "refresh": "5m",
+  "tags": [
+    "bi",
+    "ejecutivo"
+  ],
+  "timezone": "America/Bogota",
+  "schemaVersion": 41,
+  "refresh": "30m",
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
         "name": "red_id",
+        "label": "Red",
         "type": "query",
-        "datasource": "Aquality BI (Read-Only)",
-        "query": "SELECT id AS value, name AS text FROM networks WHERE is_active = TRUE ORDER BY name",
+        "datasource": {
+          "type": "postgres",
+          "uid": "PDFA5061322C50911"
+        },
+        "query": "SELECT id AS __value, name AS __text FROM networks WHERE is_active ORDER BY name",
+        "refresh": 1,
         "hide": 0,
         "includeAll": false,
         "multi": false,
-        "current": { "text": "Cereté", "value": "1" }
-      },
-      {
-        "name": "periodo",
-        "type": "custom",
-        "options": [
-          { "text": "Últimos 7 días", "value": "7d" },
-          { "text": "Últimos 30 días", "value": "30d" },
-          { "text": "Últimos 90 días", "value": "90d" }
-        ],
-        "includeAll": false,
-        "current": { "text": "Últimos 30 días", "value": "30d" }
+        "sort": 0
       }
     ]
   },
   "panels": [
     {
-      "title": "IANC Promedio (%)",
+      "id": 1,
+      "title": "IANC según el modelo, último día con balance (%)",
+      "description": "Promedio del día del balance hídrico calculado con el modelo. No viene de macromedidores ni de la facturación. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
       "type": "stat",
-      "datasource": "Aquality BI (Read-Only)",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "rawSql": "SELECT codigo AS \"Red\", ianc_promedio_pct AS \"IANC %\" FROM mv_ianc_por_sector_diario WHERE red_id = $__red_id AND fecha >= NOW() - INTERVAL '30 days' ORDER BY ianc_promedio_pct DESC LIMIT 1;",
           "refId": "A",
-          "format": "table"
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT average_nrw_pct AS \"IANC (%)\"\nFROM mv_network_nrw_daily\nWHERE network_id = $red_id\nORDER BY day DESC\nLIMIT 1"
         }
       ]
     },
     {
-      "title": "IRCA Semanal",
+      "id": 2,
+      "title": "Resultados de cloro fuera de norma, simulados (%)",
+      "description": "Porcentaje semanal de resultados simulados de cloro residual fuera del rango. No es el IRCA: ese índice se calcula con muestras de laboratorio. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
       "type": "timeseries",
-      "datasource": "Aquality BI (Read-Only)",
-      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 0 },
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 8,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
       "targets": [
         {
-          "rawSql": "SELECT semana AS time, irca_pct AS \"IRCA %\" FROM mv_calidad_agua_resumen WHERE red_id = $__red_id ORDER BY semana ASC LIMIT 50;",
           "refId": "A",
-          "format": "time_series"
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT (week::timestamp AT TIME ZONE 'America/Bogota') AS \"time\", non_compliant_pct AS \"Fuera de norma (%)\"\nFROM mv_water_quality_weekly\nWHERE network_id = $red_id\nORDER BY week"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Alertas creadas por semana",
+      "description": "Alertas de la red por semana y severidad. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT (week::timestamp AT TIME ZONE 'America/Bogota') AS \"time\", severity AS metric, sum(total_alerts)::bigint AS \"Alertas\"\nFROM mv_alerts_weekly\nWHERE network_id = $red_id\nGROUP BY week, severity\nORDER BY week"
         }
       ]
     }

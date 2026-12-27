@@ -41,6 +41,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | ajustado | adjusted |
 | alarma | alarm |
 | alcance | scope |
+| alcances | scopes |
 | alcanzables | reachable |
 | aleatoria | random |
 | alerta | alert |
@@ -84,6 +85,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | articulo | article |
 | atencion | attention |
 | atendida | acknowledged |
+| atendidas | acknowledged |
 | atipico | atypical |
 | atribucion | attribution |
 | auditoria | audit |
@@ -220,6 +222,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | cuantas | how many |
 | cubierto | covered |
 | cuenta | account |
+| cuentas | accounts |
 | cuerpo | body |
 | cumple | compliant |
 | cumplen | compliant |
@@ -266,6 +269,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | diagnosticar | diagnose |
 | diagnostico | diagnosis |
 | diametro | diameter |
+| diaria | daily |
+| diario | daily |
 | dias | days |
 | dibujadas | drawn |
 | dibujar | draw |
@@ -359,6 +364,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | expedido | issued |
 | exportar | export |
 | factores | factors |
+| factura | invoice |
 | facturacion | billing |
 | facturado | billed |
 | fallar | fail |
@@ -692,6 +698,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | reemplazar | replace |
 | reemplazo | replacement |
 | referencia | reference |
+| refrescar | refresh |
 | registrada | recorded |
 | registrar | register |
 | registro | record |
@@ -708,7 +715,9 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | reporte | report |
 | reproduccion | playback |
 | reproduciendo | playing |
+| requerida | required |
 | requeridas | required |
+| requerido | required |
 | requiere | requires |
 | residuos | residuals |
 | respaldo | backup |
@@ -727,6 +736,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | revisando | reviewing |
 | revisar | review |
 | revocacion | revocation |
+| revocada | revoked |
 | revocadas | revoked |
 | revocado | revoked |
 | revocar | revoke |
@@ -755,6 +765,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | sello | seal |
 | semaforo | traffic light |
 | semana | week |
+| semanal | weekly |
 | semilla | seed |
 | sensores | sensors |
 | sentido | direction |
@@ -875,6 +886,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | visibilidad | visibility |
 | visita | visit |
 | vista | view |
+| vistas | views |
 | vivo | live |
 | volumen | volume |
 | volver | back |

@@ -4,9 +4,9 @@ export const NetworkMapAnim: React.FC = () => {
   return (
     <svg className="w-full h-full object-cover" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="glow" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#1E6FFF" />
-          <stop offset="100%" stopColor="#00C2FF" />
+        <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#1E6FFF" />
+          <stop offset="1" stopColor="#00C2FF" />
         </linearGradient>
         <filter id="blur">
           <feGaussianBlur stdDeviation="4" />

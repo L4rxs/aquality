@@ -279,7 +279,7 @@ def _attach_context(sender=None, headers=None, **_kwargs) -> None:
         return
     c = rls.current()
     if c.mode != "cerrado" and "aq_modo" not in headers:
-        headers.update(c.headers())
+        headers.update({k: v for k, v in c.headers().items() if v is not None})
 
 
 def task_context(task: Task) -> rls.Context:
@@ -289,7 +289,7 @@ def task_context(task: Task) -> rls.Context:
     workers: it fails closed).
     """
     request = task.request
-    headers = {k: getattr(request, k, None) for k in ("aq_modo", "aq_organizacion_id", "aq_usuario_id")}
+    headers = {k: getattr(request, k, None) for k in rls.CLOSED.headers()}
     if not headers["aq_modo"] and isinstance(getattr(request, "headers", None), dict):
         headers = {k: request.headers.get(k) for k in headers}
     c = rls.from_headers(headers)

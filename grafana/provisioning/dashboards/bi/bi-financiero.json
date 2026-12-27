@@ -1,48 +1,250 @@
 {
   "title": "BI Financiero",
   "uid": "bi-financiero",
-  "tags": ["bi", "financiero"],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "refresh": "1h",
+  "tags": [
+    "bi",
+    "financiero"
+  ],
+  "timezone": "America/Bogota",
+  "schemaVersion": 41,
+  "refresh": "30m",
+  "time": {
+    "from": "now-2y",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
         "name": "red_id",
+        "label": "Red",
         "type": "query",
-        "datasource": "Aquality BI (Read-Only)",
-        "query": "SELECT id AS value, name AS text FROM networks WHERE is_active = TRUE ORDER BY name",
+        "datasource": {
+          "type": "postgres",
+          "uid": "PDFA5061322C50911"
+        },
+        "query": "SELECT id AS __value, name AS __text FROM networks WHERE is_active ORDER BY name",
+        "refresh": 1,
         "hide": 0,
         "includeAll": false,
         "multi": false,
-        "current": { "text": "Cereté", "value": "1" }
+        "sort": 0
       }
     ]
   },
   "panels": [
     {
-      "title": "Consumo Total (m3)",
-      "type": "barchart",
-      "datasource": "Aquality BI (Read-Only)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "Consumo facturado por mes (m³)",
+      "description": "Suma de los consumos de facturación cargados. Sin facturación cargada no hay datos. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
       "targets": [
         {
-          "rawSql": "SELECT TO_DATE(periodo_anio || '-' || periodo_mes || '-01', 'YYYY-MM-DD') AS time, consumo_total_m3 AS \"Consumo (m3)\" FROM mv_consumo_facturado_mensual WHERE red_id = $__red_id ORDER BY time ASC LIMIT 12;",
           "refId": "A",
-          "format": "time_series"
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT (month::timestamp AT TIME ZONE 'America/Bogota') AS \"time\", total_consumption_m3 AS \"Consumo (m³)\"\nFROM mv_billed_consumption_monthly\nWHERE network_id = $red_id\nORDER BY month"
         }
       ]
     },
     {
-      "title": "Tuberías en Riesgo Crítico",
+      "id": 2,
+      "title": "Suscriptores facturados, último mes",
+      "description": "Conexiones con consumo cargado en el último mes con facturación. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
       "type": "stat",
-      "datasource": "Aquality BI (Read-Only)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "rawSql": "SELECT riesgo_alto AS \"Tub. Riesgo Alto\" FROM mv_riesgo_tuberias WHERE red_id = $__red_id LIMIT 1;",
           "refId": "A",
-          "format": "table"
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT billed_connections AS \"Suscriptores\"\nFROM mv_billed_consumption_monthly\nWHERE network_id = $red_id\nORDER BY month DESC\nLIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Longitud de tuberías (km)",
+      "description": "Suma de las tuberías activas del modelo, sin válvulas ni bombas. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "none",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT total_length_km AS \"Longitud (km)\"\nFROM mv_network_pipes\nWHERE network_id = $red_id"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Tuberías con roturas registradas",
+      "description": "Solo cuenta roturas registradas. Si no hay ninguna, no se sabe si no hubo o si no se registraron: por eso dice «Sin datos». No es un puntaje de riesgo. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT pipes_with_breaks AS \"Tuberías\"\nFROM mv_network_pipes\nWHERE network_id = $red_id"
         }
       ]
     }

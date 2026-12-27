@@ -130,6 +130,6 @@ el botón principal, nunca como fondo de grandes superficies ni con degradados o
 | Pieza | Estado |
 |---|---|
 | Plataforma (`frontend/aquality-web`) | Aplicada (F13, F24a y F24b). |
-| Landing (`frontend/aquality-landing`) | **Legado desechable** por decisión del usuario del 8-dic-2026: no se corrige ni se publica. La web comercial nueva se construye desde cero (sección 44 de [`PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`](../proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md)) y debe seguir esta guía. |
+| Landing (`frontend/aquality-landing`) | Corregida en `E0c` (`R-DEC-10`, 27-dic-2026): solo dice lo que el producto hace hoy. La web comercial nueva se construye desde cero (sección 44 de [`PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`](../proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md)) y debe seguir esta guía. |
 | README y documentación | Logo en color sobre claro y capturas de `docs/assets/capturas/`. |
 | Video de demostración | Guion y grabación en [`docs/marca/video-demo/`](video-demo/README.md); se graba en el PC del usuario. |

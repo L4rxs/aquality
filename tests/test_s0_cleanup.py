@@ -493,13 +493,13 @@ def test_p105_an_unexpected_failure_does_not_expose_the_exception(admin_token, m
 
 def test_p106_the_grafana_queries_are_valid_sql(db):
     """
-    Each query of the general dashboards is analysed against the real schema (EXPLAIN).
+    Each query of the dashboards is analysed against the real schema (EXPLAIN), with the permissions Grafana has.
 
-    Those of `bi/` read materialized views that no migration creates yet: phase E0c of the master plan creates them
-    and must remove this filter.
+    Since E0c, also those of `bi/`: revision 0025 creates the materialized views they read.
     """
     reviewed = 0
-    for file in sorted((ROOT / "grafana/provisioning/dashboards/general").glob("*.json")):
+    db.execute(text("SET LOCAL ROLE grafana_bi"))
+    for file in sorted((ROOT / "grafana/provisioning/dashboards").glob("*/*.json")):
         for sql in _sqls(json.loads(file.read_text(encoding="utf-8"))):
             query = _without_macros(sql)
             try:
@@ -508,7 +508,7 @@ def test_p106_the_grafana_queries_are_valid_sql(db):
             except DBAPIError as exc:
                 pytest.fail(f"{file.name}: {query}\n{exc}")
             reviewed += 1
-    assert reviewed >= 5
+    assert reviewed >= 20
 
 
 def _sqls(node):

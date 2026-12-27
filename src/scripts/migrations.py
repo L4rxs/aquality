@@ -23,6 +23,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -123,6 +124,7 @@ def migrate_schema(url: str | None = None) -> str:
         engine.dispose()
     update(url)
     prepare_rls(url)
+    prepare_bi(url)
     log.info("Esquema en %s (base %s)", revision_head(), path)
     return path
 
@@ -158,6 +160,68 @@ def prepare_rls(url: str) -> bool:
         engine.dispose()
 
 
+# E0c (0025): the read-only role of Grafana. The same goes for it, and restore.sh creates it before the backup's policies
+_BI_ROLE = """
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_bi') THEN
+        CREATE ROLE grafana_bi NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    END IF;
+END $$
+"""
+
+
+def prepare_bi(url: str) -> bool:
+    """Creates the role ``grafana_bi`` if it is missing and grants it its read permissions. False if the database is
+    from before E0c. Its password is another step: `activate_bi_role`.
+    """
+    engine = build_engine(url)
+    try:
+        with engine.begin() as conn:
+            if conn.execute(text("SELECT to_regprocedure('aq_grant_bi()')")).scalar() is None:
+                return False
+            conn.execute(text(_BI_ROLE))
+            conn.execute(text("SELECT aq_grant_bi()"))
+        return True
+    finally:
+        engine.dispose()
+
+
+MIN_BI_PASSWORD = 16
+
+
+def activate_bi_role(url: str) -> bool:
+    """Lets ``grafana_bi`` log in with GRAFANA_BI_PASSWORD (E0c). Without the variable it changes nothing.
+
+    Only the SCRAM verifier reaches the server, so the password does not stay in its logs.
+    """
+    password = os.getenv("GRAFANA_BI_PASSWORD", "").strip()
+    engine = build_engine(url)
+    try:
+        if not password:
+            log.warning("GRAFANA_BI_PASSWORD sin definir: el rol de lectura de Grafana queda como estaba")
+            return False
+        if len(password) < MIN_BI_PASSWORD or password.startswith("GENERAR_"):
+            raise SystemExit(
+                f"GRAFANA_BI_PASSWORD debe tener al menos {MIN_BI_PASSWORD} caracteres; "
+                "genérela con: openssl rand -hex 32"
+            )
+        if password == engine.url.password:
+            raise SystemExit("GRAFANA_BI_PASSWORD debe ser distinta de POSTGRES_PASSWORD")
+        with engine.begin() as conn:
+            driver: Any = conn.connection.dbapi_connection
+            verifier = driver.pgconn.encrypt_password(password.encode(), b"grafana_bi", b"scram-sha-256").decode()
+            # ALTER ROLE takes no parameters: format(%L) quotes the verifier in the server
+            statement = conn.execute(
+                text("SELECT format('ALTER ROLE grafana_bi LOGIN PASSWORD %L', CAST(:v AS text))"), {"v": verifier}
+            ).scalar_one()
+            conn.exec_driver_sql(statement)
+    finally:
+        engine.dispose()
+    log.info("Rol de lectura de Grafana (grafana_bi): listo")
+    return True
+
+
 def main() -> int:
     from api.core import rls
 
@@ -177,6 +241,7 @@ def main() -> int:
         )
         return 0
     migrate_schema()
+    activate_bi_role(os.environ["DATABASE_URL"])
     return 0
 
 

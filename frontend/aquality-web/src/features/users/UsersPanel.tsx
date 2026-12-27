@@ -17,6 +17,7 @@ import {
   type User,
 } from "@/hooks/useUsers";
 import { primaryButton, secondaryButton, field, tag } from "@/features/signatures/styles";
+import ServiceAccounts from "./ServiceAccounts";
 
 /** Problem of the initial password before sending it (the backend validates it again). */
 export function passwordProblem(password: string, username: string, minimum: number): string | null {
@@ -135,7 +136,7 @@ function Row({ u, yo, minimum }: { u: User; yo: number | undefined; minimum: num
 /**
  * /users (F27b, D-F11-11 and D-F11-13): the admin creates users with a role and an initial
  * password, deactivates and reactivates them. Deactivating deletes nothing: signed documents,
- * endorsements and log are kept.
+ * endorsements and log are kept. Below, the keys of other systems (E0c).
  */
 export default function UsersPanel() {
   const { data: user, isLoading: loadingUser } = useCurrentUser();
@@ -161,6 +162,7 @@ export default function UsersPanel() {
                   {data.users.map((u) => <Row key={u.id} u={u} yo={user?.id} minimum={data.min_password} />)}
                 </ul>
               </section>
+              <ServiceAccounts />
             </>
           )}
       </div>

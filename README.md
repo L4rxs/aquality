@@ -410,7 +410,7 @@ alembic/        revisiones del esquema (alembic/sql: SQL de la revisión base, c
 sql/legacy/     cadena SQL anterior a F9 (congelada; solo para estampar y comparar)
 frontend/
   aquality-web/      plataforma (Next.js): src/app, src/features, src/hooks, e2e/
-  aquality-landing/  landing heredada, en retiro
+  aquality-landing/  página pública: solo dice lo que el producto hace hoy
 epanet/         modelos .inp de las redes y ejemplos de auditoría
 scripts/        respaldo, restauración, simulacro, humo, compatibilidad, utilidades de servidor
 grafana/ caddy/   configuración de servicios

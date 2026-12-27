@@ -46,6 +46,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 - El modo por defecto de la API y de los workers es **`cerrado`** (`role = aquality_rls` sin organización): cualquier ruta o tarea que olvide establecer contexto recibe cero filas y no puede escribir.
 - Las tareas asíncronas en Celery propagan el contexto mediante cabeceras (`before_task_publish` → `TrackedTask`), y las consultas de estado en `/tareas/{id}` verifican visibilidad antes de leer resultados en Valkey/Redis.
 - Las particiones mensuales de series de tiempo no se consultan directamente y las vistas operan con `security_invoker`.
+- Las seis vistas materializadas de reportes (`mv_*`) no pueden aplicar RLS: el rol `aquality_rls` no tiene permiso sobre ellas y la API no las lee.
 - El almacén de objetos (`ObjectStorage`: SeaweedFS, AWS S3 o Azure Blob) segrega los archivos bajo prefijos `org/<id>/` y verifica pertenencia antes de entregar cualquier documento, respondiendo «no existe» a organizaciones ajenas.
 - Una prueba transversal en CI falla si se crea una tabla con `red_id` u `organizacion_id` sin política RLS.
 
@@ -61,6 +62,10 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 - Autenticación con token de acceso de corta duración (30 minutos) y *refresh token* rotativo en cookie `httpOnly`, ambos revocables en Valkey/Redis.
 - Protección contra fuerza bruta mediante límite de intentos de inicio de sesión por IP y por usuario (`429 Too Many Requests` con `Retry-After`).
 - Control de acceso obligatorio con `require_role([...])` sobre los cuatro roles válidos (`admin`, `gerencia`, `ingeniero`, `operador`) en **todo endpoint no público**, validado por una prueba transversal que recorre todas las rutas registradas.
+- **Claves para otros sistemas (cuentas de servicio, `aqs_…`).** Cada una pertenece a una organización y la RLS la limita a ella. Hoy solo sirven para enviar telemetría; en cualquier otra ruta protegida reciben `401`.
+  - La clave se muestra una vez. La base guarda su SHA-256 y los primeros 12 caracteres, para distinguirla en la lista.
+  - Solo un `admin` las crea, las ve o las revoca. Crear y revocar piden la contraseña, y las tres acciones quedan en `access_logs`. La revocación lleva motivo y no se deshace; la fila no se borra.
+  - Veinte claves rechazadas desde una misma IP en 15 minutos la bloquean durante ese tiempo (`429`).
 - Los usuarios de una organización inactiva reciben `401 Unauthorized`, también al renovar la sesión.
 - Cada `admin` ve y levanta solo los bloqueos de acceso de las cuentas de su organización. Los bloqueos por IP solo se gestionan si la instalación tiene una única organización.
 - El WebSocket de telecontrol comprueba sesión, rol y red al abrir y en cada envío: si el usuario pierde el acceso, la conexión se cierra.
@@ -84,7 +89,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 1. **Autorización obligatoria en toda superficie que cruza frontera.** Solo son públicas las rutas explícitamente declaradas: `/health`, `/auth/login`, `/audits/verify/{fingerprint}` y `/auditoria/verificar/{huella}` (verificación de autenticidad por huella; la segunda es la dirección impresa en los códigos QR) y `POST /visits/link` (exclusivamente con un token vigente de un plan de visita).
 2. **Fallar cerrado por defecto.** Tanto RLS (`CERRADO`) como la autorización de cada petición y las validaciones de archivos `.inp`/CSV rechazan cualquier entrada sin contexto o fuera de contrato.
 3. **Los identificadores no sustituyen la autorización.** Conocer el UUID/ID de una tarea de Celery, un dictamen, una red o una visita no otorga acceso si no pasa las políticas de organización y rol.
-4. **Separación entre operación de infraestructura y clientes.** Las herramientas de observabilidad del servidor, como Grafana, son para quien opera la instalación y no deben exponerse a clientes finales: ven los datos de **todas** las organizaciones. Hoy la fuente de datos general de Grafana todavía se conecta con el usuario de la aplicación; la fase `E0c` del plan maestro la pasa a un usuario de solo lectura.
+4. **Separación entre operación de infraestructura y clientes.** Las herramientas de observabilidad del servidor, como Grafana, son para quien opera la instalación y no deben exponerse a clientes finales: ven los datos de **todas** las organizaciones. Todas las fuentes de Grafana entran con el rol `grafana_bi` y su propia contraseña: solo lee las vistas de reportes y unas pocas columnas de cuatro tablas, no puede escribir, no ve usuarios ni claves, y cada consulta se corta a los 5 segundos.
 5. **Errores sin fuga interna.** Toda respuesta de error de la API sigue **RFC 9457** (`application/problem+json`) sin exponer trazas de pila, consultas SQL ni detalles internos del servidor.
 
 ---
@@ -116,8 +121,8 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 Recomendaciones obligatorias antes de poner Aquality en producción:
 
-- **Secretos robustos:** generar `SECRET_KEY` con `openssl rand -hex 32` y utilizar contraseñas únicas de alta entropía para `POSTGRES_PASSWORD`, `ADMIN_INICIAL_PASSWORD` y `GRAFANA_ADMIN_PASSWORD`. Nunca incluir `.env` ni credenciales en el repositorio (`gitleaks` se ejecuta en `pre-commit` y CI).
-- **Superficie mínima de red:** Valkey no tiene contraseña y la API confía en las cabeceras de proxy que recibe, así que **nunca** se deben publicar sus puertos (la fase `E0b` del plan maestro cierra ambos puntos). Mantener únicamente los puertos `80` y `443` de Caddy expuestos al exterior; restringir los subdominios administrativos (`caddy/admin/*.caddy`, Grafana, Uptime Kuma) mediante `BasicAuth`, lista de IPs o VPN.
+- **Secretos robustos:** generar `SECRET_KEY` con `openssl rand -hex 32` y utilizar contraseñas únicas de alta entropía para `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `GRAFANA_BI_PASSWORD`, `ADMIN_INICIAL_PASSWORD` y `GRAFANA_ADMIN_PASSWORD`. Nunca incluir `.env` ni credenciales en el repositorio (`gitleaks` se ejecuta en `pre-commit` y CI).
+- **Superficie mínima de red:** **nunca** publicar los puertos de PostgreSQL, Valkey ni la API. Mantener únicamente los puertos `80` y `443` de Caddy expuestos al exterior; restringir los subdominios administrativos (`caddy/admin/*.caddy`, Grafana, Uptime Kuma) mediante `BasicAuth`, lista de IPs o VPN.
 - **Respaldos cifrados y verificados:** programar `scripts/respaldo.sh` (cifrado con `age` y manifiesto SHA-256) y validar periódicamente la recuperación con `scripts/prueba_restauracion.sh` (ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md)).
 - **Almacenamiento con retención:** habilitar bloqueo de retención (WORM / Object Lock) en SeaweedFS, AWS S3 o Azure Blob para los dictámenes y reportes firmados.
 - **Verificación tras despliegue:** ejecutar `scripts/humo_produccion.sh` tras cada actualización y revisar periódicamente `bitacora_accesos` desde `/access-logs`.

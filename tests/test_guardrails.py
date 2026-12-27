@@ -100,6 +100,33 @@ def test_plan_and_yaml_agree():
     assert "estado" in next(iter(g.check_plan(_plan(status="`hecha`"))))
 
 
+@pytest.mark.parametrize(
+    ("text", "caught"),
+    [
+        ("<h4>95%</h4>", True),
+        ("&lt; 1hr", True),
+        ("12.4M m³", True),
+        ("predecir la demanda con\n            alta precisión", True),
+        ("viva al instante.", True),
+        ("Agente de IA para Redes de Acueducto", True),
+        ("Opera válvulas y bombas de forma remota", True),
+        ("el módulo aísla automáticamente el área", True),
+        ("Confían en Aquality Platform", True),
+        ('href="https://qatium.app"', True),
+        ("src={`https://ui-avatars.com/api/`}", True),
+        ("by The Blue Company", True),
+        ("Falta la imagen {tab}", True),
+        ('img: "/Balance Hidraulico.png"', True),
+        ("registra órdenes con simulación previa. No actúa sobre equipos", False),
+        ("identifica las válvulas de aislamiento y la zona afectada", False),
+        ("la Resolución 0330 de 2017", False),
+        ('<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="w-3/4 bg-white/10">', False),
+    ],
+)
+def test_the_public_page_only_says_what_the_product_does(text, caught):
+    assert bool(list(g.check_landing({g.LANDING + "src/a.tsx": text}))) is caught
+
+
 def test_the_repository_is_clean():
     files = g.tracked_files()
     assert [p for check in g.CHECKS for p in check(files)] == []

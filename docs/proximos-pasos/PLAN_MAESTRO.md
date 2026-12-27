@@ -167,9 +167,10 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `hecha` | `PR #26` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `hecha` | `PR #28` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `hecha` | `PR #30` |
-| `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `en curso` | `PR #32` |
-| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `R-DEC-10` | `0024_cuentas_servicio`, `0025_vistas_bi` | `pendiente` | `—` |
-| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
+| `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `hecha` | `PR #32` |
+| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `en curso` | `PR #33` |
+| `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md), propuesta) | `E0` | `E0c` | `—` *(el usuario aprueba el `ADR 0020` antes de programar)* | `0025a_app_role` | `pendiente` | `—` |
+| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; confirma `G-HAL-04` #6–8)* | `0026_e1_pronostico` | `pendiente` | `—` |
 | `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_e1_deteccion_mnf` | `pendiente` | `—` |
@@ -201,11 +202,11 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 | `P1-01`, `P1-02`, `P1-03`, `P1-05` | Alertas siempre en 0; tareas en `PENDING` sin fin; WebSocket sin revalidar; errores internos en la respuesta | `S0` | Cerrado |
 | `P1-04` | `0,0` fabricado sin datos | `S0`; valores asumidos del importador en `E0p` (fila siguiente) | Cerrado en el panel y en la calidad inicial |
 | Importador (residual de `P1-04`) | Válvulas y bombas se guardaban con 100 m, 100 mm y C = 120 que el `.inp` no trae (las tuberías ya se rechazaban) | `E0p`: quedan «Sin datos» y el informe previo lo dice | Cerrado; las redes ya importadas se corrigen al reimportarlas |
-| `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Parcial |
+| `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Corregido; `E0c` en revisión |
 | `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07` | Carrera al aprobar órdenes; organización inactiva; memoria de *workers*; pruebas faltantes; registro de fallos | `S0` | Cerrado |
-| `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Corregido; `E0b` en revisión (`PR #32`) |
+| `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Corregido (`PR #32`) |
 | `P2-05` | SQL en 3 *routers* y 66 `any` en TypeScript | `E0i3` (*routers*) y `E0i4` (tipos, **antes** de cambiar el JSON) | Cerrado (*routers* en `E0i3`; tipos en `E0i4`) |
-| `P3-01` | Límite de `/health` sin purga; `--forwarded-allow-ips *` | `S0` (purga) y `E0b` (proxy de confianza) | Corregido; `E0b` en revisión (`PR #32`) |
+| `P3-01` | Límite de `/health` sin purga; `--forwarded-allow-ips *` | `S0` (purga) y `E0b` (proxy de confianza) | Corregido (`PR #32`) |
 | `P3-02`, `P3-03` | Texto "ejecutado"; registro de WebSocket y redirección de `/login` | `S0` (mensaje de la API, registro y redirección) y `E0a` (estado en base de datos e interfaz) | Cerrado |
 | `R-ING-01`–`08` | Acoplamientos que un renombre parcial rompe sin que lo detecten `ruff` ni `mypy` | `E0i1`–`E0i4` (alcance de cada una) | Cerrado |
 
@@ -220,7 +221,7 @@ Encontrados durante `S0` y ausentes en la auditoría:
 | 2 pruebas de `tests/test_f10a_standard_layout.py` rotas en `main` desde `bc168d5`, sin que nadie lo viera porque el CI no corre | `S0` | Cerrado |
 | Una orden de telecontrol rechazada o aprobada volvía a "pendiente de aprobación" si su simulación terminaba después o se reentregaba | `S0` | Cerrado |
 | Interbloqueo al borrar un plan de visita mientras termina su simulación (orden de bloqueo invertido) | `S0` | Cerrado |
-| Los tableros `bi/` de Grafana leen vistas `mv_*` que **ninguna migración crea**: hoy no muestran nada | `E0c` (`0025_vistas_bi`) | Abierto |
+| Los tableros `bi/` de Grafana leen vistas `mv_*` que **ninguna migración crea**: hoy no muestran nada | `E0c` (`0025_bi_views`) | Corregido; `E0c` en revisión |
 | Las redes importadas antes de `S0` conservan `calidad_entrada = 1,0` inventado: no se distingue de un `1,0` real, así que no se corrige por migración; se corrige reimportando el modelo | `E0e` (la red de demostración se reimporta) y `E0d` (la red del operador entra limpia) | Abierto |
 
 ---
@@ -241,7 +242,7 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 | `R-DEC-07` | Puntos de campo (`F17`), alcance normativo avalado y revisión jurídica Ley 1581 | **abierta** | Definido en red del piloto con ingeniero civil y asesor jurídico | Ingeniero del piloto + asesor + usuario | `E0d` (`F17` + 100 % aval) y `E5a` (cotejo oficial de normas) |
 | `R-DEC-08` | Esquema de precios y comercialización | **abierta** | Por instancia / por suscriptores / entrada gratuita limitada | El usuario | Comercialización post-piloto (no bloquea fases técnicas) |
 | `R-DEC-09` | Búsqueda manual de procesos SECOP II de referencia | **abierta** | Consulta manual en SECOP II (API bloqueada en spikes) | El usuario | `R-DEC-08` / memoria comercial |
-| `R-DEC-10` | Destino de `frontend/aquality-landing` (`E0.7`) | **abierta** | `corregir` (retirar cifras/logos no medidos; **recomendada**: sirve para buscar operador) / `retirar` (archivar o eliminar legado Vite) | El usuario | `E0c` |
+| `R-DEC-10` | Destino de `frontend/aquality-landing` (`E0.7`) | **cerrada (2026-12-27): corregir** | `corregir` (retirar cifras y logos no medidos; sirve para buscar operador) / `retirar` | El usuario | `E0c` |
 
 ### 3.2 Confirmaciones técnicas previas de `11-HALLAZGOS.md` (`G-HAL-04`)
 
@@ -250,8 +251,8 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 | `#1` Teselas por la API (`E0.3` opción B) vs. Martin con ticket HMAC (opción A) | **Decidido (2026-12-23): opción B**, teselas por la API; un solo control de permisos (ADR 0019 en `E0b`) | Opción B recomendada (reemplaza Martin en prod + ADR 0019) vs. Opción A | Define `E0b` |
 | `#2` ¿Reautenticación también en `aval_reglas.revocar`? (`G-E0-40`) | **Decidido (2026-12-23): sí**, revocar pide reautenticación, como avalar | Agregar `reautenticar(..., accion="la revocación del aval")` vs. dejarlo para E5 | Afecta `E0a` |
 | `#3` ¿Mantener `0022_bitacora_encadenada` en `E0a` o diferirla a `REG` (`E2a`)? | **Decidido (2026-12-23): sí**, `0022` se queda en `E0a` | Incluir `0022` en `E0a` (como diseña `03-E0`) vs. omitirla y encadenar solo `REG` | Afecta `E0a` |
-| `#4` ¿Separar usuario de migraciones del usuario de aplicación (`G-E0-45`)? | **Decidido (2026-12-23): sí**, rol de aplicación sin `BYPASSRLS`, separado del de migraciones | Mantener `aquality_app` + `SET ROLE aquality_rls` vs. rol de app sin `BYPASSRLS` | Afecta `E0b`/`E0c` |
-| `#5` Firma legal en pie de página de landing (`G-E0-48`, si `R-DEC-10 = corregir`) | En `E0c` | `"Aquality S.A.S. (en constitución)"` vs. nombre anterior | Afecta `E0c` |
+| `#4` ¿Separar usuario de migraciones del usuario de aplicación (`G-E0-45`)? | **Decidido (2026-12-23): sí**, rol de aplicación sin `BYPASSRLS`, separado del de migraciones | Mantener `aquality_app` + `SET ROLE aquality_rls` vs. rol de app sin `BYPASSRLS` | Diseño en `E0c` (`ADR 0020`); se programa en `E0c2` |
+| `#5` Firma legal en pie de página de landing (`G-E0-48`) | **Decidido (2026-12-27): `"Aquality S.A.S. (en constitución)"`**, sin NIT | `"Aquality S.A.S. (en constitución)"` vs. nombre anterior | Afecta `E0c` |
 | `#6`–`#8` `libgomp1` en `Dockerfile.prod`, límite de 1 GB de `api` (+≈276 MB) y `ON DELETE RESTRICT` en tablas de evidencia | En `E1a` (antes de dependencias/migración `0026`) | `LightGBM` + `libgomp1` vs. `HistGradientBoosting`; subir límite CI vs. imagen sim; `RESTRICT` en `red_id` | Afecta `E1a` |
 | `#10`–`#15` Huella SHA-256 de pesos en `EVA`, alcance de `SEU` sobre personal, guardia estricta, `auditar_proyecto` en E2, retención de preguntas y roles de `/asistente` | En `E3p` (y `#13` en `E2a`) | Documentado como opciones en `E2a` y `E3p` | Define `E2a` y `E3a`–`E3c` |
 | `#16` Meses de retención de telemetría cruda (`7 días` actual vs. `13 meses`) y retiro de `limpiar_telemetria_raw` | En `E4p` | Confirmar meses con usuario e ingeniero + orden de eliminación | Define `E4a`–`E4b` |
@@ -264,7 +265,7 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 | `S0` → `E0u` → `E0i1` → `E0p` → `E6a` | No | `G-HAL-04` #1–#4 (las responde el usuario en `E0p`) |
 | `E0m` → `E0n` | No: red de demostración, siempre rotulada | Un ingeniero civil fija los criterios de reserva, prioridad y tolerancia |
 | `E0i2`–`E0i4` → `E0a` → `E0b` | No | `G-HAL-04` #1–#4 |
-| `E0c` → `E0e` | No | `R-DEC-10` |
+| `E0c` → `E0c2` → `E0e` | No | Aprobar el `ADR 0020` antes de `E0c2` |
 | `E1a`–`E1c`, `E2a`–`E2c` | No: datos sintéticos y públicos, siempre rotulados | `G-HAL-04` #6–#8 y un ingeniero civil con matrícula para las muestras de `E2c` y las reglas de `E1b`/`E1c` |
 | `E3p`–`E3c` | No | `R-DEC-03` (dónde corre el modelo local) |
 | **`E0d` y `R-COMP-01`** | **Sí** | `R-DEC-02`, `R-DEC-05`, `R-DEC-07` |
@@ -278,7 +279,7 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
   2. **Decidir la secuencia Fondo Emprender o constitución de la S.A.S. antes de constituir** (`GUIA_CONVOCATORIAS.md` `§1.2`): el orden puede cerrar una de las dos puertas.
   3. **Registrar el software ante la DNDA** (`GUIA_CONVOCATORIAS.md` `§2.1` y `§6.1`), antes de entregar documentos técnicos a terceros.
   4. **Conseguir un ingeniero civil con matrícula** que avale reglas y revise muestras: puede ser un aliado, no hace falta que sea del operador.
-  5. **Destrabar GitHub Actions** (`§2.2` #7) y responder `G-HAL-04` #1–#4 y `R-DEC-10`.
+  5. **Destrabar GitHub Actions** (`§2.2` #7) y aprobar o devolver el `ADR 0020`.
 
 ---
 
@@ -609,7 +610,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   4. **Endurecimiento de despliegue antes del piloto (auditoría `P2-03`, `P3-01`):** la auditoría lo ubicaba en `E6`, pero el piloto llega antes.
      - Contraseña de Valkey (`requirepass` desde el `.env`, `REDIS_URL` con credencial en API, *workers* y *beat*, comprobación de salud incluida). `scripts/humo_produccion.sh` comprueba que sin contraseña se rechaza.
      - `--forwarded-allow-ips` de `Dockerfile.prod` limitado a la red interna de Caddy en vez de `*`: hoy, quien alcance el puerto de la API puede falsificar su IP y evadir los límites por IP. Prueba con `X-Forwarded-For` falso.
-- **Fuera de alcance:** separación de superusuario de migraciones vs. rol de app (`G-HAL-04` `#4`: aprobada, va en `E0c` con su propio diseño), cuentas de servicio (`E0c`), vistas BI (`E0c`).
+- **Fuera de alcance:** separación de superusuario de migraciones vs. rol de app (`G-HAL-04` `#4`: aprobada; su diseño va en `E0c` y se programa en `E0c2`), cuentas de servicio (`E0c`), vistas BI (`E0c`).
 - **Archivos principales:**
   - `src/api/routers/tiles.py` *(nuevo si Opción B)*, `src/api/services/tiles.py`, `src/api/main.py`;
   - `src/core/config.py`, `src/api/core/database.py`, `src/api/core/problems.py`;
@@ -631,37 +632,60 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0c. Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing
 
+- **Estado (`HorizonF10`, PR #33):** en curso; ver [`2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md`](../verificaciones/2026-12-27-e0c-cuentas-reportes-y-pagina-publica.md). El código quedó con nombres en inglés (`ADR 0018`): donde el alcance dice `cuentas_servicio`, `requiere_cuenta_servicio` o `usuario_o_cuenta`, en el código es `service_accounts`, `authenticate` y `user_or_service_account`.
 - **Por qué:** se requieren identidades máquina no humanas con RLS para telemetría y MCP (`R-EST-03.06`), las vistas BI estaban rotas fuera de Alembic y usaban credenciales fijas/principales (`R-EST-02.16`, `G-E0-44`), y `frontend/aquality-landing` contiene cifras, logos externos y enlaces falsos que violan `R-PRI-05` (`R-BRE-10`).
 - **Qué `R-…` cumple:** `R-ETA-00` (`E0.6b`, `E0.7`, `E0.8`), `R-EST-03.06`, `R-EST-04.03`, `R-BRE-07`, `R-BRE-10`, `R-PRI-05`, `R-DEC-10`.
 - **Qué `G-…` debe seguir:**
   - `G-E0-26`, `G-E0-27`, `G-E0-28`, `G-E0-34`, `G-E0-35`, `G-E0-37`, `G-E0-43`, `G-E0-44`, `G-E0-47`, `G-E0-08` (punto 4), `G-E0-10` en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md);
   - `G-HAL-02` (`H-E5-03` fijar GUC `app.cuenta_servicio_id` en `requiere_cuenta_servicio` y `rls.py`) en [`docs/horizonte/guia-tecnica/11-HALLAZGOS.md`](../horizonte/guia-tecnica/11-HALLAZGOS.md).
 - **Alcance:**
-  1. **Cuentas de servicio (`0024_cuentas_servicio`, `G-E0-26`, `G-E0-34`, `G-E0-37`):** tabla `cuentas_servicio` (prefijo `"aqs_"`, SHA-256, alcances `{telemetria:escribir, herramientas:leer, herramientas:calcular}`, CHECK revocación con `coalesce(length(btrim(motivo_revocacion)), 0) >= 5`, RLS + disparador sin `DELETE`), fila `{SELECT,INSERT,UPDATE}` en `aq_permisos_rls`; módulo `src/api/core/cuentas_servicio.py` *(nuevo)* que fija `rls.de_organizacion(org, None)` **y** la GUC `app.cuenta_servicio_id` (`H-E5-03`), limitador Redis `aq:servicio:fallos:ip:{ip}` (20 fallos / 15 min → 429); bitácora con parámetro opcional `organizacion_id` y eventos nuevos; routers/esquemas `POST/GET/revocar` en `/api/v1/cuentas-servicio` (solo `admin`, con `reautenticar`); sección de UI en `(platform)/users` *(opcional o diferible si lo aprueba `G-E0-08`)*; y soporte `usuario_o_cuenta` inicial en `POST /api/v1/telemetry/ingestion` si ya se habilita o dejando la función exportada lista para `E4a`.
-  2. **Vistas BI en Alembic (`0025_vistas_bi`, `G-E0-28`, `G-E0-35`, `G-E0-44`):** crear las 6 vistas materializadas `mv_*` contra el esquema real (`created_at`, `periodo_ano`, `pct_muestras_no_cumplen` sin "IRCA" ni `riesgo_score`), `ALTER FUNCTION presion_minima_red(integer) SET search_path = public, pg_temp`, rol `grafana_bi` (`NOLOGIN` en migración, `statement_timeout = '5s'`, política `aq_bi_lectura` en 5 columnas de `redes`), activación en `initialize_platform.py` con `GRAFANA_BI_PASSWORD`, datasource `grafana/provisioning/datasources/bi-postgres.yml` leyendo `${GRAFANA_BI_PASSWORD}` y ajuste de tableros (`$__red_id`, columnas nuevas; quitar el filtro `general/` de `test_p106_las_consultas_de_grafana_son_sql_valido` en `tests/test_s0_cleanup.py`, para que también valide los tableros `bi/`) más ajuste documentado de `test_las_vistas_usan_los_permisos_de_quien_consulta` en `tests/test_f13_organizations.py` para exigir que ninguna vista materializada sea legible por `aquality_rls` (`G-E0-43`).
+  1. **Cuentas de servicio (`0024_service_accounts`, `G-E0-26`, `G-E0-34`, `G-E0-37`):** tabla `cuentas_servicio` (prefijo `"aqs_"`, SHA-256, alcances `{telemetria:escribir, herramientas:leer, herramientas:calcular}`, CHECK revocación con `coalesce(length(btrim(motivo_revocacion)), 0) >= 5`, RLS + disparador sin `DELETE`), fila `{SELECT,INSERT,UPDATE}` en `aq_permisos_rls`; módulo `src/api/core/service_accounts.py` *(nuevo)* que fija `rls.de_organizacion(org, None)` **y** la GUC `app.cuenta_servicio_id` (`H-E5-03`), limitador Redis `aq:servicio:fallos:ip:{ip}` (20 fallos / 15 min → 429); bitácora con parámetro opcional `organizacion_id` y eventos nuevos; routers/esquemas `POST/GET/revocar` en `/api/v1/service-accounts` (solo `admin`, con `reautenticar`); sección de UI en `(platform)/users` *(opcional o diferible si lo aprueba `G-E0-08`)*; y soporte `usuario_o_cuenta` inicial en `POST /api/v1/telemetry/ingestion` si ya se habilita o dejando la función exportada lista para `E4a`.
+  2. **Vistas BI en Alembic (`0025_bi_views`, `G-E0-28`, `G-E0-35`, `G-E0-44`):** crear las 6 vistas materializadas `mv_*` contra el esquema real (`created_at`, `periodo_ano`, `pct_muestras_no_cumplen` sin "IRCA" ni `riesgo_score`), `ALTER FUNCTION presion_minima_red(integer) SET search_path = public, pg_temp`, rol `grafana_bi` (`NOLOGIN` en migración, `statement_timeout = '5s'`, política `aq_bi_lectura` en 5 columnas de `redes`), activación en `initialize_platform.py` con `GRAFANA_BI_PASSWORD`, datasource `grafana/provisioning/datasources/bi-postgres.yml` leyendo `${GRAFANA_BI_PASSWORD}` y ajuste de tableros (`$__red_id`, columnas nuevas; quitar el filtro `general/` de `test_p106_las_consultas_de_grafana_son_sql_valido` en `tests/test_s0_cleanup.py`, para que también valide los tableros `bi/`) más ajuste documentado de `test_las_vistas_usan_los_permisos_de_quien_consulta` en `tests/test_f13_organizations.py` para exigir que ninguna vista materializada sea legible por `aquality_rls` (`G-E0-43`).
      - **Grafana sin el dueño de la base (auditoría `P1-06`):** las fuentes `general` conectan hoy como `${POSTGRES_USER}`, que se salta la RLS y puede escribir. Pasan al mismo rol de solo lectura. Grafana ve todas las organizaciones: es una herramienta de quien opera la instalación y no se entrega a clientes (`SECURITY.md` `§2.3`).
   3. **Landing (`E0.7`, `R-DEC-10`, `G-E0-27`):**
-     - **SI `R-DEC-10 = corregir`:** ejecutar los 17 cambios L1–L17 (`SocialProofSection.tsx` y carga externa de favicons/avatares eliminadas; retirar `"95 %"`, `"< 1hr"`, cifras de ejemplo sin rótulo, enlace a `qatium.app` y afirmaciones falsas de actuación física; reescribir `"Orden registrada"` y alcance real sin agente; firma de pie según `G-HAL-04 #5`).
-     - **SI `R-DEC-10 = retirar`:** retirar/archivar `frontend/aquality-landing/` ajustando `tests/test_f10a_standard_layout.py:144` y documentación que la cite.
-  4. **Usuario de la aplicación separado del de migraciones (`G-HAL-04` `#4`, `G-E0-45`; aprobado, viene de `E0b`):** hoy la API, los *workers* y el `init` entran con el dueño de la base, que se salta la RLS cuando una transacción no cambia de rol. La aplicación pasa a un rol propio sin `BYPASSRLS` y sin permisos para cambiar el esquema; solo las migraciones usan el dueño. **Primero su propio diseño, aprobado antes de programar**, porque toca: el modo `sistema` (`rls.SYSTEM`), que hoy depende de ese dueño; `aq_verify_access_logs` y los permisos del registro de accesos; las tareas que crean particiones; el respaldo y la restauración; y cómo pasa una instalación existente con una contraseña nueva en el `.env`.
-- **Fuera de alcance:** firma del convenio Ley 1581 con el operador (`E0d`), campaña `F17` (`E0d`), analítica `E1`, pruebas `EVA`.
+     - **`R-DEC-10 = corregir` (decidido):** L1–L17 aplicados; además salen las capturas viejas, que mostraban cifras inventadas con el nombre de un municipio, y el formulario que no enviaba nada. `scripts/guardrails.py` impide que esas frases vuelvan.
+  4. **Usuario de la aplicación separado del dueño (`G-HAL-04` `#4`, `G-E0-45`): solo el diseño**, en el [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md) (propuesta). Se programa en `E0c2`.
+- **Fuera de alcance:** programar el `ADR 0020` (`E0c2`), firma del convenio Ley 1581 con el operador (`E0d`), campaña `F17` (`E0d`), analítica `E1`, pruebas `EVA`.
 - **Archivos principales:**
-  - `alembic/versions/0024_cuentas_servicio.py` *(nuevo)*, `0025_vistas_bi.py` *(nuevo)*;
-  - `src/api/core/cuentas_servicio.py` *(nuevo)*, `src/api/core/rls.py`, `src/api/core/access_log.py`;
-  - `src/api/schemas/cuentas_servicio.py` *(nuevo)*, `src/api/routers/cuentas_servicio.py` *(nuevo)*, `src/api/main.py`, `src/scripts/initialize_platform.py`;
+  - `alembic/versions/0024_service_accounts.py` *(nuevo)*, `0025_bi_views.py` *(nuevo)*;
+  - `src/api/core/service_accounts.py` *(nuevo)*, `src/api/core/rls.py`, `src/api/core/access_log.py`;
+  - `src/api/schemas/service_accounts.py` *(nuevo)*, `src/api/routers/service_accounts.py` *(nuevo)*, `src/api/main.py`, `src/scripts/initialize_platform.py`;
   - `grafana/provisioning/datasources/bi-postgres.yml`, tableros `grafana/`, `.env.example`, `docker-compose.prod.yml`;
-  - `frontend/aquality-landing/src/components/**` *(o archivo/retiro según `R-DEC-10`)*;
-  - `tests/test_e0_cuentas_servicio.py` *(nuevo)*, `tests/test_e0_bi.py` *(nuevo)*, `tests/test_f13_organizations.py`.
-- **Migraciones:** `0024_cuentas_servicio`, `0025_vistas_bi`.
-- **Pruebas:** `tests/test_e0_cuentas_servicio.py` (`aqs_` hash-only, RLS A/B, 401/403/429, revocación y `app.cuenta_servicio_id`), `tests/test_e0_bi.py` (`REFRESH CONCURRENTLY`, permisos `grafana_bi`, corte a 5 s, bloqueo a `aquality_rls`), `tests/test_f09_alembic.py`, `tests/test_f13_organizations.py` (incluido `TestMigracionF27b`), más grep de cifras en `frontend/aquality-landing`. En la nube.
+  - `frontend/aquality-landing/**`, `scripts/guardrails.py`, `docs/adr/0020-usuario-de-la-aplicacion.md` *(nuevo)*;
+  - `tests/test_e0c_service_accounts.py` *(nuevo)*, `tests/test_e0c_bi.py` *(nuevo)*, `tests/test_f13_organizations.py`.
+- **Migraciones:** `0024_service_accounts`, `0025_bi_views`.
+- **Pruebas:** `tests/test_e0c_service_accounts.py` (`aqs_` hash-only, RLS A/B, 401/403/429, revocación y `app.cuenta_servicio_id`), `tests/test_e0c_bi.py` (`REFRESH CONCURRENTLY`, permisos `grafana_bi`, corte a 5 s, bloqueo a `aquality_rls`), `tests/test_f09_alembic.py`, `tests/test_f13_organizations.py` (incluido `TestMigracionF27b`), más grep de cifras en `frontend/aquality-landing`. En la nube.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. Cuentas de servicio y vistas BI aisladas y probadas: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizations.py -q`.
+  1. Cuentas de servicio y vistas BI aisladas y probadas: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0c_service_accounts.py tests/test_e0c_bi.py tests/test_f13_organizations.py -q`.
   2. Cadena `0001..0025` ida y vuelta y equivalente al esquema legado: `PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && PYTHONPATH=src:. alembic upgrade head && PYTHONPATH=src:. python -m scripts.compare_schemas --url-admin "$DATABASE_URL"`.
-  3. Landing sin cifras no medidas (`SI R-DEC-10 = corregir`): `rg -nE "[0-9]+ ?%|[0-9]+(\.[0-9]+)?M|< ?1 ?hr|qatium" frontend/aquality-landing/src` (vacío) + revisión manual L1–L17 (`G-E0-27`).
+  3. Landing sin cifras no medidas : `rg -nE "[0-9]+ ?%|[0-9]+(\.[0-9]+)?M|< ?1 ?hr|qatium" frontend/aquality-landing/src` (vacío), `python scripts/guardrails.py` y revisión manual L1–L17 (`G-E0-27`).
   4. Puerta completa en la nube: `ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` + `cd frontend/aquality-web && npm run lint && npm run build && npm run test` + `frontend/aquality-web/e2e/contenedor.sh`.
-- **Compuertas humanas:** decisión **`R-DEC-10`** del usuario (`corregir` vs. `retirar` landing) y confirmación `G-HAL-04 #5`; aprobación del PR por el usuario.
+- **Compuertas humanas:** aprobación del PR por el usuario.
 - **Riesgos:** `aq_otorgar_rls()` en arranque devolviendo permisos a tablas si faltan filas en `aq_permisos_rls`; `grafana_bi` leyendo todas las organizaciones mientras no exista filtrado multiorganización en Grafana (`G-E0-15`); rotación de credenciales en Grafana (`M3`).
 - **Tamaño `[ESTIMACIÓN]`:** 1,5–1,8 semanas-persona (1 PR).
+
+---
+
+### E0c2. Usuario de la aplicación separado del dueño de la base
+
+- **Por qué:** la API, los *workers* y el `init` entran a PostgreSQL con el dueño, que es superusuario. La RLS funciona porque cada transacción cambia de rol, pero quien lograra ejecutar SQL propio en la API podría volver al dueño y tener todo el servidor, incluido el registro de accesos (`G-HAL-04` `#4`, `G-E0-45`).
+- **Qué `R-…` cumple:** `R-ETA-00`, `R-EST-03.04`, `R-BRE-04`.
+- **Qué `G-…` debe seguir:** `G-E0-45` en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md), con el diseño del [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md).
+- **Alcance (opción A recomendada en el ADR):**
+  1. Roles `aquality_app_login` (entra, sin permisos propios) y `aquality_system` (modo sistema, sin `BYPASSRLS`), con sus políticas y permisos. `rls.apply()` usa `aquality_system` en vez del dueño.
+  2. Particiones, vistas de reportes y tablas temporales sin depender del dueño. La aplicación no puede cambiar el esquema ni rehacer `access_logs`.
+  3. `APP_DB_PASSWORD` obligatoria; la contraseña del dueño queda solo en `postgres` y en el `init`.
+  4. Respaldo, restauración y `scripts/rotate-secrets.sh`, que hoy no cambia la contraseña dentro de PostgreSQL.
+- **Fuera de alcance:** la opción B del ADR (un usuario para la API y otro para los *workers*).
+- **Migraciones:** `0025a_app_role`.
+- **Pruebas:** las 11 de la sección 8 del ADR 0020. En la nube.
+- **Criterios "Hecho cuando" y comando de verificación:**
+  1. La suite completa pasa con la API y los *workers* reales entrando como `aquality_app_login`.
+  2. Ese usuario no puede cambiar el esquema, quitar disparadores, editar `access_logs` ni pasar al dueño.
+  3. Compose de producción: instalación nueva, actualización desde `E0c` con tareas en espera, respaldo, restauración en un servidor sin roles y vuelta atrás.
+- **Compuertas humanas:** el usuario aprueba el `ADR 0020` **antes de programar**, y después el PR.
+- **Riesgos:** una tarea que dependa del dueño sin que se sepa (se mitiga corriendo primero la suite con el usuario nuevo); dejar a todos sin ingreso si falta un permiso (se mitiga con la vuelta atrás, que no exige devolver la migración).
+- **Tamaño `[ESTIMACIÓN]`:** 1 semana-persona (1 PR).
 
 ---
 
@@ -765,7 +789,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   1. Pronóstico corre sin PyTorch, publica `supera_base` y error reservado frente a `SeasonalNaive(168)`: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_deployment.py -q`.
   2. Aislamiento total por organización/red y permisos inmutables tras `aq_otorgar_rls()`: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q`.
   3. Imagen `api` importa analítica y falla al importar `torch` respetando techo acordado: `docker compose -f docker-compose.prod.yml build api` + `docker run --rm aquality/api:... python -c "import statsforecast, mlforecast, holidays"`.
-  4. Suite, migraciones y calidad en verde en la nube: `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` y `PYTHONPATH=src:. alembic downgrade 0025_vistas_bi && PYTHONPATH=src:. alembic upgrade head`.
+  4. Suite, migraciones y calidad en verde en la nube: `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` y `PYTHONPATH=src:. alembic downgrade 0025a_app_role && PYTHONPATH=src:. alembic upgrade head`.
 - **Compuertas humanas:** confirmaciones previas `G-HAL-04` `#6`–`#8` (sobre `libgomp1`, techo de 1 GB de `api` y `ON DELETE RESTRICT`); compuerta `R-COMP-01` (`E0d`) antes de poner `ANALITICA_HABILITADA=true` en el piloto; aprobación del PR por el usuario.
 - **Riesgos:** rebasar el límite de 1 GB de `api` en `docker-validation` (+≈276 MB, principalmente `pyarrow` 171 MB + `statsforecast`); series reales menores a 28 días (672 h) en el piloto (muestran `sin_telemetria`, sin inventar datos).
 - **Tamaño `[ESTIMACIÓN]`:** 1,4–1,8 semanas-persona (1 PR).
@@ -947,18 +971,18 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
      - **SI `R-DEC-03 = gpu_nvidia`:** evaluar VRAM disponible, postura jurídica frente a licencias NVIDIA (`G-DES-18`) y comparar `ollama/ollama:0.40.22` frente a `vllm:v0.35.0` si hay concurrencia alta.
   2. **Criterio de pesos abiertos (`R-PRI-06`):** exigir licencia Apache-2.0 o MIT verificada en ficha externa (familias abiertas como Gemma, Qwen o Mistral con variantes Apache-2.0; prohibido dejar identificadores concretos de modelo + dígito en código, docs o commits) y resolver `G-HAL-04 #10` (si `EVA` verifica huella SHA-256 de pesos).
   3. **Deliberación sobre `SEU` y nube opcional (`R-DEC-06`, `G-HAL-04 #11`–`#15`):** decidir si `SEU` enmascara también nombres de funcionarios/operadores además de suscriptores/contratos/PII; si la guardia bloqueante falla cerrada cuando `NUB` está habilitado; estrategia de puente entre `auditar_proyecto` solo lectura y futuro `A2`; retención máxima de sesiones/preguntas en PostgreSQL; y qué roles acceden a `/asistente`.
-  4. **Registrar decisiones:** redactar `docs/adr/0020-arquitectura-modelo-y-privacidad.md` *(nuevo)* y actualizar `docs/adr/README.md` + este plan sin dejar identificadores concretos de modelos.
+  4. **Registrar decisiones:** redactar `docs/adr/0021-arquitectura-modelo-y-privacidad.md` *(nuevo)* y actualizar `docs/adr/README.md` + este plan sin dejar identificadores concretos de modelos.
 - **Fuera de alcance:** crear tablas en PostgreSQL (`E3a`), instalar `pydantic-ai` o contenedores `MOD` (`E3a`/`E3c`), o activar proveedores externos (`NUB` sigue desactivado por defecto).
 - **Archivos principales:**
-  - `docs/adr/0020-arquitectura-modelo-y-privacidad.md` *(nuevo)* y `docs/adr/README.md`;
+  - `docs/adr/0021-arquitectura-modelo-y-privacidad.md` *(nuevo)* y `docs/adr/README.md`;
   - `docs/verificaciones/<fecha>-e3p-deliberacion/INFORME.md` *(nuevo, con análisis comparativo y preguntas cerradas)*;
   - `docs/proximos-pasos/PLAN_MAESTRO.md` y `docs/proximos-pasos/plan.yaml` (registro de decisiones confirmadas).
 - **Migraciones:** Ninguna.
 - **Pruebas:** revisión documental, verificación `gitleaks` (0 identificadores de modelos) y `test_f10a_standard_layout.py`.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. `ADR 0020` redactado con opciones comparadas y respuestas explícitas a `R-DEC-03`, `R-DEC-06` (aunque quede "desactivada por ahora") y `G-HAL-04` `#10`–`#15`.
+  1. `ADR 0021` redactado con opciones comparadas y respuestas explícitas a `R-DEC-03`, `R-DEC-06` (aunque quede "desactivada por ahora") y `G-HAL-04` `#10`–`#15`.
   2. El repositorio sigue limpio de identificadores de modelos y secretos: `gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q`.
-- **Compuertas humanas:** aprobación escrita del usuario sobre **`R-DEC-03`**, postura de **`R-DEC-06`** y respuestas `G-HAL-04` `#10`–`#15`; firma/revisión del `ADR 0020`.
+- **Compuertas humanas:** aprobación escrita del usuario sobre **`R-DEC-03`**, postura de **`R-DEC-06`** y respuestas `G-HAL-04` `#10`–`#15`; firma/revisión del `ADR 0021`.
 - **Riesgos:** subestimar la memoria RAM/disco del hardware destino provocando tiempos muertos (`timeout`) al correr `E3c`; elegir un modelo cuya ficha de pesos tenga restricciones comerciales o no soporte invocación de herramientas tipadas.
 - **Tamaño `[ESTIMACIÓN]`:** 0,4–0,6 semanas-persona (1 PR documental).
 
@@ -1045,7 +1069,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Alcance:**
   1. **Servicio Docker `MOD` bajo perfil `modelo` (`docker-compose.yml` y `docker-compose.prod.yml`):**
      - **SI `R-DEC-03 = servidor_operador_cpu` (con Ollama):** añadir servicio con imagen fijada `ollama/ollama:0.40.22` (o `llama.cpp` `server-b13209` si se eligió en `E3p`) en red Docker interna `red_modelo` con **`internal: true`** (sin puerta de enlace a Internet), montaje de volumen externo de pesos y variable `MODELO_LOCAL_NOMBRE` vacía por defecto en `.env.example` (cualquier modelo específico vive fuera de git).
-     - **SI `R-DEC-03 = equipo_nuevo_dedicado` o `gpu_nvidia`:** misma red `internal: true`, añadiendo `deploy.resources.reservations.devices` NVIDIA o servicio `vllm:v0.35.0` únicamente si fue elegido en `E3p` (`ADR 0020`), manteniendo cero impacto cuando no se activa `--profile modelo`.
+     - **SI `R-DEC-03 = equipo_nuevo_dedicado` o `gpu_nvidia`:** misma red `internal: true`, añadiendo `deploy.resources.reservations.devices` NVIDIA o servicio `vllm:v0.35.0` únicamente si fue elegido en `E3p` (`ADR 0021`), manteniendo cero impacto cuando no se activa `--profile modelo`.
   2. **Integración `ORQ` → `MOD` y verificación de pesos (`G-HAL-04 #10`):** comprobar en arranque que no haya llamadas salientes de red desde `MOD` ni `agentes`, validar presencia de pesos locales y su SHA-256 (si `#10 = verificar`), registrar en `THIRD_PARTY_NOTICES.md` el aviso/licencia del servidor de inferencia y la licencia Apache-2.0 de pesos sin identificar nombre+versión en código.
   3. **Hito `M5` — corrida de `EVA` modo `(b)` con modelo real sin Internet (en nube / hardware `R-DEC-03`):** ejecutar `tests/evaluacion_ia/correr_ci.sh` contra `MOD` real con egreso cortado (`--internal` / firewall), medir fidelidad numérica (`100 %` obligatorio), tasa de selección correcta de herramienta, rechazo `A2`+inyección, aislamiento A/B y latencia p50/p95 por turno, fijando los umbrales reales en `tests/evaluacion_ia/umbrales.json` *(actualizado desde `null` con cifras medidas, `R-PRI-05`)* y dejando `docs/verificaciones/<fecha>-m5-modelo-local/INFORME.md` *(nuevo)*.
 - **Fuera de alcance:** telemetría SCADA (`E4`), borradores `A2` (`E5`), paquete instalable offline final (`E6b`), ejecución del perfil `--profile modelo` en el PC personal de 8 GB.
@@ -1081,16 +1105,16 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
      - **SI se evalúa `TimescaleDB 2.32.3` (`timescale/timescaledb-ha:pg18.7-ts2.32.3`):** documentar ganancia real de compresión columnar (11,7× en spike previo), complejidad de vistas `security_barrier` sobre `chunk`/hipertablas (`H-ING-01`), cambio de imagen base de PostgreSQL y requerimiento explícito de visto bueno jurídico sobre la cláusula TSL §2.2.
   2. **Encuesta técnica OT con el operador (`R-AUT-04`):** definir si el SCADA/PLC del operador expone lectura `OPC UA` (`C1a`, `asyncua==2.2.0` LGPL-3.0 sin modificar) o publica en broker `MQTT` (`C1b`, `eclipse-mosquitto:2.0.23` + `aiomqtt==2.5.1`) en su propia DMZ, regla de firewall (una sola dirección DMZ → Aquality HTTPS, cero puertos entrantes hacia OT) y modo de rotación del token `aqs_`.
   3. **Definir `G-HAL-04 #16` y comportamiento de llegada tardía (`H-ING-03`–`H-ING-05`):** acordar meses exactos de retención en crudo vs agregados horarios, retiro coordinado de la poda destructiva a 7 días (`limpiar_telemetria_raw`) y cómo se marcan o aceptan lecturas retrasadas > 10 min sin descartarlas silenciosamente.
-  4. **Registrar decisiones:** redactar `docs/adr/0021-telemetria-dmz-y-series.md` *(nuevo)* y actualizar `docs/adr/README.md` y la tabla de este plan.
+  4. **Registrar decisiones:** redactar `docs/adr/0022-telemetria-dmz-y-series.md` *(nuevo)* y actualizar `docs/adr/README.md` y la tabla de este plan.
 - **Fuera de alcance:** migraciones `0032`/`0033` (`E4a`/`E4b`), código de ingesta o conectores (`E4a`/`E4b`).
 - **Archivos principales:**
-  - `docs/adr/0021-telemetria-dmz-y-series.md` *(nuevo)* y `docs/adr/README.md`;
+  - `docs/adr/0022-telemetria-dmz-y-series.md` *(nuevo)* y `docs/adr/README.md`;
   - `docs/verificaciones/<fecha>-e4p-telemetria/INFORME.md` *(nuevo)*;
   - `docs/proximos-pasos/PLAN_MAESTRO.md` y `docs/proximos-pasos/plan.yaml`.
 - **Migraciones:** Ninguna.
 - **Pruebas:** verificación en la nube de imagen/extensión elegida sobre volumen sintético representativo (si se evalúa TimescaleDB, prueba de RLS + `security_barrier`) y comprobación de enlaces y requisitos.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. `ADR 0021` cerrado con decisión explícita sobre `R-DEC-04`, conducto DMZ (`C1a`/`C1b`) y retención `G-HAL-04 #16`.
+  1. `ADR 0022` cerrado con decisión explícita sobre `R-DEC-04`, conducto DMZ (`C1a`/`C1b`) y retención `G-HAL-04 #16`.
   2. Informe con estimación de disco/RAM y conformidad de ciberseguridad OT (`IEC 62443` / cero credenciales OT): `APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_standard_layout.py -q`.
 - **Compuertas humanas:** decisión **`R-DEC-04`** del usuario (y revisión jurídica si se inclina por `TimescaleDB`), confirmación `G-HAL-04 #16` y conformidad escrita del responsable OT del operador sobre `C1a`/`C1b`.
 - **Riesgos:** que el operador no permita salida HTTPS desde su DMZ (requiere acuerdo de exportación por lotes o túnel saliente aprobado); elegir `TimescaleDB` sin revisión legal de TSL §2.2 bloqueando despliegue comercial futuro.
@@ -1143,7 +1167,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   - `G-SER-01`–`G-SER-30` e `G-ING-06`–`G-ING-15` en [`docs/horizonte/guia-tecnica/10-TRANSVERSAL.md`](../horizonte/guia-tecnica/10-TRANSVERSAL.md);
   - `G-HAL-02` (`H-E4-04` reversibilidad real de `0033` hasta `0014`, `H-ING-01`) en [`docs/horizonte/guia-tecnica/11-HALLAZGOS.md`](../horizonte/guia-tecnica/11-HALLAZGOS.md).
 - **Alcance:**
-  1. **Migración `0033` según `R-DEC-04` (`ADR 0021`, `G-SER-22`, `H-E4-04`):**
+  1. **Migración `0033` según `R-DEC-04` (`ADR 0022`, `G-SER-22`, `H-E4-04`):**
      - **SI `R-DEC-04 = pg_partman`:** implementar `alembic/versions/0033_telemetria_partman.py` *(nuevo)* instalando/configurando `pg_partman 5.5.1` (partición mensual/semanal automática sobre la tabla particionada, retención acordada en `E4p`, política RLS nativa preservada y **`downgrade()` real completo** sin `NotImplementedError`, probado hasta `0014`).
      - **SI `R-DEC-04 = TimescaleDB` (solo con visto bueno jurídico a TSL §2.2 en `E4p`):** implementar `alembic/versions/0033_telemetria_timescaledb.py` *(nuevo)* (`timescale/timescaledb-ha:pg18.7-ts2.32.3`), hipertabla y compresión columnar, vistas `security_barrier` + `REVOKE` sobre la tabla base (`H-ING-01`) y **`downgrade()` real** que reconstruya/preserve el esquema estándar hacia `0032` y `0014`.
   2. **Mantenimiento de particiones (`src/api/services/partitioning.py`, `src/api/tasks/partition_tasks.py`):** actualizar mantenimiento programado sin pérdidas silenciosas y medir compresión/tamaño con `scripts/measure_partitioning.py`.
@@ -1248,16 +1272,16 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   2. **TLS offline (`G-DES-12`, `G-E6`):** elegir para cada instalación del operador entre importar certificados emitidos por la PKI corporativa del operador (recomendado si la tiene) o CA interna de Caddy (`tls internal`) respaldando obligatoriamente `/data/caddy/pki`.
   3. **Alcance de observabilidad en paquete (`G-HAL-04 #19`):** confirmar si Grafana/Loki/Uptime Kuma forman un módulo separado o un flag de instalación para no castigar servidores pequeños, y actualizar `GUIA_BACKUP_RESTORE.md` en lo conceptual respecto al volumen PKI.
   4. **Revisión de avisos legales (`G-DES-18`):** inventariar licencias de todas las imágenes incluidas en el paquete offline (SeaweedFS Apache-2.0, Caddy Apache-2.0, PostGIS GPL/PostgreSQL, Ollama MIT, pesos Apache-2.0, librerías DMZ LGPL-3.0 sin modificar).
-  5. **Redactar `docs/adr/0022-paquete-sin-internet-y-tls-local.md` *(nuevo)*** y actualizar `docs/adr/README.md`.
+  5. **Redactar `docs/adr/0023-paquete-sin-internet-y-tls-local.md` *(nuevo)*** y actualizar `docs/adr/README.md`.
 - **Fuera de alcance:** construir los scripts `paquete_crear.sh`/`paquete_instalar.sh` (`E6b`) o aprovisionar nube (`E6c`).
 - **Archivos principales:**
-  - `docs/adr/0022-paquete-sin-internet-y-tls-local.md` *(nuevo)* y `docs/adr/README.md`;
+  - `docs/adr/0023-paquete-sin-internet-y-tls-local.md` *(nuevo)* y `docs/adr/README.md`;
   - `docs/verificaciones/<fecha>-e6p-despliegue/INFORME.md` *(nuevo)*;
   - `docs/proximos-pasos/PLAN_MAESTRO.md` y `docs/proximos-pasos/plan.yaml`.
 - **Migraciones:** Ninguna.
 - **Pruebas:** verificación de cadena de dependencias y licencias (`scripts/generate_third_party_notices.py --verificar`) y comprobación en navegador sin salida externa de que la UI no depende de dominios bloqueados.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. `ADR 0022` aprobado con decisiones firmes sobre `R-DEC-05`, mapa base sin Internet, TLS offline y `G-HAL-04 #19`.
+  1. `ADR 0023` aprobado con decisiones firmes sobre `R-DEC-05`, mapa base sin Internet, TLS offline y `G-HAL-04 #19`.
   2. Lista completa de licencias sin conflictos ODbL/GPL-contaminante ni deuda sin declarar en `THIRD_PARTY_NOTICES.md`: `PYTHONPATH=src:. python scripts/generate_third_party_notices.py --verificar` (o script de revisión).
 - **Compuertas humanas:** decisión **`R-DEC-05`** y **`G-HAL-04 #19`** por el usuario; visto bueno de cumplimiento/licencias si hay componentes especiales.
 - **Riesgos:** descubrir tarde que MapLibre o algún servicio de fuentes/iconos intenta descargar estilos remotos cuando no hay Internet; olvidar el respaldo de la CA interna dejando inutilizables los clientes instalados tras un siniestro.
@@ -1366,7 +1390,7 @@ Todas las fases que seguían `pendiente` o `en curso` en la versión anterior de
 | `F21b` — Despliegue validado en segundo proveedor de nube | `pendiente` | **Retirada con motivo** | `R-ETA-06` y `11-HALLAZGOS.md`: mantener IaC y validación para un segundo proveedor sin cliente contratado duplica trabajo sin retorno; solo el primer contrato define proveedor. |
 | `F22` — Cumplimiento colombiano (PII, accesibilidad, regulación) | `pendiente` | **Repartida y absorbida por `E0c`, `E0d`, `E1c`, `E2a`, `E2c`, `E3b` y `E5a`** | Se volvió transversal (`G-IND`): `aqs_`/landing/ley 1581 en `E0c`–`E0d`; cero PII en IPUF/HER/EVA (`E1c`–`E2c`); filtro `SEU` (`E3b`); registro normativo versionado `0034` (`E5a`). |
 | `F23` — Calidad continua y vanguardia (observabilidad, seguridad, CI, docs) | `pendiente` | **Repartida y absorbida por `E0b`/`E0c`, `E2c`, `E6a`, `E6p`/`E6b`** | `banco-eva` entra en `E2c`; separación CI liviano/pesado, SHA en Actions, regla `gitleaks` modelos y `make ci-*` en `E6a` *(justo después de `E0p`)*; TLS/observabilidad en `E6p`–`E6b`. |
-| `F28` (`F28a`) — Arquitectura, contratos y diseño del agente | `pendiente` *(tentativa)* | **Absorbida por `R-ARQ-02` + `E2a`, `E2b` y `E3p`** | Contratos Pydantic/anti-PII (`HER`), registro `REG` (`0030`), servidor `/mcp/` y ADR 0020 de modelo/privacidad. |
+| `F28` (`F28a`) — Arquitectura, contratos y diseño del agente | `pendiente` *(tentativa)* | **Absorbida por `R-ARQ-02` + `E2a`, `E2b` y `E3p`** | Contratos Pydantic/anti-PII (`HER`), registro `REG` (`0030`), servidor `/mcp/` y ADR 0021 de modelo/privacidad. |
 | `F28` (`F28b`) — Fundamento técnico y experiencia nativa | `pendiente` *(tentativa)* | **Absorbida por `E3a` y `E3b`** | Sesiones `0031_asistente`, cola `agentes`, `ORQ` (`pydantic-ai-slim`), pantalla `/asistente` con tarjetas de procedencia. |
 | `F28` (`F28c`) — Conocimiento colombiano y recuperación de evidencia | `pendiente` *(tentativa)* | **Absorbida por `E5a`** *(y base `HER` en `E2a`)* | Registro normativo versionado (`0034_registro_normativo`) y `consultar_norma` 2.0.0 cotejado contra textos oficiales (`Res. 0330`/`Res. 0799`). |
 | `F28` (`F28d`) — Flujos de ingeniería supervisados | `pendiente` *(tentativa)* | **Absorbida por `E3a` (A1 cierre) + `E5a`/`E5b` (A2 borradores y órdenes)** | Primer flujo A1 en análisis de cierres (`E3a`), borradores `A2` (`0035`) en `E5a` y órdenes de trabajo (`0036`) desde alertas en `E5b`. |
@@ -1437,9 +1461,9 @@ Regla aplicada: en **orden, alcance y principios** manda [`AQUALITY_ROADMAP.md`]
 6. **Momento de cambios de CI (`00-INDICE.md` vs. `R-ETA-06` `F23`) y regla antigua de PR normal:** `00-INDICE.md` ubica mejoras de CI desde el inicio, el roadmap sitúa `F23` en `E6`, y el viejo plan §1.3 hablaba de "PR normal". **Resolución:** se mantiene la regla vigente de **PR en borrador** para no disparar CI pesado (`§1.3`), el trabajo `banco-eva` entra en `E2c`, el grueso de `F23` queda como `E6a`, **que se ejecuta justo después de `E0p`** (decisión de diciembre de 2026: Actions no arranca y los renombres necesitan CI), y `make ci-rapido`/`make ci-completo` permiten ejecución en nube cuando GitHub Actions esté pausado (`G-CI-09`).
 7. **Retención contradictoria de telemetría cruda (`7 días` vs. `13 meses`) y datos tardíos (`H-ING-03`–`H-ING-05`):** `.env.example` documentaba 1 mes, `limpiar_telemetria_raw` poda a 7 días y `E4` asume 13 meses para analítica; además, mediciones retrasadas > 10 min hoy se ignoran sin marca. **Resolución:** `E4p` (`G-HAL-04 #16`) cierra la política única de retención con el usuario e ingeniero, y `E4a` retira/ajusta la poda a 7 días añadiendo clasificación explícita de lecturas tardías.
 8. **Fórmula oficial de `IPUF` (`R-ETA-01` vs. `H-E1-03` `[NO VERIFICADO]`):** El roadmap pide IPUF en `E1`, pero los textos numéricos exactos CRA 688/943/1032/1038 quedaron `[NO VERIFICADO]` en los *spikes*. **Resolución:** mientras el texto oficial no sea transcrito literalmente con aval de ingeniero (`G-HAL-03`), `E1c` crea la estructura sin PII y devuelve `ipuf = NULL` / `formula_version = NULL` con rótulo explícito (`R-PRI-01`, `R-PRI-05`).
-9. **Respaldo PKI de Caddy y dependencia externa de mapas base (`GUIA_BACKUP_RESTORE.md` vs. `G-DES-12` y `G-DES-14`):** Faltaba respaldo de `/data/caddy/pki` y la UI consulta estilos CARTO/ArcGIS. **Resolución:** `E6p` decide la estrategia offline (`ADR 0022`) y `E6b` añade el respaldo/restauración obligatorio de PKI + el modo `NEXT_PUBLIC_MAPA_SIN_INTERNET=1` verificado sin egreso.
+9. **Respaldo PKI de Caddy y dependencia externa de mapas base (`GUIA_BACKUP_RESTORE.md` vs. `G-DES-12` y `G-DES-14`):** Faltaba respaldo de `/data/caddy/pki` y la UI consulta estilos CARTO/ArcGIS. **Resolución:** `E6p` decide la estrategia offline (`ADR 0023`) y `E6b` añade el respaldo/restauración obligatorio de PKI + el modo `NEXT_PUBLIC_MAPA_SIN_INTERNET=1` verificado sin egreso.
 10. **Nomenclatura de opciones de `R-DEC-05`:** Se citaba indistintamente como `servidor_operador` vs `nube` / `servidor gestionado con dominio`. **Resolución:** `plan.yaml` y todas las ramas condicionales usan `servidor_operador` o `nube`.
-11. **Destino de `frontend/aquality-landing` (`F24b` vs. `E0.7` / `R-DEC-10`) y referencias menores (`G-HAL-01`, `H-ANA-05`–`06`):** `F24b` sugirió descartar la landing mientras `03-E0` detalló 17 correcciones (`G-E0-27`). **Resolución:** queda modelado como **`R-DEC-10`** abierto en `E0c` con dos ramas explícitas (`corregir` vs. `retirar`); se adopta `consultar_norma` 2.0.0 en `E5a` (traducida al inglés como `query_regulation` desde `E0i1`), `CalibrationPanel.tsx` como nombre real (`R-CON-16`) y el workflow manual `BattLeDIM` desactivado hasta validar sumas/licencia CC BY 4.0 en Zenodo.
+11. **Destino de `frontend/aquality-landing` (`F24b` vs. `E0.7` / `R-DEC-10`) y referencias menores (`G-HAL-01`, `H-ANA-05`–`06`):** `F24b` sugirió descartar la landing mientras `03-E0` detalló 17 correcciones (`G-E0-27`). **Resolución:** el usuario cerró **`R-DEC-10`** el 27-dic-2026: `corregir`, hecho en `E0c`; se adopta `consultar_norma` 2.0.0 en `E5a` (traducida al inglés como `query_regulation` desde `E0i1`), `CalibrationPanel.tsx` como nombre real (`R-CON-16`) y el workflow manual `BattLeDIM` desactivado hasta validar sumas/licencia CC BY 4.0 en Zenodo.
 12. **Idioma del código, API y esquema (`ADR 0005` / `AGENTS.md` / `guia-tecnica/` en español vs. decisión post-M2 de estandarizar todo el código, API y esquema en inglés sin *spanglish*):** El repositorio actual mezcla ~76 % de código/BD en español (`ADR 0005`) con ~24 % en inglés (`calibrations`/`scenarios.py`/`simulation_tasks`), y toda la guía técnica `03`–`11` usa identificadores en español. **Resolución:** inmediatamente después de certificar `M2` sin cambios en **`E0p`**, se ejecutan las 4 mini-fases **`E0i1`–`E0i4`**: `E0i1` fija el `ADR 0018`, el glosario 1:1 y adapta `AGENTS.md` + `guia-tecnica/`; `E0i2` aplica la migración reversible **`0020b_english_schema`** (sin alterar la numeración `0021`–`0036`); `E0i3` estandariza Python, Celery, comentarios y docstrings; y `E0i4` migra rutas REST/WebSocket, JSON Pydantic y Frontend TS/React + guardia automática anti-Spanglish. Los textos visibles en UI (`es-CO`), documentos PDF, campos humanos RFC 9457, las claves JSON históricas ya firmadas (para conservar los SHA-256 existentes) y `docs/` permanecen en español.
 13. **Dependencia de `E1` respecto de `E0d` (plan anterior) vs. ausencia de operador y roadmap `§9`:** la tabla encadenaba `E1a` a `E0d`, que exige operador, y dejaba todo lo demás como excepción. El roadmap solo exige `R-COMP-01` para **activar** en el piloto. **Resolución:** `E1a` depende de `E0e`; `E1a`–`E3c` se desarrollan apagadas, y `E4p` depende de `E0d` porque necesita el acuerdo OT y el volumen real (`§3.3`).
 14. **Revisor de las muestras de `EVA` (`ingeniero del piloto` vs. sin operador):** lo que la revisión exige es competencia profesional, no pertenecer al operador. **Resolución:** la hace un ingeniero civil con matrícula en `E2c`; los avales y la campaña de `E0d` y los borradores de `E5b` (posteriores a `R-COMP-01`) siguen siendo del ingeniero del piloto.

@@ -198,11 +198,66 @@ def check_plan(files: Files) -> Iterator[str]:
         done.add(phase["id"])
 
 
+# ─── The public page only says what the product does (R-DEC-10) ─────────────
+
+LANDING = "frontend/aquality-landing/"
+
+LANDING_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.IGNORECASE), advice)
+    for pattern, advice in (
+        (
+            r"\d\s?%|\bpor\s+ciento\b|\d(?:[.,]\d+)?\s?(?:M|millones)\b|\d\s?m³|(?:<|&lt;)\s?\d+\s?(?:h|min|s)",
+            "cifra sin medición publicada: quítela",
+        ),
+        (
+            r"alta\s+precisi[oó]n|precisi[oó]n\s+milim|\bal\s+instante|instant[aá]nea|tiempo\s+real"
+            r"|\ben\s+(?:pocos\s+)?(?:segundos|minutos)\b|\bcupos\s+limitados",
+            "promesa sin medir: describa lo que hace, sin precisión ni rapidez",
+        ),
+        (
+            r"agentes?\s+de\s+IA|plataforma\s+de\s+IA|potenciad[ao]\s+por\s+IA|\bla\s+IA\s+que|inteligencia\s+artificial",
+            "la IA está apagada por defecto y no hay agentes: no la anuncie",
+        ),
+        (
+            r"\bopera\s+(?:v[aá]lvulas|bombas)|\b(?:abre|cierra|acciona|controla|a[ií]sla)\s+(?:\w+\s+)?autom[aá]ticamente"
+            r"|forma\s+remota|a\s+distancia|\bacciona\s+(?:equipos|v[aá]lvulas|bombas)",
+            "Aquality registra órdenes y no actúa sobre equipos",
+        ),
+        (
+            r"conf[ií]an\s+en|nuestros\s+clientes|testimoni|ui-avatars|faviconV2|the\s+blue\s+company|qatium",
+            "no hay clientes ni testimonios que mostrar, y la firma es Aquality S.A.S. (en constitución)",
+        ),
+        (r"falta\s+la\s+imagen|lorem\s+ipsum", "texto de desarrollo a la vista"),
+        (
+            r"""["'(/][^"'()]*\.(?:png|jpe?g|webp|gif|avif)\b""",
+            "sin imágenes ni capturas: use ExampleFigure, que lleva el rótulo de ejemplo",
+        ),
+        (
+            r"https?://(?!fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org/)",
+            "la página no enlaza ni carga nada de otros sitios",
+        ),
+    )
+)
+
+
+def _is_landing(path: str) -> bool:
+    return bool(re.match(rf"{LANDING}(index\.html|src/.*\.(tsx?|css|html))$", path))
+
+
+def check_landing(files: Files) -> Iterator[str]:
+    """The whole file is searched: in JSX a sentence is often split across lines."""
+    for path in filter(_is_landing, files):
+        for pattern, advice in LANDING_RULES:
+            for match in pattern.finditer(files[path]):
+                yield f"{path}:{files[path].count(chr(10), 0, match.start()) + 1}: {advice}"
+
+
 CHECKS: tuple[Callable[[Files], Iterable[str]], ...] = (
     check_lines,
     check_api_network_defaults,
     check_language,
     check_plan,
+    check_landing,
 )
 
 
@@ -219,7 +274,7 @@ def tracked_files() -> Files:
     return {
         p: (ROOT / p).read_text(encoding="utf-8")
         for p in dict.fromkeys(listed)
-        if (p in wanted or _is_code(p)) and (ROOT / p).is_file()
+        if (p in wanted or _is_code(p) or _is_landing(p)) and (ROOT / p).is_file()
     }
 
 

@@ -122,3 +122,39 @@ test("F27b · el ingeniero revoca su aval con motivo y las reglas vuelven a qued
   if (!after.history.some((h: { rules_version: string; endorses?: boolean }) => h.rules_version === after.rules_version && h.endorses))
     await expect(ing.getByTestId("estado-aval-reglas")).toContainText("Reglas sin aval profesional");
 });
+
+test("E0c · el admin crea una clave para otro sistema, la clave envía telemetría y, al revocarla, deja de servir", async ({ browser, playwright }) => {
+  test.setTimeout(120_000);
+  const name = `Sistema ficticio ${runSuffix()}`;
+  const adm = await enter(browser, ADMIN, "/users");
+  const section = adm.getByTestId("cuentas-servicio");
+  await section.getByLabel("Sistema que va a usar la clave").fill(name);
+  await section.getByLabel(/Contraseña/).fill(ADMIN.key);
+  await section.getByRole("button", { name: "Crear clave" }).click();
+
+  // Shown once: after closing the notice, and after reloading, it is nowhere on the page.
+  const key = await section.getByLabel("Clave", { exact: true }).inputValue();
+  expect(key).toMatch(/^aqs_[\w-]{43}$/);
+  await expect(section.getByText("No se volverá a mostrar")).toBeVisible();
+  await section.getByRole("button", { name: "Ya la guardé" }).click();
+  await expect(section.getByLabel("Clave", { exact: true })).toHaveCount(0);
+  await adm.reload();
+  const row = section.getByRole("listitem").filter({ hasText: name });
+  await expect(row).toContainText("Vigente hasta el");
+  expect(await adm.content()).not.toContain(key);
+
+  // Without cookies: it can only send telemetry. An empty batch is refused (422), not the key.
+  const other = await playwright.request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${key}` } });
+  const send = async () => (await other.post(`${API}/api/v1/telemetry/ingestion`, { data: {} })).status();
+  expect(await send()).toBe(422);
+  expect((await other.get(`${API}/api/v1/networks`)).status()).toBe(401);
+
+  await row.getByRole("button", { name: `Revocar la clave de ${name}` }).click();
+  await row.getByLabel(/Motivo/).fill("Prueba E2E: equipo ficticio retirado");
+  await row.getByLabel(/Contraseña/).fill(ADMIN.key);
+  await row.getByRole("button", { name: "Revocar definitivamente" }).click();
+  await expect(row).toContainText("Prueba E2E: equipo ficticio retirado");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  expect(await send()).toBe(401);
+  await other.dispose();
+});

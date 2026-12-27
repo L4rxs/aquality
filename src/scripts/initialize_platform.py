@@ -14,6 +14,8 @@ start. It is idempotent: it can run on every deployment.
    - already versioned database → `alembic upgrade head`.
    Then it ensures the monthly partitions of the coming months and applies the configured
    retention (F8; the same as the daily task), in case the platform was off.
+   E0c: it also gives Grafana's read-only role (``grafana_bi``) the password in
+   GRAFANA_BI_PASSWORD.
 2. Creates the initial administrator if ADMIN_INICIAL_USUARIO and
    ADMIN_INICIAL_PASSWORD were set (they are never written in the repository) and that
    user does not exist yet.
@@ -25,6 +27,8 @@ start. It is idempotent: it can run on every deployment.
 4. Imports the active networks that have a model and no nodes yet, and simulates them for
    24 h so the map and the confidence have real data from the model. An already imported
    network is not touched. It never writes to the `.inp` files.
+5. E0c: refreshes the views of the reports, so Grafana has data without waiting for the
+   hourly task.
 
 Usage (inside the image):
     python -m scripts.initialize_platform                  # everything
@@ -77,6 +81,17 @@ def maintain_partitions() -> dict:
     created = sum(len(v) for v in result["creadas"].values())
     log.info("Particiones mensuales: %d creadas, %d borradas por retención", created, sum(result["borradas"].values()))
     return result
+
+
+def refresh_reports() -> None:
+    """Refreshes the views of the reports (E0c). A failure is logged and does not stop the platform."""
+    from api.core import bi_views
+
+    failed = bi_views.refresh()
+    if failed:
+        log.error("Vistas de reportes sin refrescar: %s", ", ".join(failed))
+    else:
+        log.info("Vistas de reportes refrescadas")
 
 
 def create_initial_admin() -> bool:
@@ -226,10 +241,12 @@ def main() -> int:
     # F13: the init works on the whole installation (without RLS); the sample networks are loaded in the initial
     # organization (see seed_networks).
     from api.core import rls
+    from scripts.migrations import activate_bi_role
 
     rls.use_defaults(rls.SYSTEM)
     wait_for_database()
     apply_schema()
+    activate_bi_role(os.environ["DATABASE_URL"])
     maintain_partitions()
     if args.solo_esquema:
         return 0
@@ -237,6 +254,7 @@ def main() -> int:
     migrate_storage()
     if os.getenv("INICIALIZAR_REDES", "true").lower() in ("1", "true", "si", "sí"):
         seed_networks(simulate=not args.sin_simular)
+    refresh_reports()
     log.info("Inicialización terminada")
     return 0
 

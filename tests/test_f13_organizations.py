@@ -357,12 +357,25 @@ class TestSchema:
         without_invoker = db.execute(
             text("""
             SELECT c.relname FROM pg_class c
-             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('v', 'm')
+             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v'
                AND c.relname NOT IN ('geometry_columns', 'geography_columns')
                AND NOT coalesce('security_invoker=true' = ANY (c.reloptions), false)
         """)
         ).scalars()
         assert list(without_invoker) == []
+
+    def test_no_materialized_view_is_readable_by_the_application(self, db):
+        """E0c: a materialized view has neither RLS nor security_invoker; it would show every organization."""
+        db.execute(text("SELECT aq_grant_rls()"))  # what `init` does on every start gives nothing back
+        views = db.execute(
+            text("""
+            SELECT c.relname, has_any_column_privilege('aquality_rls', c.oid, 'SELECT, INSERT, UPDATE') AS open
+              FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'm'
+        """)
+        ).all()
+        db.rollback()
+        assert len(views) == 6
+        assert [v.relname for v in views if v.open] == []
 
     def test_role_without_bypass_or_login_and_without_write_on_organizations(self, db):
         role = db.execute(

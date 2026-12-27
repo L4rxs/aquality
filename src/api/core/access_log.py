@@ -75,6 +75,11 @@ RULES_ENDORSEMENT_REVOKED = "reglas_aval_revocado"
 # F24c: justified exception by the signing engineer, and denied change of a regulatory rule
 EXCEPTION_JUSTIFIED = "auditoria_excepcion_justificada"
 REGULATORY_RULE_DENIED = "regla_normativa_denegada"
+# E0c: keys other systems connect with. The detail has the id of the account, never the key or its fingerprint
+SERVICE_ACCOUNT_CREATED = "cuenta_servicio_creada"
+SERVICE_ACCOUNT_REVOKED = "cuenta_servicio_revocada"
+SERVICE_ACCOUNT_LISTED = "cuenta_servicio_listada"
+SERVICE_ACCOUNT_REJECTED = "cuenta_servicio_rechazada"
 
 
 def ip_of(request: Request | None) -> str | None:
@@ -93,7 +98,9 @@ def register(
     success: bool = True,
     resource: str | None = None,
     detail: dict[str, Any] | None = None,
+    organization_id: int | None = None,
 ) -> None:
+    """Writes one entry. ``organization_id`` is for when there is no user to take it from (E0c)."""
     try:
         # F13: the log is always written (also before the organization is known); a trigger fills in its organization
         # from the user.
@@ -101,8 +108,8 @@ def register(
             db.execute(text("SELECT set_config('lock_timeout', :t, TRUE)"), {"t": LOCK_TIMEOUT})
             db.execute(
                 text("""
-                INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail)
-                VALUES (:uid, :uname, :ip, :action, :succeeded, :resource, CAST(:detail AS JSONB))
+                INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail, organization_id)
+                VALUES (:uid, :uname, :ip, :action, :succeeded, :resource, CAST(:detail AS JSONB), :org)
             """),
                 {
                     "uid": user.get("id") if user else None,
@@ -112,6 +119,7 @@ def register(
                     "succeeded": success,
                     "resource": resource or (request.url.path if request is not None else None),
                     "detail": json.dumps(detail, default=str) if detail else None,
+                    "org": organization_id,
                 },
             )
             db.commit()

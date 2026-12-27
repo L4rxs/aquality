@@ -6,6 +6,7 @@
 # por el mismo dominio que usará el navegador (Caddy):
 #   1. /health sano y /config.json del frontend
 #   1b. Valkey rechaza a quien no trae la contraseña (E0b)
+#   1c. el rol de Grafana solo lee los reportes (E0c)
 #   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2), y
 #      /docs y /openapi.json también (solo admin desde F6)
 #   3. login con un usuario real (cookies httpOnly)
@@ -28,7 +29,7 @@
 #   BASE_URL=https://localhost HUMO_USUARIO=... HUMO_PASSWORD=... \
 #     [HUMO_BLOQUEO=1] scripts/humo_produccion.sh
 # Las credenciales vienen del entorno; nunca se escriben en el repositorio.
-# Requiere curl y python3; en el servidor, además docker (para el paso 1b).
+# Requiere curl y python3; en el servidor, además docker (para los pasos 1b y 1c).
 # El compose es el de COMPOSE_FILE y COMPOSE_PROJECT_NAME, como en los respaldos.
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -77,8 +78,19 @@ if [[ "$BASE_URL" == https://localhost* || -n "${COMPOSE_PROJECT_NAME:-}" ]]; th
   r=$("${COMPOSE[@]}" exec -T redis redis-cli ping 2>&1) || true
   [[ "$r" == PONG ]] || falla "Valkey con la contraseña del .env respondió '$r' (se esperaba PONG)"
   ok "Valkey sin contraseña: rechazado (NOAUTH)"
+
+  # ── 1c. El rol de Grafana puede entrar, lee los reportes y nada más (E0c) ──
+  r=$("${COMPOSE[@]}" exec -T postgres sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "
+    SELECT r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND 'statement_timeout=5s' = ANY (r.rolconfig)
+           AND has_table_privilege('grafana_bi', 'mv_network_pressure_daily', 'SELECT')
+           AND NOT has_any_column_privilege('grafana_bi', 'users', 'SELECT')
+           AND NOT has_any_column_privilege('grafana_bi', 'service_accounts', 'SELECT')
+           AND NOT has_table_privilege('aquality_rls', 'mv_network_pressure_daily', 'SELECT')
+      FROM pg_roles r WHERE r.rolname = 'grafana_bi'" 2>&1) || true
+  [[ "$r" == t ]] || falla "el rol grafana_bi no tiene los permisos esperados: '$r'"
+  ok "Grafana: rol de solo lectura con límite de 5 s, sin acceso a usuarios ni claves"
 else
-  echo "  – Valkey sin contraseña: NO comprobado (el humo no corre en el servidor)"
+  echo "  – Valkey sin contraseña y rol de Grafana: NO comprobados (el humo no corre en el servidor)"
 fi
 
 # ── 2. Sin sesión: teselas y WebSocket cerrados ───────────────
