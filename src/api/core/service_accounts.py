@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
 from api.core import access_log, rls, sessions
 from api.core.database import system_session
@@ -94,7 +95,9 @@ def _log_rejection(request: Request, reason: str, account: dict[str, Any] | None
 
 
 def authenticate(request: Request, key: str, scope: str) -> dict[str, Any]:
-    """Account of the key, with the rest of the request limited to its organization. 401, 403 or 429."""
+    """
+    Account of the key, or 401, 403 or 429. It waits for the database and Redis: outside the event loop.
+    """
     ip = access_log.ip_of(request) or "desconocida"
     wait = sessions.service_lockout(ip)
     if wait:
@@ -119,7 +122,6 @@ def authenticate(request: Request, key: str, scope: str) -> dict[str, Any]:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, detail=f"La cuenta de servicio no tiene el alcance «{scope}» que pide esta ruta"
         )
-    rls.pin(rls.for_organization(account["organization_id"], service_account_id=account["id"]))
     return account
 
 
@@ -134,7 +136,13 @@ def user_or_service_account(roles: list[str], scope: str) -> Callable[[Request],
         key = service_key_from_request(request)
         if key is None:
             return await by_role(request, await get_current_user(request))
-        return authenticate(request, key, scope)
+        # In a thread: writing down a rejection can wait up to 5 s for the lock of the access log, and
+        # in the event loop that would stop every other request of the process.
+        account = await run_in_threadpool(authenticate, request, key, scope)
+        # Here and not in the thread, whose context is a copy: the rest of the request is limited to
+        # the organization of the account.
+        rls.pin(rls.for_organization(account["organization_id"], service_account_id=account["id"]))
+        return account
 
     # The cross-cutting test of F2 reads each route's roles from this attribute
     setattr(checker, "roles_permitidos", list(roles))  # noqa: B010
