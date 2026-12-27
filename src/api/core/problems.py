@@ -82,6 +82,7 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "datetime_parsing": "Fecha y hora no válidas",
     "datetime_from_date_parsing": "Fecha y hora no válidas",
     "date_parsing": "Fecha no válida",
+    "timezone_aware": "Falta la zona horaria",
     "json_invalid": "JSON no válido",
     "model_attributes_type": "Debe ser un objeto",
     "dict_type": "Debe ser un objeto",

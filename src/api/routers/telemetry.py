@@ -4,7 +4,8 @@ HTTP ingestion of SCADA/IoT sensor data (Phase 7A).
 
 - Physical range validation per sensor type (Pydantic @field_validator)
 - Storage and queries in api.services.telemetry_ingestion (F10b)
-- RBAC: only the roles 'admin' and 'ingeniero' can ingest data
+- RBAC: the roles 'admin' and 'ingeniero', or a service account with the scope
+  'telemetria:escribir' (E0c), can ingest data
 - Out-of-range data is marked data_quality='fuera_rango' but stored
   (a batch is never rejected; it is marked and stored for the audit)
 
@@ -29,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
+from api.core.service_accounts import WRITE_TELEMETRY, user_or_service_account
 from api.services import telemetry_ingestion, telemetry_summary
 
 # =============================================================================
@@ -99,11 +101,13 @@ class ReadingSchema(BaseModel):
 def ingest_telemetry(
     readings: list[ReadingSchema],
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    caller: dict = Depends(user_or_service_account(["admin", "ingeniero"], WRITE_TELEMETRY)),
 ) -> dict[str, Any]:
     """
     Ingesta en lote de lecturas de sensores SCADA/IoT.
 
+    - Entra un usuario ``admin`` o ``ingeniero``, u otro sistema con la clave de una cuenta de servicio
+      (``Authorization: Bearer aqs_…``) con el alcance de escribir telemetría.
     - Lecturas fuera de rango se guardan con ``data_quality='fuera_rango'``.
     - Lecturas de nodos inexistentes se rechazan y se informan.
     - Un arreglo vacío responde 400.

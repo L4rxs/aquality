@@ -40,6 +40,7 @@ from api.routers.quality import router as quality_router  # Phase 6B
 from api.routers.reports import router as reports_router  # Phase 6C
 from api.routers.scada_control import router as scada_control_router  # Phase 10.4
 from api.routers.scenarios import router as scenarios_router  # Phase 4A
+from api.routers.service_accounts import router as service_accounts_router  # E0c
 from api.routers.signatures import router as signatures_router  # F27
 from api.routers.tiles import router as tiles_router  # E0b: vector tiles of the map
 from api.routers.users import router as users_router  # F27b
@@ -119,6 +120,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(professional_profile_router, prefix="/api/v1")  # F27: perfil profesional
 app.include_router(signatures_router, prefix="/api/v1")  # F27: electronic signature
 app.include_router(users_router, prefix="/api/v1")  # F27b: user management
+app.include_router(service_accounts_router, prefix="/api/v1")  # E0c: keys for other systems
 app.include_router(calibration_router, prefix="/api/v1")  # Phase 3A
 app.include_router(scenarios_router, prefix="/api/v1")  # Phase 4A
 app.include_router(balance_router)  # Phase 6A (prefix already set in the router)

@@ -22,7 +22,9 @@ Where it is set:
 
 - **API:** `api.core.security.user_from_token` sets the organization of the authenticated
   user (``get_current_user`` is asynchronous, so the ``ContextVar`` reaches the
-  synchronous endpoints, which Starlette runs with a copy of the context).
+  synchronous endpoints, which Starlette runs with a copy of the context). For another
+  system, `api.core.service_accounts` sets the organization of its key, without a user, and
+  ``app.service_account_id`` (E0c, H-E5-03).
 - **Celery:** `core.tracked_task` copies the context into the headers of every published
   task and restores it in the worker; beat tasks run in system mode.
 - **Scripts and ``init``:** `use_defaults(SYSTEM)`.
@@ -56,6 +58,7 @@ class Context:
     mode: str  # "organizacion" | "sistema" | "cerrado"
     organization_id: int | None = None
     user_id: int | None = None
+    service_account_id: int | None = None
 
     def headers(self) -> dict[str, Any]:
         """Celery headers that carry this context."""
@@ -63,6 +66,7 @@ class Context:
             "aq_modo": self.mode,
             "aq_organizacion_id": self.organization_id,
             "aq_usuario_id": self.user_id,
+            "aq_cuenta_servicio_id": self.service_account_id,
         }
 
 
@@ -70,9 +74,16 @@ SYSTEM = Context("sistema")
 CLOSED = Context("cerrado")
 
 
-def for_organization(organization_id: int, user_id: int | None = None) -> Context:
-    """Context of an organization (and of the user, for their list of networks)."""
-    return Context("organizacion", int(organization_id), int(user_id) if user_id is not None else None)
+def for_organization(
+    organization_id: int, user_id: int | None = None, service_account_id: int | None = None
+) -> Context:
+    """Context of an organization, and of the user (for their list of networks) or the service account."""
+    return Context(
+        "organizacion",
+        int(organization_id),
+        int(user_id) if user_id is not None else None,
+        int(service_account_id) if service_account_id is not None else None,
+    )
 
 
 def from_headers(headers: dict[str, Any] | None) -> Context | None:
@@ -81,7 +92,9 @@ def from_headers(headers: dict[str, Any] | None) -> Context | None:
         return None
     mode = headers.get("aq_modo")
     if mode == "organizacion" and headers.get("aq_organizacion_id") is not None:
-        return for_organization(headers["aq_organizacion_id"], headers.get("aq_usuario_id"))
+        return for_organization(
+            headers["aq_organizacion_id"], headers.get("aq_usuario_id"), headers.get("aq_cuenta_servicio_id")
+        )
     if mode == "sistema":
         return SYSTEM
     return None
@@ -146,19 +159,21 @@ def current_organization() -> int | None:
 _SQL = (
     "SELECT set_config('role', %(role)s, true), "
     "set_config('app.org_id', %(org)s, true), "
-    "set_config('app.user_id', %(usu)s, true)"
+    "set_config('app.user_id', %(usu)s, true), "
+    "set_config('app.service_account_id', %(srv)s, true)"
 )
 
 
 def apply(dbapi_connection: Any, c: Context) -> None:
     """Sets the context in the current transaction of a psycopg connection."""
     if c.mode == "sistema":
-        params = {"role": "none", "org": "", "usu": ""}
+        params = {"role": "none", "org": "", "usu": "", "srv": ""}
     else:
         params = {
             "role": RLS_ROLE,
             "org": str(c.organization_id) if c.mode == "organizacion" else "",
             "usu": str(c.user_id) if c.user_id is not None else "",
+            "srv": str(c.service_account_id) if c.service_account_id is not None else "",
         }
     with dbapi_connection.cursor() as cur:
         cur.execute(_SQL, params)

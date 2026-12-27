@@ -327,6 +327,17 @@ def token_from_request(request: Request) -> str | None:
     return None
 
 
+# E0c: keys of the service accounts (api.core.service_accounts). They are not sessions.
+SERVICE_KEY_PREFIX = "aqs_"
+
+
+def service_key_from_request(request: Request) -> str | None:
+    """Service account key of the ``Authorization`` header, also if there is a session cookie."""
+    scheme, _, value = request.headers.get("Authorization", "").strip().partition(" ")
+    value = value.strip()
+    return value if scheme.lower() == "bearer" and value.startswith(SERVICE_KEY_PREFIX) else None
+
+
 def user_from_token(token: str | None) -> dict[str, Any]:
     """
     Validates an access token: signature, expiration, type, live session in Redis
@@ -388,9 +399,12 @@ async def get_current_user(request: Request) -> dict[str, Any]:
     Authenticated user of the request (httpOnly cookie or Authorization: Bearer).
 
     Raises:
-        HTTPException 401: no token, invalid/expired token, revoked session or inactive user.
+        HTTPException 401: no token, invalid/expired token, revoked session, inactive user or the key
+            of a service account, which only works where the route asks for one (E0c).
         HTTPException 503: Redis is not available (the session cannot be checked).
     """
+    if service_key_from_request(request):
+        raise _not_authenticated("Una clave de cuenta de servicio no sirve en esta ruta; aquí se entra con usuario")
     return user_from_token(token_from_request(request))
 
 

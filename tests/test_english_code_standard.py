@@ -47,6 +47,7 @@ ALLOWED_DICT_KEYS = {
     **dict.fromkeys(("sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "firmado", "anulado"), VALUE),
     **dict.fromkeys(("cambiar_diametro", "cambiar_rugosidad", "agregar_demanda", "cambiar_elevacion"), VALUE),
     **dict.fromkeys(("tuberia", "valvula"), VALUE),
+    **dict.fromkeys(("desconocida", "revocada", "vencida", "organizacion_inactiva"), VALUE),  # access_logs.detail
     "mca": "unit a measurement file may bring",
     "creada": "session record in Valkey: sessions opened before the update keep working",
     "error_lectura": "stored in network_imports.report",

@@ -182,10 +182,10 @@ return {n, redis.call('TTL', KEYS[1])}
 """
 
 
-def _lockout_seconds(key: str) -> int:
+def _lockout_seconds(key: str, maximum: int = LOGIN_MAX_FAILURES) -> int:
     cli = redis_client()
     n = cli.get(key)
-    if n is None or int(n) < LOGIN_MAX_FAILURES:
+    if n is None or int(n) < maximum:
         return 0
     ttl = cli.ttl(key)
     return max(int(ttl), 1)
@@ -282,5 +282,41 @@ def clear_user_failures(user: str) -> None:
     """After a successful login the user's counter is cleared (not the IP's)."""
     try:
         redis_client().delete(_user_failures_key(user))
+    except redis.RedisError as exc:
+        raise _service_unavailable(exc) from exc
+
+
+# =============================================================================
+# Failure limit of the service account keys, by IP (E0c, G-E0-37)
+# =============================================================================
+
+SERVICE_MAX_FAILURES = 20
+SERVICE_WINDOW_SECONDS = 15 * 60
+
+
+def _service_failures_key(ip: str) -> str:
+    return f"{PREFIX}:servicio:fallos:ip:{ip}"
+
+
+def service_lockout(ip: str) -> int:
+    """Seconds this IP must wait before presenting a service key again (0 = free)."""
+    try:
+        return _lockout_seconds(_service_failures_key(ip), SERVICE_MAX_FAILURES)
+    except redis.RedisError as exc:
+        raise _service_unavailable(exc) from exc
+
+
+def record_service_failure(ip: str) -> None:
+    """Counts a rejected service key of this IP."""
+    try:
+        redis_client().eval(_LUA_FAILURE, 1, _service_failures_key(ip), SERVICE_MAX_FAILURES, SERVICE_WINDOW_SECONDS)
+    except redis.RedisError as exc:
+        raise _service_unavailable(exc) from exc
+
+
+def first_in_window(topic: str) -> bool:
+    """True once per window for each topic: a system that insists does not fill the access log."""
+    try:
+        return bool(redis_client().set(f"{PREFIX}:servicio:aviso:{topic}", 1, nx=True, ex=SERVICE_WINDOW_SECONDS))
     except redis.RedisError as exc:
         raise _service_unavailable(exc) from exc
