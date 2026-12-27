@@ -38,6 +38,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `configuracion_alertas` | `alert_settings` |
 | `configuracion_calidad` | `quality_settings` |
 | `cuadrillas` | `crews` |
+| `cuentas_servicio` | `service_accounts` |
 | `datos_facturacion` | `billing_data` |
 | `detecciones_anomalias` | `anomaly_detections` |
 | `documentos_firmados` | `signed_documents` |
@@ -48,6 +49,12 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `mediciones_campo` | `field_measurements` |
 | `modelos_version` | `model_versions` |
 | `modificaciones_escenario` | `scenario_changes` |
+| `mv_alertas_por_tipo_semana` | `mv_alerts_weekly` |
+| `mv_calidad_agua_resumen` | `mv_water_quality_weekly` |
+| `mv_consumo_facturado_mensual` | `mv_billed_consumption_monthly` |
+| `mv_ianc_por_sector_diario` | `mv_network_nrw_daily` |
+| `mv_kpis_diarios_por_red` | `mv_network_pressure_daily` |
+| `mv_riesgo_tuberias` | `mv_network_pipes` |
 | `mvt_nodos` | `mvt_nodes` |
 | `mvt_tuberias` | `mvt_pipes` |
 | `nodos` | `nodes` |
@@ -447,7 +454,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`anomaly_score`, `assigned_at`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `permissions`, `pipe_id`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `row_fingerprint`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `table_name`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `undo`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `material`, `maximum_pressure_mwc`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `version`, `version_num`, `week`, `zone_id`
 
 ## Funciones
 
@@ -459,6 +466,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `aq_asegurar_particion_mes` | `aq_ensure_month_partition` |
 | `aq_codigos_red_ocupados` | `aq_taken_network_codes` |
 | `aq_completar_organizacion` | `aq_fill_organization` |
+| `aq_grant_bi` | sin cambio |
 | `aq_org_actual` | `aq_current_org` |
 | `aq_org_unica` | `aq_single_org` |
 | `aq_otorgar_rls` | `aq_grant_rls` |
@@ -476,6 +484,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `presion_maxima_estatica` | `max_static_pressure` |
 | `presion_minima_red` | `network_min_pressure` |
 | `revocaciones_aval_inmutable` | `endorsement_revocations_immutable` |
+| `service_accounts_guard` | sin cambio |
 | `trg_prevent_mod_bloqueado` | `trg_prevent_locked_change` |
 | `update_updated_at` | sin cambio |
 
@@ -483,11 +492,12 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 | Hoy | En inglés |
 | --- | --- |
+| `app.cuenta_servicio_id` | `app.service_account_id` |
 | `app.organizacion_id` | `app.org_id` |
 | `app.usuario_id` | `app.user_id` |
 | `_pdefecto` | `_pdefault` |
 | `_pAAAAMM` | sin cambio |
-| `aquality_rls`, `aquality_app` | sin cambio |
+| `aquality_rls`, `aquality_app`, `grafana_bi` | sin cambio |
 
 ## Rutas de la API (`/api/v1/…`)
 
@@ -501,6 +511,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `calidad` | `quality` |
 | `campo` | `field-measurements` |
 | `contingency` | sin cambio |
+| `cuentas-servicio` | `service-accounts` |
 | `escenarios` | `scenarios` |
 | `firmas` | `signatures` |
 | `flow-zones` | sin cambio |
@@ -526,12 +537,10 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 
 | En la guía | En el código |
 | --- | --- |
-| `cuentas_servicio` | `service_accounts` |
 | `registro_agente` | `agent_ledger` |
 | `borradores_agente` | `agent_drafts` |
 | `normas_*` | `regulations_*` |
 | `ordenes_trabajo` | `work_orders` |
-| `app.cuenta_servicio_id` | `app.service_account_id` |
 | `app.reautenticacion` | `app.reauthenticated` |
 | `app.agente_ejecucion` | `app.agent_execution` |
 | `0021_bitacora_inmutable`, `0022_bitacora_encadenada`, `0023_orden_registrada` | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` |
@@ -540,6 +549,6 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 | `aq_hash_bitacora`, `aq_verificar_bitacora` | `aq_access_log_fingerprint`, `aq_verify_access_logs` |
 | `registrada_en` | `recorded_at` |
 | `/teselas`, `/analitica`, `/herramientas`, `/asistente` | `tiles`, `analytics`, `tools`, `assistant` |
-| `/borradores`, `/normas`, `/ordenes-trabajo`, `/cuentas-servicio` | `drafts`, `regulations`, `work-orders`, `service-accounts` |
+| `/borradores`, `/normas`, `/ordenes-trabajo` | `drafts`, `regulations`, `work-orders` |
 
 Herramientas del asistente: `simulate_network`, `analyze_shutdown`, `compute_confidence_band`, `audit_project`, `query_regulation`, `import_report`, `compare_field_data`, `telemetry_series`, `suggest_field_visits`, `verify_signature`, `compute_ipuf_balance` y `task_status`.

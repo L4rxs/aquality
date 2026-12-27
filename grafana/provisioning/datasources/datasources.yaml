@@ -3,6 +3,11 @@
 # =============================================================================
 # Grafana corre dentro de Docker en la red aq_red.
 # Se conecta al contenedor 'postgres' por nombre de servicio.
+#
+# E0c: TODAS las fuentes entran con `grafana_bi`, nunca con el dueño de la base:
+# solo lee, no ve usuarios, claves ni el registro de accesos, y cada consulta se
+# corta a los 5 s. Sus permisos están en la función aq_grant_bi() de la base; su
+# contraseña, GRAFANA_BI_PASSWORD, la pone el `init` en cada arranque.
 # =============================================================================
 
 apiVersion: 1
@@ -30,13 +35,13 @@ datasources:
     access: proxy
     url: postgres:5432
     database: ${POSTGRES_DB}
-    user: ${POSTGRES_USER}
+    user: grafana_bi
     secureJsonData:
-      password: ${POSTGRES_PASSWORD}
+      password: ${GRAFANA_BI_PASSWORD}
     jsonData:
       sslmode: disable
       timescaledb: false
       postgresVersion: 1500
       timeInterval: "1h"
     isDefault: true
-    editable: true
+    editable: false

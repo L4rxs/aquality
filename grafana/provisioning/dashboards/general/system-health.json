@@ -30,22 +30,22 @@
         "y": 0
       },
       "id": 1,
-      "title": "Redes Activos",
+      "title": "Redes activas",
       "type": "stat",
       "datasource": {
         "type": "postgres",
-        "uid": "default"
+        "uid": "PBFA97CFB590B2093"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "default"
+            "uid": "PBFA97CFB590B2093"
           },
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(*) as value FROM networks WHERE is_active = TRUE;",
+          "rawSql": "SELECT NULLIF(COUNT(*), 0) AS value FROM networks WHERE is_active = TRUE",
           "refId": "A"
         }
       ],
@@ -63,7 +63,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -95,13 +96,13 @@
       "type": "stat",
       "datasource": {
         "type": "postgres",
-        "uid": "default"
+        "uid": "PBFA97CFB590B2093"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "default"
+            "uid": "PBFA97CFB590B2093"
           },
           "editorMode": "code",
           "format": "table",
@@ -115,7 +116,8 @@
           "color": {
             "mode": "continuous"
           },
-          "mappings": []
+          "mappings": [],
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -147,13 +149,13 @@
       "type": "piechart",
       "datasource": {
         "type": "postgres",
-        "uid": "default"
+        "uid": "PBFA97CFB590B2093"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "default"
+            "uid": "PBFA97CFB590B2093"
           },
           "editorMode": "code",
           "format": "table",
@@ -175,6 +177,12 @@
           "sort": "none"
         },
         "pieType": "donut"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos"
+        },
+        "overrides": []
       }
     },
     {
@@ -190,13 +198,13 @@
       "type": "table",
       "datasource": {
         "type": "postgres",
-        "uid": "default"
+        "uid": "PBFA97CFB590B2093"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "default"
+            "uid": "PBFA97CFB590B2093"
           },
           "editorMode": "code",
           "format": "table",
@@ -207,6 +215,12 @@
       ],
       "options": {
         "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos"
+        },
+        "overrides": []
       }
     }
   ],

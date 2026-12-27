@@ -153,10 +153,12 @@ class TestSingleBrand:
         assert "POSTGRES_DB=aquality" in example and "POSTGRES_USER=aquality_app" in example
 
     def test_grafana_reads_credentials_from_the_environment(self) -> None:
-        for name in ("datasources.yaml", "postgres.yml"):
-            ds = (ROOT / "grafana/provisioning/datasources" / name).read_text(encoding="utf-8")
-            assert "${POSTGRES_USER}" in ds and "${POSTGRES_DB}" in ds, name
-            assert "password: ${POSTGRES_PASSWORD}" in ds, name
+        # E0c: every source uses the read-only role with its own password, never the owner of the database
+        for path in (ROOT / "grafana/provisioning/datasources").iterdir():
+            ds = path.read_text(encoding="utf-8")
+            assert "user: grafana_bi" in ds and "${POSTGRES_DB}" in ds, path.name
+            assert "password: ${GRAFANA_BI_PASSWORD}" in ds, path.name
+            assert "${POSTGRES_USER}" not in ds and "${POSTGRES_PASSWORD}" not in ds, path.name
 
     def test_compatibility_script(self) -> None:
         script = ROOT / "scripts/compat_nombres.sh"

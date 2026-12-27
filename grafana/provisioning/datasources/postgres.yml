@@ -1,14 +1,15 @@
 apiVersion: 1
 
+# E0c: con el rol de solo lectura (ver datasources.yaml).
 datasources:
   - name: Aquality PostgreSQL
     type: postgres
     access: proxy
     url: postgres:5432
     database: ${POSTGRES_DB}
-    user: ${POSTGRES_USER}
+    user: grafana_bi
     secureJsonData:
-      password: ${POSTGRES_PASSWORD}
+      password: ${GRAFANA_BI_PASSWORD}
     jsonData:
       sslmode: disable
       postgresVersion: 1500

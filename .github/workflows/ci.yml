@@ -334,6 +334,11 @@ jobs:
             echo "⚠️  Warning: static bundle exceeds 5MB"
           fi
 
+      # E0c: la página pública debe compilar; sus frases las vigila scripts/guardrails.py (pre-commit)
+      - name: Página pública (lint y build)
+        working-directory: frontend/aquality-landing
+        run: npm ci && npm run lint && npm run build
+
   # ── PRODUCCIÓN: IMÁGENES REALES + COMPOSE + HUMO (F1) ──────
   # ── E2E: PLAYWRIGHT CONTRA EL BACKEND REAL, AXE AA Y REGRESIÓN VISUAL (F24b) ──
   # Toda la suite de e2e/ contra API (que también sirve las teselas), Celery y el frontend de producción
@@ -512,6 +517,7 @@ jobs:
             echo "REDIS_PASSWORD=$(openssl rand -hex 32)"
             echo "SECRET_KEY=$(openssl rand -hex 32)"
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
+            echo "GRAFANA_BI_PASSWORD=$(openssl rand -hex 32)"
             echo "ADMIN_INICIAL_USUARIO=admin_ci"
             echo "ADMIN_INICIAL_PASSWORD=$(openssl rand -hex 12)"
             echo "ALMACEN_S3_ACCESS_KEY=$(openssl rand -hex 16)"

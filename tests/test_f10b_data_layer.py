@@ -416,12 +416,14 @@ class TestRefreshClearsCookies:
 
 
 def test_vacuum_bi_runs_outside_a_transaction():
-    from api.tasks.bi_maintenance_tasks import BI_VIEWS, vacuum_analyze_bi
+    from api.core.bi_views import BI_VIEWS
+    from api.tasks.bi_maintenance_tasks import vacuum_analyze_bi
 
     with engine.connect() as conn:
         existing_items = conn.execute(
             text("SELECT COUNT(*) FROM pg_matviews WHERE matviewname = ANY(:v)"), {"v": list(BI_VIEWS)}
         ).scalar()
+    assert existing_items == len(BI_VIEWS) == 6  # created by 0025_bi_views (E0c); before, none existed
     assert vacuum_analyze_bi() == f"VACUUM ANALYZE completado para {existing_items} de {len(BI_VIEWS)} vistas"
 
 

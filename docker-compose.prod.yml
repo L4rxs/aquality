@@ -249,6 +249,8 @@ services:
       ADMIN_INICIAL_USUARIO: ${ADMIN_INICIAL_USUARIO:-}
       ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
       ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
+      # E0c: con ella, el `init` deja entrar a grafana_bi, el rol de solo lectura de Grafana
+      GRAFANA_BI_PASSWORD: ${GRAFANA_BI_PASSWORD:?falta en el .env; agregue GRAFANA_BI_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 9)}
       INICIALIZAR_REDES: ${INICIALIZAR_REDES:-true}
       # F27b: =1 vuelve a subir al almacén los volúmenes anteriores a F11 aunque no hayan cambiado
       INIT_FORZAR_MIGRACION: ${INIT_FORZAR_MIGRACION:-0}
@@ -531,10 +533,10 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
-      # Los datasources de grafana/provisioning leen estas variables (antes, un usuario fijo)
+      # Los datasources de grafana/provisioning leen estas variables. E0c: Grafana entra con el
+      # rol de solo lectura grafana_bi y no recibe la contraseña del dueño de la base
       POSTGRES_DB: ${POSTGRES_DB:-aquality}
-      POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      GRAFANA_BI_PASSWORD: ${GRAFANA_BI_PASSWORD:?falta en el .env; agregue GRAFANA_BI_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 9)}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
       # F26: Grafana 12 intenta descargar al arrancar sus plugins "preinstalados"
       # desde grafana.com (errores en servidores sin salida); no se usan.
@@ -550,6 +552,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      init:  # E0c: pone la contraseña de grafana_bi
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
       interval: 30s

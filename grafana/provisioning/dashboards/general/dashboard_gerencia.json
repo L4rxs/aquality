@@ -64,7 +64,8 @@
               }
             ]
           },
-          "unit": "mca"
+          "unit": "mca",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -81,7 +82,9 @@
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "fields": "",
           "values": false
         },
@@ -98,15 +101,25 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT AVG(pressure) as presion_promedio\nFROM simulation_results\nWHERE timestamp > NOW() - INTERVAL '1 hour'",
+          "rawSql": "SELECT AVG(r.pressure) AS \"Presión promedio\"\nFROM simulation_results r\nJOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id AND n.type = 'junction'\nWHERE r.timestamp > NOW() - INTERVAL '1 hour'",
           "refId": "A",
-          "select": [[{"params": ["value"], "type": "param"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "value"
+                ],
+                "type": "param"
+              }
+            ]
+          ],
           "timeColumn": "time",
           "where": []
         }
       ],
-      "title": "Presion Promedio",
-      "type": "stat"
+      "title": "Presión promedio simulada (última hora)",
+      "type": "stat",
+      "description": "Presión del modelo en los nudos de consumo, sin embalses ni tanques. No son mediciones de campo."
     },
     {
       "datasource": {
@@ -136,7 +149,8 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -153,7 +167,9 @@
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "fields": "",
           "values": false
         },
@@ -170,15 +186,25 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(DISTINCT node_id) as nodos_criticos\nFROM simulation_results\nWHERE timestamp = (SELECT MAX(timestamp) FROM simulation_results)\nAND pressure < 10",
+          "rawSql": "SELECT CASE WHEN COUNT(*) > 0 THEN COUNT(DISTINCT (r.network_id, r.node_id)) FILTER (WHERE r.pressure < 10) END AS \"Nudos\"\nFROM simulation_results r\nJOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id AND n.type = 'junction'\nWHERE r.timestamp = (SELECT MAX(timestamp) FROM simulation_results)",
           "refId": "A",
-          "select": [[{"params": ["value"], "type": "param"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "value"
+                ],
+                "type": "param"
+              }
+            ]
+          ],
           "timeColumn": "time",
           "where": []
         }
       ],
-      "title": "Nodos Criticos (<10 mca)",
-      "type": "stat"
+      "title": "Nudos con menos de 10 m.c.a. (simulados)",
+      "type": "stat",
+      "description": "Última hora simulada, solo nudos de consumo."
     },
     {
       "datasource": {
@@ -200,7 +226,8 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -217,7 +244,9 @@
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "fields": "",
           "values": false
         },
@@ -234,14 +263,23 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(DISTINCT network_id) as redes_activas\nFROM simulation_results\nWHERE timestamp > NOW() - INTERVAL '1 day'",
+          "rawSql": "SELECT NULLIF(COUNT(DISTINCT network_id), 0) AS \"Redes\"\nFROM simulation_results\nWHERE timestamp > NOW() - INTERVAL '1 day'",
           "refId": "A",
-          "select": [[{"params": ["value"], "type": "param"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "value"
+                ],
+                "type": "param"
+              }
+            ]
+          ],
           "timeColumn": "time",
           "where": []
         }
       ],
-      "title": "Redes Simulando",
+      "title": "Redes simuladas (último día)",
       "type": "stat"
     },
     {
@@ -264,7 +302,8 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -281,7 +320,9 @@
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "fields": "",
           "values": false
         },
@@ -298,14 +339,23 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(*)\nFROM nodes\nWHERE is_active = TRUE",
+          "rawSql": "SELECT NULLIF(COUNT(*), 0) AS \"Nodos\"\nFROM nodes\nWHERE is_active = TRUE",
           "refId": "A",
-          "select": [[{"params": ["value"], "type": "param"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "value"
+                ],
+                "type": "param"
+              }
+            ]
+          ],
           "timeColumn": "time",
           "where": []
         }
       ],
-      "title": "Total Nodos",
+      "title": "Total de nodos",
       "type": "stat"
     },
     {
@@ -387,7 +437,8 @@
               }
             ]
           },
-          "unit": "mca"
+          "unit": "mca",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -400,7 +451,11 @@
       "id": 7,
       "options": {
         "legend": {
-          "calcs": ["mean", "min", "max"],
+          "calcs": [
+            "mean",
+            "min",
+            "max"
+          ],
           "displayMode": "table",
           "placement": "bottom",
           "showLegend": true
@@ -420,15 +475,26 @@
           "format": "time_series",
           "group": [
             {
-              "params": ["red_id"],
+              "params": [
+                "red_id"
+              ],
               "type": "param"
             }
           ],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(AVG(pressure)::numeric, 2) as presion_promedio,\n  m.name as red\nFROM simulation_results r\nJOIN networks m ON m.id = r.network_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, red\nORDER BY timestamp",
+          "rawSql": "SELECT\n  r.timestamp AS time,\n  ROUND(AVG(r.pressure)::numeric, 2) AS presion_promedio,\n  m.name AS red\nFROM simulation_results r\nJOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id AND n.type = 'junction'\nJOIN networks m ON m.id = r.network_id\nWHERE $__timeFilter(r.timestamp)\nGROUP BY r.timestamp, m.name\nORDER BY r.timestamp",
           "refId": "A",
-          "select": [[{"params": ["presion"], "type": "column"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "presion"
+                ],
+                "type": "column"
+              }
+            ]
+          ],
           "timeColumn": "timestamp",
           "where": [
             {
@@ -439,8 +505,9 @@
           ]
         }
       ],
-      "title": "Evolucion de Presion (48h)",
-      "type": "timeseries"
+      "title": "Presión simulada (48 h)",
+      "type": "timeseries",
+      "description": "Presión del modelo en los nudos de consumo. No son mediciones de campo."
     },
     {
       "datasource": {
@@ -492,7 +559,8 @@
               }
             ]
           },
-          "unit": "lps"
+          "unit": "lps",
+          "noValue": "Sin datos"
         },
         "overrides": []
       },
@@ -505,7 +573,10 @@
       "id": 8,
       "options": {
         "legend": {
-          "calcs": ["sum", "mean"],
+          "calcs": [
+            "sum",
+            "mean"
+          ],
           "displayMode": "table",
           "placement": "bottom",
           "showLegend": true
@@ -525,15 +596,26 @@
           "format": "time_series",
           "group": [
             {
-              "params": ["red_id"],
+              "params": [
+                "red_id"
+              ],
               "type": "param"
             }
           ],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(SUM(demand)::numeric, 2) as demanda_total_lps,\n  m.name as red\nFROM simulation_results r\nJOIN networks m ON m.id = r.network_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, red\nORDER BY timestamp",
+          "rawSql": "SELECT\n  r.timestamp AS time,\n  ROUND(SUM(r.demand)::numeric, 2) AS demanda_total_lps,\n  m.name AS red\nFROM simulation_results r\nJOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id AND n.type = 'junction'\nJOIN networks m ON m.id = r.network_id\nWHERE $__timeFilter(r.timestamp)\nGROUP BY r.timestamp, m.name\nORDER BY r.timestamp",
           "refId": "A",
-          "select": [[{"params": ["demanda"], "type": "column"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "demanda"
+                ],
+                "type": "column"
+              }
+            ]
+          ],
           "timeColumn": "timestamp",
           "where": [
             {
@@ -544,8 +626,9 @@
           ]
         }
       ],
-      "title": "Demanda Total por Hora",
-      "type": "timeseries"
+      "title": "Demanda total simulada por hora",
+      "type": "timeseries",
+      "description": "Suma de la demanda del modelo en los nudos de consumo; los embalses entregan esa misma agua y no se suman."
     },
     {
       "collapsed": false,
@@ -590,7 +673,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Sin datos"
         },
         "overrides": [
           {
@@ -644,7 +728,9 @@
         "footer": {
           "countRows": false,
           "fields": "",
-          "reducer": ["sum"],
+          "reducer": [
+            "sum"
+          ],
           "show": false
         },
         "showHeader": true,
@@ -668,7 +754,16 @@
           "rawQuery": true,
           "rawSql": "SELECT\n  a.created_at as \"Fecha\",\n  m.name as \"Red\",\n  a.node_id as \"Nodo\",\n  a.type as \"Tipo\",\n  a.severity as \"Severidad\",\n  a.description as \"Descripcion\"\nFROM alerts a\nJOIN networks m ON m.id = a.network_id\nWHERE a.is_active = TRUE\nORDER BY a.created_at DESC\nLIMIT 50",
           "refId": "A",
-          "select": [[{"params": ["value"], "type": "param"}]],
+          "select": [
+            [
+              {
+                "params": [
+                  "value"
+                ],
+                "type": "param"
+              }
+            ]
+          ],
           "timeColumn": "time",
           "where": []
         }
@@ -680,41 +775,27 @@
   "refresh": "5m",
   "schemaVersion": 38,
   "style": "dark",
-  "tags": ["gemelo-hidraulico", "aquality"],
+  "tags": [
+    "gemelo-hidraulico",
+    "aquality"
+  ],
   "templating": {
-    "list": [
-      {
-        "current": {
-          "selected": false,
-          "text": "Todos",
-          "value": "$__all"
-        },
-        "datasource": {
-          "type": "postgres",
-          "uid": "PBFA97CFB590B2093"
-        },
-        "definition": "SELECT name AS nombre FROM networks ORDER BY name",
-        "hide": 0,
-        "includeAll": true,
-        "label": "Red",
-        "multi": false,
-        "name": "red",
-        "options": [],
-        "query": "SELECT name AS nombre FROM networks ORDER BY name",
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false,
-        "sort": 0,
-        "type": "query"
-      }
-    ]
+    "list": []
   },
   "time": {
     "from": "now-48h",
     "to": "now"
   },
   "timepicker": {
-    "refresh_intervals": ["1m", "5m", "15m", "30m", "1h", "2h", "1d"]
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
   },
   "timezone": "browser",
   "title": "Aquality - Dashboard Gerencia",

@@ -199,9 +199,10 @@ dc exec -T postgres sh -c '
   set -e
   dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
   createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
-# F13: las políticas de RLS del respaldo nombran el rol aquality_rls (de todo el servidor,
-# no de la base): en un servidor nuevo hay que crearlo antes, o pg_restore falla. Los
-# permisos del rol no se restauran (--no-privileges): los vuelve a dar el `init`.
+# F13 y E0c: las políticas de RLS del respaldo nombran los roles aquality_rls y grafana_bi (de
+# todo el servidor, no de la base): en un servidor nuevo hay que crearlos antes, o pg_restore
+# falla. Sus permisos no se restauran (--no-privileges) y la contraseña de grafana_bi no viaja
+# en el respaldo: los vuelve a poner el `init`.
 dc exec -T postgres sh -c 'exec psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q' <<'SQL'
 DO $$
 BEGIN
@@ -210,6 +211,9 @@ BEGIN
   END IF;
   IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
     EXECUTE format('GRANT aquality_rls TO %I', current_user);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_bi') THEN
+    CREATE ROLE grafana_bi NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   END IF;
 END $$;
 SQL
