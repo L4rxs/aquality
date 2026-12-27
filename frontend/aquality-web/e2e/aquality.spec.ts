@@ -335,7 +335,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const access = (await context.cookies()).find((c) => c.name === "access_token");
     expect(access, "El login fija la cookie de acceso").toBeTruthy();
     // The session is revoked on the server from another client (another device, password change…):
-    // the browser keeps its cookies.
+    // the browser keeps its cookies. The page is left blank first: with the platform open, any of its
+    // requests gets the 401, renews and clears the cookies by itself before they are checked here.
+    await page.goto("about:blank");
     const other = await playwright.request.newContext();
     const shutdown = await other.post(`${API}/api/v1/auth/logout`, {
       headers: { Authorization: access!.value.replace(/^"|"$/g, "") },

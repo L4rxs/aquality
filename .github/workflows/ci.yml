@@ -36,6 +36,9 @@ jobs:
     name: Calidad (ruff y mypy)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # saber si el PR sigue en borrador
     outputs:
       heavy: ${{ steps.scope.outputs.heavy }}
     steps:
@@ -50,7 +53,15 @@ jobs:
         id: scope
         env:
           DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-completo') }}
+          GH_TOKEN: ${{ github.token }}
+          PR_API: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
         run: |
+          # El evento guarda el estado de cuando se envió. Si el push y "listo para revisión" llegan
+          # juntos, puede sobrevivir el que decía "borrador": se pregunta el estado actual, y si no
+          # hay respuesta se corre todo.
+          if [[ "$DRAFT" == "true" ]]; then
+            DRAFT=$(gh api "$PR_API" --jq .draft) || DRAFT=false
+          fi
           heavy=true
           if [[ "$DRAFT" == "true" ]]; then
             heavy=false
@@ -674,7 +685,8 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     needs: [python-quality, backend-tests, pre-commit, frontend-tests, e2e, docker-validation, security-scan]
-    if: always()
+    # Una ejecución cancelada por otra más nueva no da resumen: antes salía en verde sin probar nada
+    if: ${{ !cancelled() }}
     
     steps:
       - name: Check job results
@@ -688,7 +700,7 @@ jobs:
           echo "Security Scan: ${{ needs.security-scan.result }}"
           
           # Un pesado omitido (borrador o solo documentación) no es un fallo
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
             echo "❌ CI failed: blocking jobs did not pass"
             exit 1
           fi
