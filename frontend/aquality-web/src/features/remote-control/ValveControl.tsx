@@ -3,7 +3,8 @@
 
 import { NO_DATA } from "@/lib/format";
 import React, { useState, useEffect } from "react";
-import { Device, DeviceStatus, SimulationImpact } from "@/hooks/useRemoteControl";
+import { Device, DeviceStatus, SimulatedOrder, SimulationImpact } from "@/hooks/useRemoteControl";
+import ApproveOrderDialog, { type OrderApproval } from "./ApproveOrderDialog";
 import StatusIndicator from "@/components/scada/StatusIndicator";
 import { Power, ShieldCheck, ShieldAlert, ShieldX, X, AlertTriangle } from "lucide-react";
 import { BusyInline } from "@/components/status/Busy";
@@ -15,7 +16,8 @@ type ValveControlProps = {
   impact: SimulationImpact | null;
   errorMessage: string | null;
   onOperate: (params: { deviceId: string; newStatus: DeviceStatus }) => void;
-  onApply: (deviceId: string, newStatus: DeviceStatus) => void;
+  simulatedOrder: SimulatedOrder | null;
+  approval: OrderApproval;
   onCancel: () => void;
 };
 
@@ -30,9 +32,11 @@ export default function ValveControl({
   impact,
   errorMessage,
   onOperate,
-  onApply,
+  simulatedOrder,
+  approval,
   onCancel,
 }: ValveControlProps) {
+  const [isApproving, setIsApproving] = useState(false);
   // Proposed status (toggle) — the inverse of the current one
   const [proposedState, setProposedState] = useState<DeviceStatus>(
     device.status === "open" ? "closed" : "open"
@@ -56,22 +60,6 @@ export default function ValveControl({
 
     console.log(`[AQUALITY] Tele-control: Iniciando simulación previa para ${device.id} → ${newStatus}`);
     onOperate({ deviceId: device.id, newStatus });
-  };
-
-  // Confirm the application of the change (R16: double confirmation)
-  const handleConfirm = () => {
-    const confirmed = window.confirm(
-      `[AQUALITY] ¿Confirma ${actionLabel.toLowerCase()} ${typeLabel.toLowerCase()} ${device.id}?\n\n` +
-      `Nodos afectados: ${impact?.affectedNodes ?? NO_DATA}\n` +
-      `Delta máximo de presión: ${impact?.maxPressureDelta != null ? `${impact.maxPressureDelta} mca` : NO_DATA}\n` +
-      `Riesgo: ${impact?.risk?.toUpperCase() ?? "DESCONOCIDO"}\n\n` +
-      `Telecontrol virtual: el comando queda registrado y auditado; no actúa sobre equipos físicos.`
-    );
-
-    if (!confirmed) return;
-
-    console.log(`[AQUALITY] Tele-control: Cambio confirmado para ${device.id} → ${proposedState}`);
-    onApply(device.id, proposedState);
   };
 
   // Colours by risk
@@ -104,7 +92,7 @@ export default function ValveControl({
           label={isOpen ? "Abierta" : "Cerrada"}
           tooltipText={
             device.statusSource === "comando"
-              ? "Estado según el último comando ejecutado (telecontrol virtual)"
+              ? "Estado según la última orden registrada (telecontrol virtual)"
               : "Estado inicial según el modelo EPANET activo"
           }
         />
@@ -198,7 +186,8 @@ export default function ValveControl({
             {/* Confirm button (only if the risk is low or medium) */}
             <button
               type="button"
-              onClick={handleConfirm}
+              onClick={() => setIsApproving(true)}
+              data-testid="aprobar-comando"
               disabled={impact.risk === "alto" || impact.risk === "desconocido"}
               className={`flex-1 py-2 rounded-lg font-bold text-xs   transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 impact.risk === "alto" || impact.risk === "desconocido"
@@ -207,7 +196,7 @@ export default function ValveControl({
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              Aprobar comando
+              Aprobar orden…
             </button>
 
             {/* Cancel button */}
@@ -220,6 +209,16 @@ export default function ValveControl({
               Cancelar
             </button>
           </div>
+
+          {/* R16: double confirmation, now with the password (E0a) */}
+          {isApproving && simulatedOrder && (
+            <ApproveOrderDialog
+              order={simulatedOrder}
+              impact={impact}
+              approval={approval}
+              onClose={() => setIsApproving(false)}
+            />
+          )}
         </div>
       )}
 

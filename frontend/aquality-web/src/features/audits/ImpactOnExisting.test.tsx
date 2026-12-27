@@ -54,7 +54,7 @@ describe("Impacto sobre usuarios existentes (F24c, D-M2-5)", () => {
     expect(button.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Justificación técnica (obligatoria)"), { target: { value: "Justificación ficticia suficientemente larga" } });
     fireEvent.change(screen.getByLabelText("Medidas de mitigación (obligatorias)"), { target: { value: "Mitigación ficticia suficientemente larga" } });
-    fireEvent.change(screen.getByLabelText("Su contraseña"), { target: { value: "clave-ficticia" } });
+    fireEvent.change(screen.getByLabelText("Contraseña (reautenticación para emitir la excepción)"), { target: { value: "clave-ficticia" } });
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     await vi.waitFor(() => expect(post).toHaveBeenCalled());

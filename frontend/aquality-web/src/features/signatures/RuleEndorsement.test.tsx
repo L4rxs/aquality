@@ -1,7 +1,12 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { EndorsementLine, historyText } from "./RuleEndorsement";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import RuleEndorsement, { EndorsementLine, historyText } from "./RuleEndorsement";
+import { apiClient } from "@/lib/api/client";
+import { createWrapper, errorHttp } from "@/test/utilities";
+
+vi.mock("@/lib/api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
+vi.mock("@/hooks/useCurrentUser", () => ({ useCurrentUser: () => ({ data: { id: 1, role_name: "admin" } }) }));
 
 afterEach(cleanup);
 
@@ -41,5 +46,29 @@ describe("historyText (F27b)", () => {
   it("vigente o de una versión anterior", () => {
     expect(historyText({ ...h, endorses: true })).toBe(" · vigente");
     expect(historyText({ ...h, endorses: true, is_current: false })).toBe(" · versión anterior");
+  });
+});
+
+describe("Revocación del aval (E0a)", () => {
+  it("pide motivo y contraseña, y con la contraseña errada muestra el mensaje", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: {
+        ...base,
+        endorsement: { is_endorsed: true, rules_version: base.rules_version, name: "Ingeniera Ficticia", license_number: "PRUEBA-1-FICT", date: "2026-12-05" },
+        history: [{ id: 3, engineer_id: 9, rules_version: base.rules_version, name: "Ingeniera Ficticia", license_number: "PRUEBA-1-FICT", endorsed_at: null, is_current: true, endorses: true }],
+      },
+    });
+    const post = vi.mocked(apiClient.post);
+    post.mockRejectedValueOnce(errorHttp(403, "Contraseña incorrecta: no se registró la revocación del aval"));
+    const { Wrapper } = createWrapper();
+    render(<RuleEndorsement canEndorse={false} />, { wrapper: Wrapper });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Revocar aval" });
+    fireEvent.change(screen.getByLabelText("Motivo de la revocación del aval"), { target: { value: "Motivo ficticio" } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Contraseña (reautenticación para revocar el aval)"), { target: { value: "errada" } });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("no se registró la revocación del aval"));
+    expect(post).toHaveBeenCalledWith("/signatures/rules/endorsement/3/revoke", { reason: "Motivo ficticio", password: "errada" });
   });
 });

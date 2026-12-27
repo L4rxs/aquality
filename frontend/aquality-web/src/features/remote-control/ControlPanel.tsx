@@ -18,7 +18,7 @@ import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 const COMMAND_LABEL: Record<string, string> = {
   pendiente_simulacion: "SIMULANDO",
   simulacion_exitosa: "LISTO",
-  ejecutado: "EJECUTADO",
+  orden_registrada: "ORDEN REGISTRADA",
   rechazado: "RECHAZADO",
   simulacion_fallida: "FALLÓ",
 };
@@ -41,7 +41,8 @@ export default function ControlPanel() {
     selectedDeviceId,
     setSelectedDeviceId,
     operateDevice,
-    applyChange,
+    simulatedOrder,
+    approval,
     revertLast,
     cancelOperation,
   } = useRemoteControl(network?.id ?? null, network?.code ?? null);
@@ -98,7 +99,8 @@ export default function ControlPanel() {
               impact={impact}
               errorMessage={errorMessage}
               onOperate={operateDevice}
-              onApply={applyChange}
+              simulatedOrder={simulatedOrder}
+              approval={approval}
               onCancel={cancelOperation}
             />
           ) : (

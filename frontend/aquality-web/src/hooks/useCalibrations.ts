@@ -218,13 +218,14 @@ export function useApproveCalibration(networkId: number | null) {
   return useMutation<
     { calibration_id: number; status: string; model_sha256: string; backup: string; field_validated: boolean },
     unknown,
-    { id: number; phrase: string | null }
+    { id: number; phrase: string | null; password: string }
   >({
-    mutationFn: async ({ id, phrase }) =>
+    mutationFn: async ({ id, phrase, password }) =>
       (
         await apiClient.post(`/calibrations/${id}/approve`, {
           confirm_without_validation: phrase != null,
           confirmation_text: phrase,
+          password,
         })
       ).data,
     onSuccess: (_d, { id }) => {

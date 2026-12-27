@@ -217,13 +217,13 @@ export function useEndorseRules() {
 }
 
 /**
- * F27b: revokes an endorsement with a reason (whoever gave it or an admin). The signed opinions do
+ * F27b: revokes an endorsement with a reason and the password again (whoever gave it or an admin). The signed opinions do
  * not change.
  */
 export function useRevokeEndorsement() {
   const qc = useQueryClient();
-  return useMutation<EndorsementStatus, unknown, { id: number; reason: string }>({
-    mutationFn: async ({ id, reason }) => (await apiClient.post<EndorsementStatus>(`/signatures/rules/endorsement/${id}/revoke`, { reason })).data,
+  return useMutation<EndorsementStatus, unknown, { id: number; reason: string; password: string }>({
+    mutationFn: async ({ id, ...body }) => (await apiClient.post<EndorsementStatus>(`/signatures/rules/endorsement/${id}/revoke`, body)).data,
     onSuccess: (d) => qc.setQueryData(["endorsement-rules"], d),
   });
 }

@@ -3,7 +3,7 @@
 // server answers 502.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCalibrationTask } from "./useCalibrations";
+import { useApproveCalibration, useCalibrationTask } from "./useCalibrations";
 import { apiClient } from "@/lib/api/client";
 import { createWrapper, errorHttp } from "@/test/utilities";
 
@@ -32,5 +32,19 @@ describe("useCalibrationTask", () => {
     await waitFor(() => expect(result.current.data?.db_status).toBe("COMPLETED"));
     expect(result.current.waitError).toBeNull();
     expect(get).toHaveBeenLastCalledWith("/tasks/cal-1");
+  });
+});
+
+describe("useApproveCalibration (E0a)", () => {
+  it("envía la contraseña de quien aprueba y expone el 403 sin perderlo", async () => {
+    const post = vi.mocked(apiClient.post);
+    post.mockRejectedValueOnce(errorHttp(403, "Contraseña incorrecta: no se registró la aprobación de la calibración"));
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveCalibration(1), { wrapper: Wrapper });
+    act(() => result.current.mutate({ id: 5, phrase: null, password: "errada" }));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(post).toHaveBeenCalledWith("/calibrations/5/approve", {
+      confirm_without_validation: false, confirmation_text: null, password: "errada",
+    });
   });
 });
