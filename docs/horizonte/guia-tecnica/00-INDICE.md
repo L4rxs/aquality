@@ -104,9 +104,9 @@ La última migración en `f9e802d` es `0020_presion_baja_alarma`. La guía numer
 
 | Número | Revisión | Etapa | Dónde se diseña |
 |---|---|---|---|
-| `0021` | `0021_bitacora_inmutable` | E0 | `G-E0-05`, `G-E0-21` |
-| `0022` | `0022_bitacora_encadenada` | E0 | `G-E0-05`, `G-E0-21` |
-| `0023` | `0023_orden_registrada` | E0 | `G-E0-05`, `G-E0-23` |
+| `0021` | `0021_immutable_access_log` | E0 | `G-E0-05`, `G-E0-21` |
+| `0022` | `0022_chained_access_log` | E0 | `G-E0-05`, `G-E0-21` |
+| `0023` | `0023_recorded_order` | E0 | `G-E0-05`, `G-E0-23` |
 | `0024` | `0024_cuentas_servicio` | E0 | `G-E0-05`, `G-E0-26` |
 | `0025` | `0025_vistas_bi` | E0 | `G-E0-05`, `G-E0-28` |
 | `0026` | `0026_e1_pronostico` | E1 | `G-E1-05` |

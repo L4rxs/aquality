@@ -4,6 +4,7 @@
 import Link from "next/link";
 import React, { useState } from "react";
 import { toast } from "sonner";
+import ReauthenticationField from "@/components/auth/ReauthenticationField";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime } from "@/lib/format";
 import { useEndorseRules, useRuleEndorsement, useRevokeEndorsement, type EndorsementStatus } from "@/hooks/useSignatures";
@@ -50,24 +51,36 @@ export function historyText(h: History): string {
 }
 
 /**
- * F27b: revoke an endorsement with a reason (whoever gave it or an admin). The signed opinions do
+ * F27b: revoke an endorsement with a reason and the password again (whoever gave it or an admin). The signed opinions do
  * not change.
  */
 function RevokeEndorsement({ h }: { h: History }) {
   const revoke = useRevokeEndorsement();
   const [reason, setReason] = useState("");
+  const [password, setPassword] = useState("");
+  const ready = reason.trim().length >= 5 && password.length > 0;
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ready || revoke.isPending) return;
+    revoke.mutate({ id: h.id, reason, password }, {
+      onSuccess: () => { toast.success("Aval revocado. Los dictámenes nuevos dirán «reglas sin aval profesional»; los firmados no cambian."); setReason(""); setPassword(""); },
+    });
+  };
   return (
-    <div className="flex flex-col gap-1 pt-1">
+    <form className="flex flex-col gap-1 pt-1" onSubmit={send} aria-label={`Revocar el aval ${h.id}`}>
       <label htmlFor={`motivo-revocacion-${h.id}`} className={tag}>Motivo de la revocación del aval</label>
       <input id={`motivo-revocacion-${h.id}`} className={field} value={reason} onChange={(e) => setReason(e.target.value)} />
-      {revoke.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(revoke.error)}</p>}
-      <button type="button" className={secondaryButton} disabled={reason.trim().length < 5 || revoke.isPending}
-        onClick={() => revoke.mutate({ id: h.id, reason }, {
-          onSuccess: () => { toast.success("Aval revocado. Los dictámenes nuevos dirán «reglas sin aval profesional»; los firmados no cambian."); setReason(""); },
-        })}>
+      <ReauthenticationField
+        id={`clave-revocacion-${h.id}`}
+        action="revocar el aval"
+        value={password}
+        onChange={setPassword}
+        error={revoke.error}
+      />
+      <button type="submit" className={secondaryButton} disabled={!ready || revoke.isPending}>
         Revocar aval
       </button>
-    </div>
+    </form>
   );
 }
 
@@ -107,12 +120,7 @@ export default function RuleEndorsement({ canEndorse }: { canEndorse: boolean })
                     <input type="checkbox" className="mt-1 h-5 w-5" checked={accepts} onChange={(e) => setAccepts(e.target.checked)} />
                     <span><b>Declaración:</b> {data.statement}</span>
                   </label>
-                  <div>
-                    <label htmlFor="clave-aval" className={tag}>Contraseña (reautenticación para avalar)</label>
-                    <input id="clave-aval" type="password" autoComplete="current-password" className={field}
-                      value={password} onChange={(e) => setPassword(e.target.value)} />
-                  </div>
-                  {endorse.error != null && <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 text-[13px] font-bold text-surface-base">■ {describeApiError(endorse.error)}</p>}
+                  <ReauthenticationField id="clave-aval" action="avalar" value={password} onChange={setPassword} error={endorse.error} />
                   <button type="submit" className={primaryButton} disabled={!accepts || !password || endorse.isPending}>Avalar versión {data.rules_version}</button>
                 </form>
               )}

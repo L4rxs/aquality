@@ -38,7 +38,13 @@ class CommandResponse(BaseModel):
     rejection_reason: str | None = None
     created_at: str
     simulated_at: str | None = None
-    executed_at: str | None = None
+    recorded_at: str | None = None
+
+
+class ApproveCommandRequest(BaseModel):
+    """Aprobación de una orden: contraseña de quien aprueba, pedida de nuevo (E0a)."""
+
+    password: str = Field(..., min_length=1, max_length=200)
 
 
 class RejectRequest(BaseModel):

@@ -101,7 +101,7 @@ def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_i
 @pytest.mark.parametrize(("high_risk", "level"), [(False, "notice"), (True, "warning")])
 def test_orders_waiting_for_a_decision(db, network_id, high_risk, level):
     _order(db, network_id, "simulacion_exitosa", high_risk)
-    _order(db, network_id, "ejecutado", True)
+    _order(db, network_id, "orden_registrada", True)
     item = _by_module(db, network_id)["remote-control"]
     assert (item.level, item.count, item.message) == (level, 1, "1 orden por decidir")
 

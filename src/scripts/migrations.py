@@ -153,7 +153,6 @@ def prepare_rls(url: str) -> bool:
                 return False
             conn.execute(text(_RLS_ROLE))
             conn.execute(text("SELECT aq_grant_rls()"))
-            conn.execute(text("REVOKE INSERT, UPDATE, DELETE ON organizations FROM aquality_rls"))
         return True
     finally:
         engine.dispose()

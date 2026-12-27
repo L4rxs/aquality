@@ -47,7 +47,7 @@ def create_user():
     ids = []
 
     def _create(role: str = "admin") -> SimpleNamespace:
-        name = f"s0_{uuid.uuid4().hex[:8]}"
+        name, password = f"s0_{uuid.uuid4().hex[:8]}", uuid.uuid4().hex
         with SessionLocal() as s:
             uid = s.execute(
                 text("""
@@ -55,18 +55,17 @@ def create_user():
                 SELECT :u, :e, :h, 'Persona Ficticia S0', r.id, TRUE, 1 FROM roles r WHERE r.name = :role
                 RETURNING id
             """),
-                {"u": name, "e": f"{name}@prueba.invalid", "h": hash_password(uuid.uuid4().hex), "role": role},
+                {"u": name, "e": f"{name}@prueba.invalid", "h": hash_password(password), "role": role},
             ).scalar_one()
             s.commit()
         ids.append(uid)
-        return SimpleNamespace(id=uid, username=name, email=f"{name}@prueba.invalid")
+        return SimpleNamespace(id=uid, username=name, email=f"{name}@prueba.invalid", password=password)
 
     yield _create
     with SessionLocal() as s:
         for sql in (
             "DELETE FROM scada_commands WHERE user_id = ANY(:i)",
-            "DELETE FROM access_logs WHERE user_id = ANY(:i)",
-            "DELETE FROM users WHERE id = ANY(:i)",
+            "DELETE FROM users WHERE id = ANY(:i)",  # access_logs keeps its rows, with user_id in NULL (E0a)
         ):
             s.execute(text(sql), {"i": ids})
         s.commit()
@@ -298,7 +297,7 @@ class TestRemoteControl:
         assert data["type"] == "scada_error" and "interno" not in json.dumps(data)
 
     def test_p201_two_decisions_at_once_only_one_counts(self, empty_network, create_user):
-        """The first approval has not committed yet; the simultaneous rejection waits and finds 'ejecutado'."""
+        """The first approval has not committed yet; the simultaneous rejection waits and finds 'orden_registrada'."""
         requests_order, decide = create_user(), create_user()
         cid = _order(empty_network, requests_order.id)
         user = {"id": decide.id, "username": decide.username}
@@ -313,7 +312,7 @@ class TestRemoteControl:
 
         with SessionLocal() as s:
             confirm, s.commit = s.commit, lambda: None
-            remote_control.approve(s, cid, user)
+            remote_control.approve(s, cid, user, decide.password)
             thread = threading.Thread(target=reject)
             thread.start()
             thread.join(0.7)
@@ -321,7 +320,7 @@ class TestRemoteControl:
             confirm()
         thread.join(10)
         assert isinstance(result[0], DomainError) and result[0].status in (400, 409)
-        assert _order_status(cid) == "ejecutado"
+        assert _order_status(cid) == "orden_registrada"
 
     def test_p201_the_simulation_does_not_revive_a_decided_order(self, empty_network, create_user):
         from api.tasks.scada_tasks import simulate_before_operating
@@ -336,9 +335,13 @@ class TestRemoteControl:
     def test_p302_approving_does_not_say_it_executed(self, client, empty_network, create_user):
         requests_order, decide = create_user(), create_user()
         cid = _order(empty_network, requests_order.id)
-        r = client.post(f"/api/v1/scada/control/commands/{cid}/approve", headers=_auth(token_for(decide.username)))
+        r = client.post(
+            f"/api/v1/scada/control/commands/{cid}/approve",
+            headers=_auth(token_for(decide.username)),
+            json={"password": decide.password},
+        )
         assert r.status_code == 200, r.text
-        assert r.json()["message"] == "Orden aprobada y registrada" and r.json()["status"] == "ejecutado"
+        assert r.json()["message"] == "Orden registrada" and r.json()["status"] == "orden_registrada"
 
 
 # ─── P1-02, P2-03 and P2-07: Celery tasks ────────────────────────────────────

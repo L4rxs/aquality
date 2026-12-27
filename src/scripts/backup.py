@@ -15,7 +15,8 @@ Subcommands:
     migrations, table counts and the tasks open at that moment. It includes
     ``problemas_origen``: inconsistencies that already existed at the source (a missing
     file, for example), so the check of the restore does not take them for damage in the
-    backup.
+    backup. ``cadena_accesos`` (E0a) is the last position of ``access_logs`` and its
+    fingerprint: a copy of the head of the chain outside the database.
 
 ``exportar-almacen`` / ``importar-almacen``
     F11: models, audit opinions, signed PDFs, reports and profiles live in the object
@@ -54,7 +55,8 @@ Subcommands:
     `.inp` against what the database recorded. With a manifest: each audit opinion and
     report of the backup exists with the same hashes, each backed-up file has the same
     SHA-256, each object of the backed-up storage is there with the same SHA-256 (and
-    locked if it was) and the counts do not go down. With ``--url-api``: the public
+    locked if it was) and the counts do not go down. The chain of ``access_logs`` matches
+    and goes through the row the manifest noted (E0a). With ``--url-api``: the public
     verification of each audit opinion (``/audits/verify/{fingerprint}``) answers
     ``valido`` with the same SHA-256 of the PDF. It exits with code 1 if something fails.
 
@@ -112,6 +114,9 @@ COUNTED_TABLES = (
     "access_logs",
     "async_tasks",
 )
+
+# Enough to say where the chain breaks without filling the report
+MAX_CHAIN_PROBLEMS = 20
 
 OPEN_TASK_STATUSES = ("PENDIENTE", "PENDING", "IN_PROGRESS")
 
@@ -285,6 +290,37 @@ def integrity_problems(conn) -> list[str]:
     return problems
 
 
+def access_log_problems(conn) -> list[str]:
+    """Where the chain of ``access_logs`` breaks (E0a). Empty in a database from before ``0022``."""
+    if conn.execute(text("SELECT to_regprocedure('aq_verify_access_logs()')")).scalar() is None:
+        return []
+    rows = conn.execute(
+        text("SELECT chain_position, problem FROM aq_verify_access_logs() LIMIT :n"), {"n": MAX_CHAIN_PROBLEMS}
+    ).all()
+    return [f"registro de accesos, posición {place}: {problem}" for place, problem in rows]
+
+
+def access_log_head(conn) -> dict | None:
+    """Last position of ``access_logs`` and its fingerprint: a copy of it outside the database (E0a)."""
+    if conn.execute(text("SELECT to_regclass('aq_access_log_head')")).scalar() is None:
+        return None
+    row = conn.execute(text("SELECT last_position, last_fingerprint FROM aq_access_log_head")).first()
+    return {"posicion": row[0], "huella": row[1]} if row else None
+
+
+def _head_problem(conn, head: dict) -> str | None:
+    """The row the manifest points at must still have the same fingerprint, even if the whole chain was redone."""
+    if not head["posicion"]:
+        return None
+    found = conn.execute(
+        text("SELECT row_fingerprint FROM access_logs WHERE chain_position = :p"), {"p": head["posicion"]}
+    ).scalar()
+    if found == head["huella"]:
+        return None
+    reason = "falta la fila que" if found is None else "la huella no es la que"
+    return f"registro de accesos, posición {head['posicion']}: {reason} anotó el respaldo"
+
+
 def build_manifest() -> dict:
     with engine.connect() as conn:
         open_items = conn.execute(
@@ -308,7 +344,8 @@ def build_manifest() -> dict:
                 for f in _signed_items(conn)
             ],
             "tareas_abiertas": open_items,
-            "problemas_origen": integrity_problems(conn),
+            "cadena_accesos": access_log_head(conn),
+            "problemas_origen": integrity_problems(conn) + access_log_problems(conn),
         }
 
 
@@ -614,7 +651,10 @@ def _verify_public(url_api: str, fingerprint: str) -> dict:
 def verify(manifest: dict | None = None, url_api: str | None = None, app_root: str = "/app") -> dict:
     failures: list[str] = []
     with engine.connect() as conn:
-        problems = integrity_problems(conn)
+        problems = integrity_problems(conn) + access_log_problems(conn)
+        head = (manifest or {}).get("cadena_accesos")
+        if head and (problem := _head_problem(conn, head)):
+            failures.append(problem)
         opinions = {d["run_id"]: d for d in _opinions(conn)}
         reports = {r["id"]: r for r in _reports(conn)}
         counts = _counts(conn)

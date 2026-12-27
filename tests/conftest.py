@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.core.security import hash_password
-from tests.auth_util import token_for
+from tests.auth_util import ADMIN_PASSWORD, token_for
 from tests.english_api import PRINTED_VERIFICATION_PATH, spanish_keys
 
 
@@ -100,7 +100,7 @@ def clear_client_cookies(client):
 def admin_token(client):
     """Creates a short-lived test admin and returns a valid JWT token."""
     test_user = "test_admin_75"
-    test_pass = "SecureTestPass75!"
+    test_pass = ADMIN_PASSWORD
 
     # 1. Insert/update the user straight in the test database
     with SessionLocal() as db:

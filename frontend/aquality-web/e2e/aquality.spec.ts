@@ -102,8 +102,29 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       await expect(results).toContainText("Nodos Afectados");
       // Cancel = reject the command in the backend (it is audited, not executed)
       await results.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await expect(results).toBeHidden();
+
+      // E0a: approving asks for the password and only records the order; a wrong one leaves the session open
+      await page.getByTestId("valve-toggle").click();
+      await expect(results.or(error)).toBeVisible({ timeout: 60_000 });
+      const approve = page.getByTestId("aprobar-comando");
+      if ((await results.isVisible()) && (await approve.isEnabled())) {
+        await approve.click();
+        const dialog = page.getByTestId("aprobar-orden");
+        await expect(dialog).toContainText("no actúa sobre equipos físicos");
+        const submit = dialog.getByRole("button", { name: "Aprobar y registrar orden" });
+        await expect(submit).toBeDisabled();
+        await dialog.getByTestId("orden-password").fill("clave-errada-e2e");
+        await submit.click();
+        await expect(dialog.getByRole("alert")).toContainText("Contraseña incorrecta: no se registró la aprobación de la orden");
+        await dialog.getByTestId("orden-password").fill(PASS);
+        await submit.click();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByText("ORDEN REGISTRADA").first()).toBeVisible();
+      }
     }
     await expect(page.locator("body")).not.toContainText(/N-101|V-01|B-01/);
+    await expect(page.locator("body")).not.toContainText(/ejecutad/i);
   });
 
   test("4. N-HiTS → nodo real y estado honesto sin modelo", async ({ page }) => {
@@ -463,13 +484,19 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       await page.getByTestId("calibracion-frase").fill("si");
       await expect(confirm).toBeDisabled();
     }
+    // E0a: without the password it cannot be approved
+    if (detail.requires_phrase) await page.getByTestId("calibracion-frase").fill(detail.confirmation_phrase!);
+    await expect(confirm).toBeDisabled();
+    await page.getByTestId("calibracion-password").fill("clave-errada-e2e");
+    await expect(confirm).toBeEnabled();
     if (!approveForReal) {
       await page.getByRole("button", { name: "Cancelar" }).click();
       await expect(page.getByTestId("calibracion-aprobar")).toBeVisible();
       return;
     }
-    if (detail.requires_phrase) await page.getByTestId("calibracion-frase").fill(detail.confirmation_phrase!);
-    await expect(confirm).toBeEnabled();
+    await confirm.click();
+    await expect(page.getByTestId("calibracion-confirmacion").getByRole("alert")).toContainText("Contraseña incorrecta");
+    await page.getByTestId("calibracion-password").fill(PASS);
     await confirm.click();
     await expect(cmp).toContainText("Aprobada por", { timeout: 30_000 });
     // 4. Version history: the candidate is the active model

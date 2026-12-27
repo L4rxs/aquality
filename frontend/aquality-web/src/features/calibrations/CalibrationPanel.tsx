@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import ReauthenticationField from "@/components/auth/ReauthenticationField";
 import ProgressBar, { taskProgress } from "@/components/status/ProgressBar";
 import React, { useEffect, useMemo, useState } from "react";
 import { FileUp } from "lucide-react";
@@ -164,6 +165,7 @@ function NewCalibration({ networkId, onFinished }: { networkId: number; onFinish
 function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number }) {
   const [open, setOpen] = useState(false);
   const [phrase, setPhrase] = useState("");
+  const [password, setPassword] = useState("");
   const approve = useApproveCalibration(networkId);
   const phraseOk = !d.requires_phrase || phrase.trim() === d.confirmation_phrase;
 
@@ -180,8 +182,27 @@ function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number })
     );
   }
 
+  const close = () => {
+    setOpen(false);
+    setPhrase("");
+    setPassword("");
+  };
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phraseOk || !password || approve.isPending) return;
+    approve.mutate(
+      { id: d.id, phrase: d.requires_phrase ? phrase.trim() : null, password },
+      {
+        onSuccess: () => {
+          toast.success(`Calibración ${d.id} aprobada: es el nuevo modelo activo de ${d.network.name}.`);
+          close();
+        },
+      }
+    );
+  };
+
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line-strong p-3" data-testid="calibracion-confirmacion" role="group" aria-label="Confirmar aprobación">
+    <form onSubmit={send} className="flex flex-col gap-2 rounded-lg border border-line-strong p-3" data-testid="calibracion-confirmacion" aria-label="Confirmar aprobación">
       <p className="text-[13px] text-fg">
         Al aprobar, el candidato <span className="font-mono">{short(d.model.candidate_sha256)}</span> reemplaza el modelo
         activo de <strong>{d.network.name}</strong> (<span className="font-mono">{short(d.model.active_sha256)}</span>), que
@@ -204,13 +225,19 @@ function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number })
           </label>
         </>
       )}
-      {approve.isError && <Alarm>No se aprobó. {describeApiError(approve.error)}</Alarm>}
+      <ReauthenticationField
+        id={`clave-calibracion-${d.id}`}
+        action="aprobar la calibración"
+        value={password}
+        onChange={setPassword}
+        error={approve.error}
+        testId="calibracion-password"
+      />
       <div className="flex gap-2">
         <button
           type="button"
           onClick={() => {
-            setOpen(false);
-            setPhrase("");
+            close();
             approve.reset();
           }}
           className="min-h-11 flex-1 rounded-md border border-line-strong px-3 text-[15px] hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-steel"
@@ -218,26 +245,15 @@ function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number })
           Cancelar
         </button>
         <button
-          type="button"
-          disabled={!phraseOk || approve.isPending}
+          type="submit"
+          disabled={!phraseOk || !password || approve.isPending}
           data-testid="calibracion-confirmar"
-          onClick={() =>
-            approve.mutate(
-              { id: d.id, phrase: d.requires_phrase ? phrase.trim() : null },
-              {
-                onSuccess: () => {
-                  toast.success(`Calibración ${d.id} aprobada: es el nuevo modelo activo de ${d.network.name}.`);
-                  setOpen(false);
-                },
-              }
-            )
-          }
           className="min-h-11 flex-[2] rounded-md bg-fg px-3 text-[15px] font-bold text-surface-base hover:bg-fg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-steel disabled:cursor-not-allowed disabled:opacity-50"
         >
           {approve.isPending ? "Aprobando…" : "Aprobar y reemplazar el modelo activo"}
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 

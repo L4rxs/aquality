@@ -16,7 +16,7 @@ import { fmtDateTime } from "@/lib/format";
 //   POST /scada/control/valves/{id}  → command 'pendiente_simulacion'
 //   GET  /scada/control/commands/{id} → 'simulacion_exitosa' | 'rechazado'
 //                                       | 'simulacion_fallida'
-//   POST /scada/control/commands/{id}/approve → 'ejecutado'
+//   POST /scada/control/commands/{id}/approve → 'orden_registrada' (with the password)
 //   POST /scada/control/commands/{id}/reject  → 'rechazado'
 // If something fails the error is shown: results are NEVER invented.
 // ──────────────────────────────────────────────────────────────────────
@@ -27,7 +27,7 @@ export type DeviceStatus = "open" | "closed";
 export type Device = {
   id: string;
   type: DeviceType;
-  /** Operating status: last executed command or, if there is none, initial status of the .inp */
+  /** Operating status: last recorded order or, if there is none, initial status of the .inp */
   status: DeviceStatus;
   /** Origin of the status shown */
   statusSource: "modelo" | "comando";
@@ -58,6 +58,9 @@ export type SimulationImpact = {
   details: Array<{ node_id: string; pressure_delta_mwc: number }>;
 };
 
+/** Order whose simulation ended: the one `approval` approves, whatever device is selected on screen. */
+export type SimulatedOrder = { deviceId: string; requestedStatus: DeviceStatus };
+
 type RemoteControlState = "idle" | "simulando" | "completado" | "error";
 
 type ApiCommand = {
@@ -76,7 +79,7 @@ type ApiCommand = {
   } | null;
   rejection_reason: string | null;
   created_at: string | null;
-  executed_at: string | null;
+  recorded_at: string | null;
 };
 
 const FINAL_SIMULATION_STATUSES = new Set(["simulacion_exitosa", "rechazado", "simulacion_fallida"]);
@@ -122,6 +125,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   const [remoteControlState, setRemoteControlState] = useState<RemoteControlState>("idle");
   const [activeCommand, setActiveCommand] = useState<number | null>(null);
   const [impact, setImpact] = useState<SimulationImpact | null>(null);
+  const [simulatedOrder, setSimulatedOrder] = useState<SimulatedOrder | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // ─── 1. Real controllable links (valves and pumps) ───
@@ -156,10 +160,10 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     queryKey: ["remote-control-commands", networkCode],
     enabled: !!networkCode,
     queryFn: async () => {
-      const { data } = await apiClient.get<{ commands: ApiCommand[] }>("/scada/control/commands", {
+      const { data } = await apiClient.get<ApiCommand[]>("/scada/control/commands", {
         params: { network_code: networkCode },
       });
-      return data?.commands ?? [];
+      return data;
     },
     staleTime: 15000,
   });
@@ -167,22 +171,22 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   const devices: Device[] = useMemo(() => {
     const links = linksQuery.data ?? [];
     const commands = commandsQuery.data ?? [];
-    // Last EXECUTED command per device (the list comes DESC by date)
-    const lastExecuted = new Map<string, DeviceStatus>();
+    // Last RECORDED order per device (the list comes DESC by date)
+    const lastRecorded = new Map<string, DeviceStatus>();
     for (const c of commands) {
-      if (c.status === "ejecutado" && !lastExecuted.has(c.valve_id)) {
-        lastExecuted.set(c.valve_id, c.requested_status);
+      if (c.status === "orden_registrada" && !lastRecorded.has(c.valve_id)) {
+        lastRecorded.set(c.valve_id, c.requested_status);
       }
     }
     return links
-      .filter((e) => e.initialStatus != null || lastExecuted.has(e.id))
+      .filter((e) => e.initialStatus != null || lastRecorded.has(e.id))
       .map((e) => {
-        const executed = lastExecuted.get(e.id);
+        const recorded = lastRecorded.get(e.id);
         return {
           id: e.id,
           type: e.type,
-          status: (executed ?? e.initialStatus) as DeviceStatus,
-          statusSource: executed ? "comando" : "modelo",
+          status: (recorded ?? e.initialStatus) as DeviceStatus,
+          statusSource: recorded ? "comando" : "modelo",
           diameter_mm: e.diameter_mm,
           zone: e.zone,
           lon: e.lon,
@@ -234,6 +238,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     onMutate: () => {
       setErrorMessage(null);
       setImpact(null);
+      setSimulatedOrder(null);
     },
     onSuccess: (commandId) => {
       setActiveCommand(commandId);
@@ -258,6 +263,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
           setRemoteControlState("error");
         } else {
           setImpact(impactFromCommand(data));
+          setSimulatedOrder({ deviceId: data.valve_id, requestedStatus: data.requested_status });
           setRemoteControlState("completado");
         }
         queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
@@ -274,28 +280,25 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   const clear = useCallback(() => {
     setActiveCommand(null);
     setImpact(null);
+    setSimulatedOrder(null);
     setErrorMessage(null);
     setRemoteControlState("idle");
   }, []);
 
-  // ─── 5. Approve the simulated command ───
-  const applyChange = useCallback(
-    async (deviceId: string, newStatus: DeviceStatus) => {
-      if (activeCommand == null) return;
-      try {
-        await apiClient.post(`/scada/control/commands/${activeCommand}/approve`);
-        toast.success(
-          `Comando registrado: ${deviceId} → ${newStatus === "open" ? "abierto" : "cerrado"}`,
-          { description: "Telecontrol virtual: queda registrado en el gemelo, no actúa sobre equipos físicos." }
-        );
-        clear();
-        queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
-      } catch (err) {
-        fail(err, "No se pudo aprobar el comando");
-      }
+  // ─── 5. Approve the simulated order, with the password again (E0a) ───
+  // The error stays in the mutation: the dialog shows it and the simulated order is not lost.
+  const approveMutation = useMutation<{ valve_id: string; requested_status: DeviceStatus }, unknown, string>({
+    mutationFn: async (password) =>
+      (await apiClient.post(`/scada/control/commands/${activeCommand}/approve`, { password })).data,
+    onSuccess: (order) => {
+      toast.success(
+        `Orden registrada: ${order.valve_id} → ${order.requested_status === "open" ? "abierto" : "cerrado"}`,
+        { description: "Telecontrol virtual: queda registrada en el gemelo, no actúa sobre equipos físicos." }
+      );
+      clear();
     },
-    [activeCommand, clear, queryClient, fail]
-  );
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] }),
+  });
 
   // ─── 6. Cancel: rejects the command in the backend (it is audited) ───
   const cancelOperation = useCallback(async () => {
@@ -318,7 +321,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   // (e.g. "SIMULANDO" without a worker). It asks for confirmation; it is rejected and audited.
   const cancelCommand = useCallback(
     async (id: number, device: string) => {
-      if (!window.confirm(`¿Cancelar la orden de ${device}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
+      if (!window.confirm(`¿Cancelar la orden de ${device}?\n\nQuedará rechazada en el registro.`)) return;
       try {
         await apiClient.post(`/scada/control/commands/${id}/reject`, {
           reason: "Cancelada por el operador desde la lista de comandos",
@@ -333,11 +336,11 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     [queryClient, fail]
   );
 
-  // ─── 7. Revert the last executed one = new inverse command with simulation ───
+  // ─── 7. Revert the last recorded one = new inverse command with simulation ───
   const revertLast = useCallback(() => {
-    const last = (commandsQuery.data ?? []).find((c) => c.status === "ejecutado");
+    const last = (commandsQuery.data ?? []).find((c) => c.status === "orden_registrada");
     if (!last) {
-      toast.warning("No hay comandos ejecutados para revertir.");
+      toast.warning("No hay órdenes registradas para revertir.");
       return;
     }
     const inverse: DeviceStatus = last.requested_status === "open" ? "closed" : "open";
@@ -369,7 +372,13 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     setSelectedDeviceId,
 
     operateDevice: operateMutation.mutate,
-    applyChange,
+    simulatedOrder,
+    approval: {
+      approve: approveMutation.mutate,
+      isPending: approveMutation.isPending,
+      error: approveMutation.error,
+      reset: approveMutation.reset,
+    },
     revertLast,
     cancelOperation,
     cancelCommand,

@@ -4,8 +4,9 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | Secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1 y 6.3 |
-| E0i3 | Sección 6 |
+| Anterior a E0i3 | Secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1 y 7.3 |
+| E0i3 | Secciones 6 y 7, en una sola actualización |
+| E0i4 | Sección 7 |
 
 # E0i3: tareas y colas en inglés
 
@@ -230,3 +231,55 @@ git checkout <versión anterior> && $DC build && $DC up -d && $DC restart martin
 Los documentos firmados y los enlaces creados con E0i4 siguen sirviendo, porque conservan su formato y
 su dirección impresa. Un enlace de visita creado con E0i4 dice `/visit#t=…`: la versión anterior no
 conoce esa página, así que hay que cambiar `/visit` por `/visita` o generar el enlace otra vez.
+
+# E0a: registro de accesos inmutable, contraseña al aprobar y "Orden registrada"
+
+## 7. Actualizar a E0a
+
+### 7.1 Qué cambia y qué no
+
+- **El registro de accesos (`access_logs`) ya no se modifica ni se borra**, tampoco desde `psql`. Un
+  script propio que borre filas viejas falla con `registro_accesos_inmutable`. Lo único que cambia una
+  fila es borrar a la persona: `user_id` queda vacío y `username` se conserva.
+- **Cada fila queda enlazada con la anterior** por una huella. Las filas que ya existían se enlazan al
+  actualizar: la huella no dice nada de lo que les pasó antes. En la prueba, 100.000 filas tardaron 3 s.
+- **Aprobar una calibración, aprobar una orden de telecontrol y revocar un aval piden la contraseña.** Al
+  quinto error en 15 minutos se bloquean, junto con la firma, durante ese tiempo. La sesión sigue abierta.
+- **Telecontrol dice "Orden registrada"** en vez de "Ejecutado". Nunca actuó sobre equipos y sigue igual.
+
+**Un programa propio que use la API debe cambiar en el mismo momento:** esos tres `POST` exigen
+`password` (sin ella responden 422), el estado `ejecutado` de una orden es `orden_registrada` y
+`executed_at` es `recorded_at`, también en el WebSocket (`last_command`).
+
+### 7.2 Pasos
+
+Los de la sección 6.2. El servicio `init` aplica las migraciones `0021` a `0023`. La API y la interfaz se
+actualizan juntas, y quien tenga la plataforma abierta debe **recargar la página**: la pantalla anterior
+no pide la contraseña y no puede aprobar.
+
+### 7.3 Comprobar el registro de accesos
+
+```bash
+$DC exec postgres psql -U aquality_app -d aquality -c 'SELECT * FROM aq_verify_access_logs()'
+```
+
+Sin filas, la cadena coincide. Si algo se cambió, dice la posición, el `id` y qué pasó. Cada respaldo hace
+la misma revisión y anota en su manifiesto la última posición y su huella
+([guía de respaldos](GUIA_BACKUP_RESTORE.md), sección 1).
+
+**Qué demuestra y qué no.** La cadena detecta cambios; no los impide. Quien administra la base puede
+quitar los disparadores y recalcularla entera. Eso solo se nota al compararla con el manifiesto de un
+respaldo guardado en otro sitio, fuera del alcance de esa persona.
+
+### 7.4 Volver a la versión anterior
+
+Devolver primero las migraciones, con el código nuevo todavía instalado, y después el código:
+
+```bash
+$DC run --rm init alembic downgrade 0020c_mvt_english
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden dos cosas:** las huellas del registro de accesos (al volver a subir se calculan sobre las filas
+que haya entonces, y un cambio hecho mientras tanto no se nota) y la columna que dice quién aprobó cada
+orden, aunque el registro de accesos lo conserva. Las filas del registro y las órdenes no se pierden.

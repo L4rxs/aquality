@@ -39,6 +39,7 @@ from api.services import (
 )
 from api.services.audit import projects
 
+PASSWORD = "ClaveF10a-123"
 ROOT = Path(__file__).resolve().parents[1]
 ROUTERS = ROOT / "src" / "api" / "routers"
 
@@ -73,7 +74,7 @@ def user(db) -> dict[str, Any]:
         INSERT INTO users (username, email, hashed_password, full_name, role_id, is_active)
         VALUES (:u, :e, :h, 'Prueba F10a', :r, TRUE) RETURNING id
     """),
-        {"u": name, "e": f"{name}@prueba.local", "h": hash_password("ClaveF10a-123"), "r": role},
+        {"u": name, "e": f"{name}@prueba.local", "h": hash_password(PASSWORD), "r": role},
     ).scalar()
     db.commit()
     yield {"id": uid, "username": name, "email": f"{name}@prueba.local", "role_id": role}
@@ -82,9 +83,9 @@ def user(db) -> dict[str, Any]:
             ("scada_commands", "user_id"),
             ("scenarios", "created_by"),
             ("alerts", "created_by"),
-            ("access_logs", "user_id"),
         ):
             s.execute(text(f"DELETE FROM {table} WHERE {col} = :u"), {"u": uid})
+        # Its rows of access_logs stay, with user_id in NULL (E0a)
         s.execute(text("DELETE FROM users WHERE id = :u"), {"u": uid})
         s.commit()
     for key in sessions.redis_client().scan_iter("aq:login:fallos:*"):
@@ -330,7 +331,7 @@ class TestCalibrationService:
 
     def test_approving_an_unknown_one_answers_the_approval_code(self, db, user) -> None:
         with pytest.raises(DomainError) as exc:
-            calibration.approve(db, 999999999, user, False, None)
+            calibration.approve(db, 999999999, user, False, None, PASSWORD)
         assert exc.value.status == 404
 
 
@@ -369,17 +370,20 @@ class TestRemoteControlService:
         assert any(c["id"] == cid for c in remote_control.list_items(db, "cerete", None, 100))
 
         with pytest.raises(DomainError) as exc:
-            remote_control.approve(db, cid, user)
+            remote_control.approve(db, cid, user, PASSWORD)
         assert exc.value.status == 400 and exc.value.extra["error_code"] == "SCADA_INVALID_STATE"
 
         db.execute(text("UPDATE scada_commands SET status = 'simulacion_exitosa' WHERE id = :i"), {"i": cid})
         db.commit()
-        assert remote_control.approve(db, cid, user) == {
+        assert remote_control.approve(db, cid, user, PASSWORD) == {
             "command_id": cid,
             "valve_id": "VALVULA_F10A",
             "requested_status": "closed",
         }
-        assert remote_control.get(db, cid)["status"] == "ejecutado"
+        order = remote_control.get(db, cid)
+        assert order["status"] == "orden_registrada" and order["recorded_at"]
+        approver = db.execute(text("SELECT approved_by FROM scada_commands WHERE id = :i"), {"i": cid}).scalar()
+        assert approver == user["id"]
         with pytest.raises(DomainError) as exc:
             remote_control.reject(db, cid, "Ya no aplica", user)
         assert exc.value.status == 400 and "estado final" in exc.value.detail

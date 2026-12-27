@@ -79,3 +79,24 @@ def test_simulation_history_translates_its_stored_parameters() -> None:
         row = db.execute(text("SELECT parameters FROM simulations WHERE id = :i"), {"i": sim_id}).scalar()
         assert row == stored
         db.rollback()
+
+
+def test_the_detail_of_a_restore_goes_out_in_english() -> None:
+    """E0a: the rows of a restore stay in the access log, and /auth/access-logs shows them."""
+    counts = {"tareas_async": 2, "auditoria_corridas": 1, "calibraciones": 0, "escenarios": 0}
+    assert to_api({"respaldo": "aquality_x", "cerradas": counts}) == {
+        "backup": "aquality_x",
+        "closed": {"async_tasks": 2, "audit_runs": 1, "calibrations": 0, "scenarios": 0},
+    }
+    detail = {
+        "respaldo": "aquality_x",
+        "fecha_respaldo": None,
+        "ultimo_id_antes": {"auditoria_corridas": 7, "reportes_generados": 3},
+        "secuencias_avanzadas": {"public.audit_runs_id_seq": 7},
+    }
+    assert to_api(detail) == {
+        "backup": "aquality_x",
+        "backup_date": None,
+        "last_id_before": {"audit_runs": 7, "generated_reports": 3},
+        "advanced_sequences": {"public.audit_runs_id_seq": 7},
+    }

@@ -5,6 +5,7 @@ Este módulo proporciona una interfaz gráfica para interactuar con las válvula
 
 ## Componentes Incluidos
 - `ControlPanel.tsx`: Contenedor principal de activos y registro de cambios operacionales.
+- `ApproveOrderDialog.tsx`: Aprobación de una orden simulada, con la contraseña de nuevo. La orden solo se registra: no actúa sobre equipos.
 - `DeviceList.tsx`: Tabla ordenada por estado y tipo de dispositivo (válvulas, bombas) con indicadores dinámicos.
 - `ValveControl.tsx`: Interruptor de palanca e indicadores de flujo de agua animados para simular e inspeccionar el comportamiento del activo.
 

@@ -115,6 +115,7 @@ test("F27b · el ingeniero revoca su aval con motivo y las reglas vuelven a qued
   const item = ing.getByTestId(`aval-${endorsement.id}`);
   await expect(item).toContainText("vigente");
   await item.getByLabel("Motivo de la revocación del aval").fill("Prueba E2E: revisión ficticia de una regla");
+  await item.getByLabel(/Contraseña \(reautenticación/).fill(ING.key);
   await item.getByRole("button", { name: "Revocar aval" }).click();
   await expect(item).toContainText("revocado: Prueba E2E: revisión ficticia de una regla");
   const after = await (await ing.request.get(`${API}/api/v1/signatures/rules/endorsement`)).json();

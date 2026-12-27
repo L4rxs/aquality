@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import type { Execution, JustifiedException, ImpactOnExisting, ImpactUser } from "@/hooks/useAudits";
 import { useJustifiedException } from "@/hooks/useAudits";
-import { describeApiError } from "@/lib/api/errors";
+import ReauthenticationField from "@/components/auth/ReauthenticationField";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
 // F24c (D-M2-5): incremental impact of the project on the existing users and justified exception by
@@ -219,8 +219,7 @@ export function ExceptionForm({ pid, run }: { pid: number; run: Execution }) {
         <textarea id="exc-justificacion" className={field} rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} />
         <label className="text-[13px] font-semibold text-fg-muted" htmlFor="exc-mitigacion">Medidas de mitigación (obligatorias)</label>
         <textarea id="exc-mitigacion" className={field} rows={3} value={mitigation} onChange={(e) => setMitigation(e.target.value)} />
-        <label className="text-[13px] font-semibold text-fg-muted" htmlFor="exc-password">Su contraseña</label>
-        <input id="exc-password" type="password" autoComplete="current-password" className={`${field} h-11`} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <ReauthenticationField id="exc-password" action="emitir la excepción" value={password} onChange={setPassword} error={issue.error} />
         <button
           type="submit"
           disabled={!ready || issue.isPending}
@@ -228,9 +227,6 @@ export function ExceptionForm({ pid, run }: { pid: number; run: Execution }) {
         >
           Emitir excepción justificada
         </button>
-        {issue.error != null && (
-          <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 font-bold text-surface-base">■ {describeApiError(issue.error)}</p>
-        )}
       </form>
     </details>
   );

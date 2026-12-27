@@ -301,13 +301,7 @@ class TestAfterRestore:
             db.rollback()
             db.execute(text("DELETE FROM async_tasks WHERE id IN (:a, :b)"), {"a": my_row, "b": foreign_row})
             db.execute(text("DELETE FROM calibrations WHERE id = :c"), {"c": cal})
-            db.execute(
-                text(
-                    "DELETE FROM access_logs WHERE action = 'restauracion_respaldo' "
-                    "AND resource = 'aquality_20261123T020000Z'"
-                )
-            )
-            db.commit()
+            db.commit()  # the log keeps the fictitious restore: its rows are immutable (E0a)
 
 
 # ─── F11: object storage and sequences ───────────────────────────────────────
@@ -409,15 +403,7 @@ class TestRestoredFrom:
             assert det["ultimo_id_antes"] == {"auditoria_corridas": 77, "reportes_generados": 12}
             assert det["fecha_respaldo"].startswith("2026-12-01T03:00:00")
         finally:
-            db.rollback()
-            db.execute(
-                text(
-                    "DELETE FROM access_logs WHERE resource = :r "
-                    "AND action IN ('restaurado_desde', 'restauracion_respaldo')"
-                ),
-                {"r": name},
-            )
-            db.commit()
+            db.rollback()  # the log keeps the fictitious restore: its rows are immutable (E0a)
 
 
 class TestReviewStorageF27b:

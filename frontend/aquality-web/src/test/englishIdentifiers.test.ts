@@ -18,9 +18,9 @@ const STORED_VALUES = (
   "advertencia alerta alto anulado aprobado auditoria bajo bajo_minimo bomba calibrado_facturacion " +
   "calibrado_solo_facturacion caudal cierre cloro cloro_alto cloro_bajo con_caida confianza " +
   "criterio_operativo criterio_tecnico demanda_anomala desconocido despreciable " +
-  "desviacion_telemetria dictamen_auditoria diseno edad_alta ejecutado ejecutando empalme " +
+  "desviacion_telemetria dictamen_auditoria diseno edad_alta ejecutando empalme " +
   "empeora_bajo_minimo estatico firmado fuente gerencia ia_sobre_simulacion ia_telemetria incendio " +
-  "incumple ingeniero medio menor normativa operacion operador patron_atipico pendiente_aprobacion " +
+  "incumple ingeniero medio menor normativa operacion operador orden_registrada patron_atipico pendiente_aprobacion " +
   "pendiente_firma pendiente_simulacion pendiente_validacion presion presion_alta presion_baja " +
   "rechazado reporte_regulatorio requiere_revision rotura_probable significativa simulacion " +
   "simulacion_exitosa simulacion_fallida simulado sin_cambio sin_conexion sin_servicio telemetria " +

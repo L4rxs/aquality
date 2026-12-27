@@ -3,6 +3,7 @@
 
 import React, { useState } from "react";
 import { toast } from "sonner";
+import ReauthenticationField from "@/components/auth/ReauthenticationField";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime } from "@/lib/format";
 import {
@@ -36,12 +37,7 @@ function Sign({ doc, statement, canSign }: { doc: Document; statement: string; c
         <input type="checkbox" className="mt-1 h-5 w-5" checked={accepts} onChange={(e) => setAccepts(e.target.checked)} />
         <span><b>Declaración de responsabilidad:</b> {statement}</span>
       </label>
-      <div>
-        <label htmlFor={`clave-${doc.id}`} className={tag}>Contraseña (reautenticación para firmar)</label>
-        <input id={`clave-${doc.id}`} type="password" autoComplete="current-password" className={field}
-          value={password} onChange={(e) => setPassword(e.target.value)} />
-      </div>
-      {sign.error != null && <p role="alert" className="rounded-md bg-status-alarm px-3 py-2 text-[13px] font-bold text-surface-base">■ {describeApiError(sign.error)}</p>}
+      <ReauthenticationField id={`clave-${doc.id}`} action="firmar" value={password} onChange={setPassword} error={sign.error} />
       <button type="submit" className={primaryButton} disabled={!accepts || !password || sign.isPending}>Firmar documento</button>
     </form>
   );

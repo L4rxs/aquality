@@ -19,8 +19,10 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | Hoy | En inglés |
 | --- | --- |
 | `alertas` | `alerts` |
+| `aq_access_log_head` | sin cambio |
 | `aq_nombres_red_f13` | sin cambio |
 | `aq_renombres_f13` | sin cambio |
+| `aq_rls_permissions` | sin cambio |
 | `aq_schema_renames_0020b` | sin cambio |
 | `auditoria_corridas` | `audit_runs` |
 | `auditoria_hallazgos` | `audit_findings` |
@@ -445,12 +447,15 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`anomaly_score`, `assigned_at`, `bounding_box`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `k1`, `k2`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `pipe_id`, `plan_id`, `project_id`, `reading_interval_min`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `undo`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
+`anomaly_score`, `assigned_at`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `permissions`, `pipe_id`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `row_fingerprint`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `table_name`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `undo`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
 
 ## Funciones
 
 | Hoy | En inglés |
 | --- | --- |
+| `access_logs_chain` | sin cambio |
+| `access_logs_immutable` | sin cambio |
+| `aq_access_log_fingerprint` | sin cambio |
 | `aq_asegurar_particion_mes` | `aq_ensure_month_partition` |
 | `aq_codigos_red_ocupados` | `aq_taken_network_codes` |
 | `aq_completar_organizacion` | `aq_fill_organization` |
@@ -462,6 +467,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `aq_retener_particiones` | `aq_retain_partitions` |
 | `aq_usuario_actual` | `aq_current_user` |
 | `aq_usuario_limitado` | `aq_restricted_user` |
+| `aq_verify_access_logs` | sin cambio |
 | `avales_reglas_inmutable` | `rule_endorsements_immutable` |
 | `documentos_firmados_inmutable` | `signed_documents_immutable` |
 | `modelos_version_inmutable` | `model_versions_immutable` |
@@ -527,7 +533,11 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 | `app.cuenta_servicio_id` | `app.service_account_id` |
 | `app.reautenticacion` | `app.reauthenticated` |
 | `app.agente_ejecucion` | `app.agent_execution` |
-| `0022_bitacora_encadenada` | `0022_chained_access_log` |
+| `0021_bitacora_inmutable`, `0022_bitacora_encadenada`, `0023_orden_registrada` | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` |
+| `aq_permisos_rls` (`tabla`, `permisos`, `motivo`) | `aq_rls_permissions` (`table_name`, `permissions`, `reason`) |
+| `cadena_pos`, `hash_anterior`, `hash_fila` | `chain_position`, `previous_fingerprint`, `row_fingerprint` |
+| `aq_hash_bitacora`, `aq_verificar_bitacora` | `aq_access_log_fingerprint`, `aq_verify_access_logs` |
+| `registrada_en` | `recorded_at` |
 | `/teselas`, `/analitica`, `/herramientas`, `/asistente` | `tiles`, `analytics`, `tools`, `assistant` |
 | `/borradores`, `/normas`, `/ordenes-trabajo`, `/cuentas-servicio` | `drafts`, `regulations`, `work-orders`, `service-accounts` |
 

@@ -228,7 +228,8 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
     assert mig.migrate_schema(restored) == "versionada"
     engine = build_engine(restored)
     with engine.begin() as conn:
-        assert _contents(conn) == rows
+        found = _contents(conn)
+        assert {table: found.get(table) for table in rows} == rows  # later revisions add tables of their own
         # The replaced database was still in Spanish: no number it gave may be used again
         before = {"secuencias": {"public.auditoria_corridas_id_seq": 77, "public.reportes_generados_id_seq": 9500}}
         advanced = backup.advance_sequences(conn, before)

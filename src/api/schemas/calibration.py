@@ -33,6 +33,10 @@ class CalibrationSummary(BaseModel):
 class ApproveRequest(BaseModel):
     """Aprobación manual del candidato calibrado."""
 
+    password: str = Field(
+        ..., min_length=1, max_length=200, description="E0a: contraseña de quien aprueba, pedida de nuevo"
+    )
+
     confirm_without_validation: bool = Field(
         False,
         description=(

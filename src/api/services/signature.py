@@ -67,6 +67,7 @@ def statement(kind: str) -> str:
 
 MAX_REAUTHENTICATION_FAILURES = 5
 FAILURE_WINDOW_S = 15 * 60
+REAUTHENTICATION_LOCKED = "Demasiados intentos con contraseña incorrecta: espere 15 minutos"
 
 
 # F11: the PDFs go to the object storage; the signed ones with an object lock (immutable in the storage too, not only
@@ -293,23 +294,27 @@ def _failures_key(user_id: int) -> str:
     return f"aq:firma:fallos:{user_id}"
 
 
-def reauthenticate(db: Session, user_id: int, password: str) -> None:
-    """Checks the signer's password again; 403 if it does not match and 429 after 5 failures in 15 min.
+def reauthenticate(db: Session, user_id: int, password: str, action: str = "la firma") -> None:
+    """Checks the user's password again before a sensitive action (``action`` names it in the message).
 
-    403 and not 401: the session is still valid; a 401 would make the client take it as expired.
+    403 if it does not match; the fifth failure in 15 min answers 429 and locks every action that asks
+    for the password, since they share the counter. 403 and not 401: the session is still valid; a 401
+    would make the client take it as expired.
     """
     from api.core.sessions import redis_client
 
     cli = redis_client()
     key = _failures_key(user_id)
     if int(cli.get(key) or 0) >= MAX_REAUTHENTICATION_FAILURES:
-        raise DomainError(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
+        raise DomainError(429, REAUTHENTICATION_LOCKED)
     h = db.execute(text("SELECT hashed_password FROM users WHERE id = :u"), {"u": user_id}).scalar()
     if not h or not verify_password(password, h):
         n = cli.incr(key)
         if n == 1:
             cli.expire(key, FAILURE_WINDOW_S)
-        raise DomainError(403, "Contraseña incorrecta: no se registró la firma")
+        if n >= MAX_REAUTHENTICATION_FAILURES:
+            raise DomainError(429, REAUTHENTICATION_LOCKED)
+        raise DomainError(403, f"Contraseña incorrecta: no se registró {action}")
     cli.delete(key)
 
 
