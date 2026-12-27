@@ -342,7 +342,8 @@ Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016
 - **Almacén:** los objetos anteriores a F13 se quedan con su clave (`modelos/…`, `auditoria/…`, `reportes/…`) y pertenecen a la organización inicial. Los nuevos van bajo `org/<id>/…`. `revisar-almacen` y el manifiesto los tratan igual.
 - **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
 - **Volver atrás:** las dos revisiones tienen `downgrade` que devuelve los nombres anteriores, los nombres de red originales y las columnas, sin perder filas (`alembic downgrade 0014_gestion_usuarios`). Antes de hacerlo, saque un respaldo. Una instalación con **más de una organización** pierde la separación al volver atrás.
-- **Grafana** lee la base con su propio usuario de solo lectura y ve todas las organizaciones: es del operador de la instalación, no de los clientes.
+- **Grafana** lee la base con su propio rol de solo lectura, `grafana_bi` (desde E0c), y ve todas las organizaciones: es del operador de la instalación, no de los clientes. También es un rol del servidor: `restore.sh` lo crea antes de restaurar, y el `init` le da los permisos y la contraseña de `GRAFANA_BI_PASSWORD`. Si restaura a mano, cree también este rol antes: `CREATE ROLE grafana_bi NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;`
+- **Las vistas de reportes** (`mv_*`) van en el respaldo y el `init` las vuelve a calcular al terminar. Las **claves `aqs_`** siguen sirviendo después de restaurar, porque la base guarda su huella. Una clave **revocada después** del respaldo vuelve a quedar vigente: revóquela otra vez.
 
 ---
 

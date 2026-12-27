@@ -4,13 +4,15 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1 y 8.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7 y 8, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7 y 8, en una sola actualización |
-| E0a | Sección 8 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1 y 9.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8 y 9, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8 y 9, en una sola actualización |
+| E0a | Secciones 8 y 9, en una sola actualización |
+| E0b | Sección 9 |
 
 **Para cualquier versión anterior a E0b:** agregue `REDIS_PASSWORD` al `.env` antes de actualizar el código
-(sección 8.2, paso 2). Sin ella, `docker compose` se detiene con un mensaje y no toca nada. Desde E0b
+(sección 8.2, paso 2), y `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2). Si falta alguna,
+`docker compose` se detiene con un mensaje y no toca nada. Desde E0b
 tampoco existe el servicio `martin`: donde una sección anterior dice `restart martin caddy`, use
 `restart caddy`.
 
@@ -375,3 +377,89 @@ No hay migraciones que devolver. La versión anterior no usa `REDIS_PASSWORD`; p
 ```bash
 git checkout <versión anterior> && $DC build && $DC up -d && $DC restart caddy
 ```
+
+# E0c: claves para otros sistemas y reportes de Grafana
+
+## 9. Actualizar a E0c
+
+### 9.1 Qué cambia y qué no
+
+- **Grafana entra a la base con su propio rol, `grafana_bi`.** Es una variable nueva y obligatoria del `.env`,
+  `GRAFANA_BI_PASSWORD`, aunque no use Grafana. Si falta, **ningún** comando de `docker compose` corre: dice
+  qué agregar y no toca los contenedores. El respaldo programado también se detiene con ese mensaje.
+- **Los tableros de la carpeta de reportes ya muestran datos.** Leen seis vistas que se recalculan cada hora, al
+  minuto 30, y en cada arranque. Donde no hay datos dicen "Sin datos". Una consulta de más de 5 segundos se corta.
+- **Un `admin` puede crear claves para que otro sistema envíe telemetría** (Usuarios → Claves para otros
+  sistemas). Nada cambia para quien ya la envía con un usuario.
+- **Migraciones:** `0024_service_accounts` y `0025_bi_views`. No tocan las tablas ni las filas que ya existen. No cambian las sesiones, los documentos ni los respaldos anteriores.
+
+**Si editó una fuente de datos o un tablero de Aquality dentro de Grafana**, ese cambio se reemplaza: se cargan
+desde el repositorio. Los tableros que haya creado aparte se conservan; si usan una tabla que `grafana_bi` no
+puede leer, dirán `permission denied`. La lista de lo que lee está en `aq_grant_bi()` (`0025_bi_views`).
+
+### 9.2 Pasos
+
+```bash
+cd /opt/aquality
+DC="docker compose -f docker-compose.prod.yml"
+
+# 1. Respaldo con la versión que está instalada
+scripts/respaldo.sh
+
+# 2. Contraseña del rol de Grafana en el .env: 16 caracteres o más y distinta de POSTGRES_PASSWORD
+grep -q '^GRAFANA_BI_PASSWORD=' .env || printf '\nGRAFANA_BI_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+
+# 3. Código e imágenes nuevas. La plataforma anterior sigue atendiendo mientras tanto
+git pull && $DC build                  # o `$DC pull`
+
+# 4. Arrancar todo. El servicio `init` aplica las migraciones, le pone la contraseña al rol y calcula las vistas
+$DC up -d                              # con IA: $DC --profile ml up -d
+
+# 5. Humo completo
+BASE_URL=https://localhost HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+Las colas no hay que vaciarlas. Quien tenga la plataforma abierta debe recargar la página para ver la sección nueva.
+
+**Con PostgreSQL administrado** (RDS, Azure), el usuario de `POSTGRES_USER` necesita permiso para crear roles
+(`CREATEROLE`), como ya lo pedía `aquality_rls`.
+
+### 9.3 Comprobar
+
+```bash
+# Ninguna fila con error y la hora del último refresco
+$DC logs init | grep -iE 'vistas|grafana'
+
+# grafana_bi puede entrar, tiene el límite de 5 s y no puede leer usuarios
+$DC exec postgres psql -U aquality_app -d aquality -c \
+  "SELECT rolcanlogin, rolconfig, has_table_privilege('grafana_bi', 'users', 'SELECT') AS lee_usuarios
+     FROM pg_roles WHERE rolname = 'grafana_bi'"
+```
+
+Debe decir `t`, `statement_timeout=5s` y `f`. En Grafana, los tableros abren sin `permission denied`.
+
+**Para cambiar la contraseña de Grafana:** ponga otra en `GRAFANA_BI_PASSWORD` y corra `$DC up -d init grafana`.
+
+### 9.4 Conectar otro sistema
+
+1. Usuarios → Claves para otros sistemas. Escriba el nombre del sistema, elija la vigencia y confirme con su contraseña.
+2. Copie la clave en ese momento: no se vuelve a mostrar.
+3. El otro sistema la envía en la cabecera `Authorization: Bearer aqs_…` a `POST /api/v1/telemetry/ingestion`.
+
+Si la clave se filtra, revóquela ahí mismo: deja de servir de inmediato. Veinte claves equivocadas en 15 minutos
+bloquean esa IP durante ese tiempo, también para los demás sistemas que salgan por ella. Las sesiones de las
+personas no se afectan.
+
+### 9.5 Volver a la versión anterior
+
+Devolver primero las migraciones, con el código nuevo todavía instalado, y después el código:
+
+```bash
+$DC run --rm init alembic downgrade 0023_recorded_order
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden las claves creadas:** los sistemas que las usaban dejan de enviar datos y, al volver a E0c, hay que
+crear otras. No se pierde ninguna lectura ni ninguna fila de las tablas que ya existían. El rol `grafana_bi`
+queda en el servidor sin permisos; Grafana vuelve a entrar con el usuario de la aplicación y los tableros de
+reportes vuelven a quedar vacíos, como antes. `GRAFANA_BI_PASSWORD` puede quedarse en el `.env`.

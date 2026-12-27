@@ -107,8 +107,8 @@ La última migración en `f9e802d` es `0020_presion_baja_alarma`. La guía numer
 | `0021` | `0021_immutable_access_log` | E0 | `G-E0-05`, `G-E0-21` |
 | `0022` | `0022_chained_access_log` | E0 | `G-E0-05`, `G-E0-21` |
 | `0023` | `0023_recorded_order` | E0 | `G-E0-05`, `G-E0-23` |
-| `0024` | `0024_cuentas_servicio` | E0 | `G-E0-05`, `G-E0-26` |
-| `0025` | `0025_vistas_bi` | E0 | `G-E0-05`, `G-E0-28` |
+| `0024` | `0024_service_accounts` | E0 | `G-E0-05`, `G-E0-26` |
+| `0025` | `0025_bi_views` | E0 | `G-E0-05`, `G-E0-28` |
 | `0026` | `0026_e1_pronostico` | E1 | `G-E1-05` |
 | `0027` | `0027_e1_deteccion_mnf` | E1 | `G-E1-05` |
 | `0028` | `0028_e1_rugosidad` | E1 | `G-E1-05` |
