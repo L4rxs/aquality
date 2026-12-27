@@ -287,9 +287,9 @@ fases:
     depends_on: ["E0i4"]
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#2", "G-HAL-04#3"]
-    migraciones: ["0021_bitacora_inmutable", "0022_bitacora_encadenada", "0023_orden_registrada"]
-    estado: "pendiente"
-    pr: null
+    migraciones: ["0021_immutable_access_log", "0022_chained_access_log", "0023_recorded_order"]
+    estado: "en curso"
+    pr: 30
     r_ids: ["R-ETA-00", "R-EST-03.01", "R-EST-03.02", "R-EST-03.03", "R-AUT-02.02", "R-AUT-02.03", "R-AUT-02.04", "R-PRI-02"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-20"
@@ -300,7 +300,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-40..41"
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-05..08"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_reautenticacion.py tests/test_e0_bitacora.py tests/test_e0_telecontrol_texto.py tests/test_e0_revisiones.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0a_reauthentication.py tests/test_e0a_access_log.py tests/test_e0a_remote_control_text.py tests/test_e0a_revisions.py -q pasa"
       - "PYTHONPATH=src:. alembic downgrade 0020c_mvt_english && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "rg -n 'ejecutad' en telecontrol frontend vacío y npm run lint && npm run build && npm run test verde"
       - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
