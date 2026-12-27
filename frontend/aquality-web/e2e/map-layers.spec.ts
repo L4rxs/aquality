@@ -235,6 +235,61 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     }
   });
 
+  test("18e. /scenarios: cada nodo de la capa delta en su ubicación real y con sus datos", async ({ page }) => {
+    test.setTimeout(240_000);
+    await prepareBaseMap(page);
+    await login(page, "/scenarios");
+    const networks = await api<Network[]>(page, "/networks/");
+    const network = networks.find((r) => r.code === "cerete");
+    test.skip(!network, "El backend no tiene la red cerete");
+    const nodes = await api<{ features: Array<{ geometry: { coordinates: [number, number] }; properties: { id: string; type: string } }> }>(
+      page, `/network-elements/nodes?network_id=${network!.id}&limit=500`
+    );
+    const junction = nodes.features.find((f) => f.properties.type === "junction")!;
+    const { id } = await api<{ id: number }>(page, "/scenarios", {
+      method: "POST",
+      data: {
+        name: "E2E capa delta", network_code: "cerete",
+        changes: [{ type: "agregar_demanda", element_id: junction.properties.id, parameters: { demand_ls: 5 } }],
+      },
+    });
+    try {
+      await api(page, `/scenarios/${id}/simulate`, { method: "POST" });
+      type Result = { node_id: string; lat: number | null; lon: number | null; elevation: number | null };
+      let results: Result[] = [];
+      await expect(async () => {
+        const d = await api<{ status: string; results: Result[] | null }>(page, `/scenarios/${id}`);
+        expect(d.status).toBe("completado");
+        results = d.results ?? [];
+      }).toPass({ timeout: 120_000 });
+
+      await page.evaluate(([n, e]) => {
+        sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: n }, version: 0 }));
+        sessionStorage.setItem("aq-scenario-store", JSON.stringify({ state: { activeScenarioId: e }, version: 0 }));
+      }, [network!.id, id]);
+      await page.reload();
+      await waitMap(page);
+      await page.getByRole("button", { name: "Visualizar Capa Delta en Mapa" }).click();
+      const drawn = () => page.evaluate(() => {
+        const map = (window as unknown as { __aqMap: { getStyle: () => { sources: Record<string, { data?: unknown }> } } }).__aqMap;
+        const data = map.getStyle().sources["delta-nodos"]?.data as
+          { features: Array<{ properties: { id: string }; geometry: { coordinates: [number, number] } }> } | undefined;
+        return data?.features.map((f) => ({ id: f.properties.id, at: f.geometry.coordinates })) ?? [];
+      });
+      await expect.poll(async () => (await drawn()).length).toBe(results.filter((r) => r.lat !== null).length);
+      const points = await drawn();
+      expect(points.length).toBeGreaterThan(3);
+      expect(new Set(points.map((p) => p.id)).size).toBe(points.length);
+      const real = new Map(nodes.features.map((f) => [f.properties.id, f.geometry.coordinates]));
+      for (const p of points) {
+        expect(p.at[0]).toBeCloseTo(real.get(p.id)![0], 6);
+        expect(p.at[1]).toBeCloseTo(real.get(p.id)![1], 6);
+      }
+    } finally {
+      await page.request.delete(`${API}/api/v1/scenarios/${id}`);
+    }
+  });
+
   test("18c. /calibrations: nodos ajustados encima de la red", async ({ page }) => {
     test.setTimeout(300_000);
     await prepareBaseMap(page);

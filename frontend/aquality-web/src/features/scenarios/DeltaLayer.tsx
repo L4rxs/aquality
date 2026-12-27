@@ -6,20 +6,8 @@ import React, { useEffect } from "react";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import maplibregl from "maplibre-gl";
-
-// Approximate coordinates of the 9 key nodes of Cereté
-const NODE_COORDINATES: Record<string, { lat: number; lon: number }> = {
-  "N-101": { lat: 8.8852, lon: -75.7924 },
-  "N-120": { lat: 8.8890, lon: -75.7890 },
-  "N-145": { lat: 8.8820, lon: -75.7960 },
-  "N-180": { lat: 8.8805, lon: -75.7885 },
-  "N-210": { lat: 8.8920, lon: -75.7950 },
-  "N-250": { lat: 8.8860, lon: -75.7990 },
-  "N-300": { lat: 8.8950, lon: -75.7860 },
-  "N-340": { lat: 8.8780, lon: -75.7915 },
-  "N-400": { lat: 8.8905, lon: -75.7985 },
-};
+import type maplibregl from "maplibre-gl";
+import { deltaElement, deltaFeatures } from "./deltaFeatures";
 
 // GIS controller component that injects the pressure delta layers — Phase 6 (R13, R23)
 export default function DeltaLayer() {
@@ -31,23 +19,9 @@ export default function DeltaLayer() {
   useEffect(() => {
     // Define the click handler with a stable reference to comply with the typing of off() (R23)
     const handleDeltaClick = (e: maplibregl.MapLayerMouseEvent) => {
-      if (!e.features || e.features.length === 0) return;
-      const clickedFeature = e.features[0];
-      const props = clickedFeature.properties;
-
-      console.log(`[AQUALITY] Nodo Delta clickado: ${props.id}`, props);
-      
-      selectElement({
-        id: props.id,
-        type: "nodo",
-        properties: {
-          id: props.id,
-          type: "Junta (Delta Simulación)",
-          elevation: 12.4 + (props.id.charCodeAt(2) % 5) * 0.3,
-          base_demand: 1.85,
-          current_pressure: props.pressure_mwc, // Show the simulated pressure
-        },
-      });
+      const id = String(e.features?.[0]?.properties?.id ?? "");
+      const result = activeScenarioResults?.find((r) => r.node_id === id);
+      if (result) selectElement(deltaElement(result));
     };
 
     if (!mapInstance || !mapInstance.style || !activeScenarioResults || activeScenarioResults.length === 0) {
@@ -56,29 +30,8 @@ export default function DeltaLayer() {
       return;
     }
 
-    console.log("[AQUALITY] Sincronizando Capa Delta de resultados de simulación en mapa...");
-
-    // 1. Build the GeoJSON collection with the pressure results of the scenario
-    const features = activeScenarioResults.map((r) => {
-      const coords = NODE_COORDINATES[r.node_id] || { lat: 8.8842, lon: -75.7924 };
-      return {
-        type: "Feature" as const,
-        geometry: {
-          type: "Point" as const,
-          coordinates: [coords.lon, coords.lat],
-        },
-        properties: {
-          id: r.node_id,
-          pressure_delta_mwc: r.pressure_delta_mwc,
-          pressure_mwc: r.pressure_mwc,
-        },
-      };
-    });
-
-    const geojson = {
-      type: "FeatureCollection" as const,
-      features,
-    };
+    // 1. Pressure results of the scenario, each one at the real location of its node
+    const geojson = deltaFeatures(activeScenarioResults);
 
     // 2. Inject / update the GeoJSON source
     if (!mapInstance.getSource("delta-nodos")) {
@@ -128,6 +81,8 @@ export default function DeltaLayer() {
         id: "delta-nodos-circle",
         type: "circle",
         source: "delta-nodos",
+        // The worst drops are drawn on top
+        layout: { "circle-sort-key": ["*", -1, ["get", "pressure_delta_mwc"]] },
         paint: {
           "circle-radius": [
             "interpolate",
@@ -197,8 +152,6 @@ export default function DeltaLayer() {
 
       const visible = isDeltaActive && activeLayers.includes("delta");
       const value = visible ? "visible" : "none";
-
-      console.log(`[AQUALITY] Actualizando visibilidad Capa Delta: ${value}`);
 
       if (mapInstance.getLayer("delta-nodos-circle")) {
         mapInstance.setLayoutProperty("delta-nodos-circle", "visibility", value);

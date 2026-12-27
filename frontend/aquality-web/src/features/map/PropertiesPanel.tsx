@@ -155,7 +155,7 @@ export default function PropertiesPanel() {
 
         {isConsumption && pressure !== null ? (
           <RangeIndicator
-            label="Presión actual"
+            label={properties.pressure_label ? String(properties.pressure_label) : "Presión actual"}
             display={fmtNum(pressure)}
             unit="mca"
             value={pressure}
@@ -186,7 +186,7 @@ export default function PropertiesPanel() {
               <DataRow label="Elevación" value={num(properties.elevation) !== null ? `${fmtNum(num(properties.elevation)!, 2)} m` : null} />
               <DataRow label="Demanda base" value={num(properties.base_demand) !== null ? `${fmtNum(num(properties.base_demand)!, 2)} L/s` : null} />
               {!isConsumption && (
-                <DataRow label="Presión" value={pressure !== null ? `${fmtNum(pressure)} mca` : null} />
+                <DataRow label={properties.pressure_label ? String(properties.pressure_label) : "Presión"} value={pressure !== null ? `${fmtNum(pressure)} mca` : null} />
               )}
             </>
           ) : (

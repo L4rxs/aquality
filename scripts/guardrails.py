@@ -43,6 +43,11 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
         'un dato que falta saldría como 0: pase el valor tal cual, fmtNum/fmtInt escriben "Sin datos"',
     ),
     (
+        re.compile(rf"^{FRONTEND}src/(?!lib/demo/).*(?<!\.test)\.tsx?$"),
+        re.compile(r"\b(?:lat|lon|lng)\w*\s*:\s*-?\d+\.\d|\.charCodeAt\("),
+        'coordenada o dato inventado: use los del nodo y, si faltan, no lo dibuje o muestre "Sin datos"',
+    ),
+    (
         re.compile(rf"^{FRONTEND}e2e/.*\.ts$"),
         re.compile(r"""\.once\(\s*["']idle["']|\.loaded\(\)"""),
         "con la animación de flujo el mapa nunca queda en reposo y la prueba se cuelga: use waitMap()",

@@ -8,6 +8,7 @@ import { useScenarioStatus, useScenarioComparison } from "@/hooks/useSimulation"
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
+import { located } from "./deltaFeatures";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";
 import { BarChart } from "echarts/charts";
@@ -122,7 +123,7 @@ export default function ComparisonView() {
     }
 
     if (nextState) {
-      toast.success("Capa Delta de Presión activada. Mostrando semáforo de impacto geodésico.");
+      toast.success("Capa Delta de Presión activada. Cada nodo se muestra en su peor hora.");
       
       // Fly to the active network (real centre computed from its nodes)
       if (activeNetworkConfig) {
@@ -139,6 +140,9 @@ export default function ComparisonView() {
   };
 
   if (!isCompleted || !comparison) return null;
+
+  const sent = scenario.results ?? [];
+  const drawn = located(sent).length;
 
   return (
     <ModulePanel
@@ -227,6 +231,10 @@ export default function ComparisonView() {
 
         {/* Footer actions: button to show the delta layer on the map */}
         <div className="border-t border-fg/5 pt-3 select-none">
+          <p className="mb-2 text-xs text-fg-muted">
+            El mapa muestra {drawn} de {comparison.total_nodes} nodos: los de mayor caída, cada uno en su peor hora.
+            {sent.length > drawn && ` ${sent.length - drawn} no se dibujan porque no tienen coordenadas.`}
+          </p>
           <Button
             onClick={handleToggleDelta}
             className={`w-full text-xs font-semibold py-2.5 flex items-center justify-center gap-1.5  transition-all cursor-pointer ${

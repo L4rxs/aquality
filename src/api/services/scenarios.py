@@ -191,18 +191,27 @@ def _parameters(value: Any) -> dict[str, Any]:
 
 
 def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    """The 50 nodes with the worst pressure Δ and the summary with its traffic light."""
+    """
+    The 50 nodes with the worst pressure Δ, each one at its worst hour, and the summary with its
+    traffic light. There is one row per node and hour: without choosing the hour, the 50 rows were
+    the same two or three nodes repeated.
+    """
     rows = db.execute(
         text("""
             SELECT r.node_id, r.simulation_hour, r.base_pressure_mwc,
                    r.modified_pressure_mwc, r.pressure_delta_mwc,
                    r.raised_alert,
-                   ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
-            FROM scenario_results r
+                   ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon,
+                   n.type, n.elevation, n.base_demand
+            FROM (
+                SELECT DISTINCT ON (node_id) *
+                FROM scenario_results
+                WHERE scenario_id = :id
+                ORDER BY node_id, pressure_delta_mwc ASC, simulation_hour ASC
+            ) r
             JOIN scenarios e ON e.id = r.scenario_id
             LEFT JOIN nodes n ON n.network_id = e.network_id AND n.id = r.node_id
-            WHERE r.scenario_id = :id
-            ORDER BY r.pressure_delta_mwc ASC
+            ORDER BY r.pressure_delta_mwc ASC, r.node_id
             LIMIT 50
         """),
         {"id": scenario_id},
@@ -218,23 +227,34 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
             # Real coordinates of the node (null if it has no geometry)
             "lat": _f(r[6]),
             "lon": _f(r[7]),
+            # Data of the node in the network, null if missing: the map never makes them up
+            "node_type": r[8],
+            "elevation": _f(r[9]),
+            "base_demand": _f(r[10]),
         }
         for r in rows
     ]
     stats = db.execute(
         text("""
+            -- Each node counts once, so the three groups add up to the total. A node that rises at
+            -- some hours and drops at others does not "improve".
             SELECT
-                COUNT(DISTINCT node_id) as total_nodes,
-                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as improved_nodes,
-                COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc <= 0) -
-                    COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as mild_nodes,
+                COUNT(*) as total_nodes,
+                COUNT(*) FILTER (WHERE NOT critical AND min_delta >= 0 AND max_delta > 0) as improved_nodes,
+                COUNT(*) FILTER (WHERE NOT critical AND NOT (min_delta >= 0 AND max_delta > 0)) as mild_nodes,
                 -- Crítico = caída de CAIDA_CRITICA_OPERACION (audit_rules), marcada al simular
-                COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as critical_nodes,
-                MIN(pressure_delta_mwc) as min_delta,
-                MAX(pressure_delta_mwc) as max_delta,
-                ROUND(AVG(pressure_delta_mwc)::numeric, 2) as mean_delta
-            FROM scenario_results
-            WHERE scenario_id = :id
+                COUNT(*) FILTER (WHERE critical) as critical_nodes,
+                MIN(min_delta) as min_delta,
+                MAX(max_delta) as max_delta,
+                ROUND((SUM(sum_delta) / NULLIF(SUM(hours), 0))::numeric, 2) as mean_delta
+            FROM (
+                SELECT node_id, COALESCE(BOOL_OR(raised_alert), FALSE) AS critical,
+                       MIN(pressure_delta_mwc) AS min_delta, MAX(pressure_delta_mwc) AS max_delta,
+                       SUM(pressure_delta_mwc) AS sum_delta, COUNT(pressure_delta_mwc) AS hours
+                FROM scenario_results
+                WHERE scenario_id = :id
+                GROUP BY node_id
+            ) n
         """),
         {"id": scenario_id},
     ).fetchone()
