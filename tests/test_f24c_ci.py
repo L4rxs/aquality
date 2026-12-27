@@ -57,36 +57,53 @@ def test_heavy_jobs_wait_for_the_light_ones_and_the_summary_sees_all():
     heavy = {n for n, j in jobs.items() if "outputs.heavy" in str(j.get("if", ""))}
     assert heavy == {"backend-tests", "e2e", "docker-validation"}
     assert all(jobs[n]["needs"] == ["python-quality"] for n in heavy)
-    assert set(jobs["ci-summary"]["needs"]) == jobs.keys() - {"ci-summary"}
+    summary = jobs["ci-summary"]
+    assert set(summary["needs"]) == jobs.keys() - {"ci-summary"}
+    # A cancelled run tested nothing: it must not leave a green summary (PR #30)
+    assert "!cancelled()" in summary["if"] and "'cancelled'" in summary["steps"][0]["run"]
 
 
-def _needs_heavy(repo: Path, event: str, draft: str, changed: str) -> bool:
+def _needs_heavy(repo: Path, event: str, draft: str, changed: str, draft_now: str | None = None) -> bool:
+    """``draft`` is what the event says; ``draft_now``, what GitHub answers (None = it does not answer)."""
+    gh = repo / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\n" + (f"echo {draft_now}\n" if draft_now else "exit 1\n"))
+    gh.chmod(0o755)
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], cwd=repo, check=True)
     (repo / changed).parent.mkdir(parents=True, exist_ok=True)
     (repo / changed).write_text("x")
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "add", changed], cwd=repo, check=True)
     subprocess.run([*git, "commit", "-q", "-m", "cambio"], cwd=repo, check=True)
     step = next(s for s in _ci()["jobs"]["python-quality"]["steps"] if s.get("id") == "scope")
-    env = {**os.environ, "GITHUB_EVENT_NAME": event, "DRAFT": draft, "GITHUB_OUTPUT": str(repo / "out")}
+    env = {
+        **os.environ,
+        "PATH": f"{gh.parent}:{os.environ['PATH']}",
+        "GITHUB_EVENT_NAME": event,
+        "DRAFT": draft,
+        "PR_API": "repos/x/y/pulls/1",
+        "GITHUB_OUTPUT": str(repo / "out"),
+    }
     subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=repo, env=env, check=True)
     return (repo / "out").read_text() == "heavy=true\n"
 
 
 @pytest.mark.parametrize(
-    ("event", "draft", "changed", "heavy"),
+    ("event", "draft", "draft_now", "changed", "heavy"),
     [
-        ("pull_request", "false", "src/a.py", True),
-        ("pull_request", "true", "src/a.py", False),
-        ("pull_request", "false", "docs/proximos-pasos/a.md", False),
-        ("pull_request", "false", "docs/operacion/a.md", True),  # a test reads that guide
-        ("push", "false", "docs/proximos-pasos/a.md", True),
-        ("workflow_dispatch", "false", "docs/proximos-pasos/a.md", True),
+        ("pull_request", "false", None, "src/a.py", True),
+        ("pull_request", "true", "true", "src/a.py", False),
+        ("pull_request", "true", "false", "src/a.py", True),  # marked ready while the event was on its way
+        ("pull_request", "true", None, "src/a.py", True),
+        ("pull_request", "false", None, "docs/proximos-pasos/a.md", False),
+        ("pull_request", "false", None, "docs/operacion/a.md", True),  # a test reads that guide
+        ("push", "false", None, "docs/proximos-pasos/a.md", True),
+        ("workflow_dispatch", "false", None, "docs/proximos-pasos/a.md", True),
     ],
 )
-def test_when_heavy_jobs_run(tmp_path, event, draft, changed, heavy):
-    assert _needs_heavy(tmp_path, event, draft, changed) is heavy
+def test_when_heavy_jobs_run(tmp_path, event, draft, draft_now, changed, heavy):
+    assert _needs_heavy(tmp_path, event, draft, changed, draft_now) is heavy
 
 
 @pytest.mark.skipif(shutil.which("gitleaks") is None, reason="requiere gitleaks")
