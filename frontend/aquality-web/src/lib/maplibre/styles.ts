@@ -7,7 +7,7 @@ import { ICON_PREFIX } from "@/lib/maplibre/hydraulicIcons";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DATA SOURCES (MVT)
-// The Martin base arrives at run time from /config.json (F1). In demo mode the browser generates
+// The base of the tiles arrives at run time from /config.json (F1). In demo mode the browser generates
 // the tiles (see lib/demo/tileProtocol.ts).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ const tileBase = (martinUrl: string) => (DEMO_MODE ? "demo:/" : absoluteUrl(mart
 // Tiles of the network: they are requested up to z14 and above it z14 is overzoomed (with extent
 // 4096, a z14 tile has ~0.6 m of resolution: more than enough for a water network). z15 and z16
 // used to be requested too: each zoom in or flight between z14 and z16 requested the whole screen
-// again, each tile with its forward_auth in Caddy. Now zooming in above z14 requests nothing.
+// again, each tile with its query in the API. Now zooming in above z14 requests nothing.
 const TILE_LIMITS = { maxzoom: 14 } as const;
 
 /** Network whose tiles are requested: its id and the version of its imported model. */
@@ -24,20 +24,20 @@ export type TiledNetwork = { id: number; version?: string | null };
 /** Without a chosen network (F13): every network of the user's organization. */
 export type TileOrganization = { organizationId: number | null; version?: string | null };
 
-/** Name of each layer in Martin (0020c). */
+/** Name of each layer in the tile functions (0020c). */
 const MVT_NAMES = { nodos: "nodes", tuberias: "pipes" } as const;
 
 /**
  * URL of the tiles of a layer (step 0A of F27).
  *
- * With a chosen network ONLY its tiles are requested (`mvt_network_*` functions of Martin) with
- * `?network=<id>&v=<version>`: Martin caches each URL apart and the version changes on each import,
- * so a freshly imported network is seen without restarting Martin. Besides, the tile brings a
+ * With a chosen network ONLY its tiles are requested (`mvt_network_*` functions of the API) with
+ * `?network=<id>&v=<version>`: each URL is cached apart and the version changes on each import,
+ * so a freshly imported network is seen at once. Besides, the tile brings a
  * single network and, below z13, only the trunk mains (less browser memory with large networks).
  *
  * Without a chosen network (F13) the tiles of every network of the user's organization are
  * requested (`?org=<id>`): the views of every network of the platform are no longer published and
- * Caddy only lets the own organization through. While the organization is unknown `org=0` is
+ * the API only answers for the own organization. While the organization is unknown `org=0` is
  * requested, which is rejected (empty map).
  */
 export function tilesUrl(
@@ -52,6 +52,14 @@ export function tilesUrl(
   }
   const org = source?.organizationId ?? 0;
   return `${tileBase(martinUrl)}/mvt_network_${MVT_NAMES[layer]}/{z}/{x}/{y}?org=${org}&v=${v}`;
+}
+
+/**
+ * The tiles need the session cookie (E0b). Behind Caddy they are on the same origin and the browser
+ * sends it by itself; in development the API is on another port and it has to be asked for.
+ */
+export function tileRequest(url: string, resourceType?: string): maplibregl.RequestParameters {
+  return resourceType === "Tile" && url.includes("/tiles/mvt_network_") ? { url, credentials: "include" } : { url };
 }
 
 type TileSource = TiledNetwork | TileOrganization | null;

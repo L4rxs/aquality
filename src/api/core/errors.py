@@ -13,6 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy.exc import DBAPIError
+
+QUERY_CANCELED = "57014"  # SQLSTATE of a statement cut by statement_timeout (E0b)
+
 
 class DomainError(Exception):
     """Broken business rule, with its HTTP code and its message for the person."""
@@ -30,3 +34,8 @@ class DomainError(Exception):
         self.detail = detail
         self.headers = headers
         self.extra: dict[str, Any] = extra
+
+
+def is_statement_timeout(exc: BaseException) -> bool:
+    """True if the database cut the statement because of its time limit (`api.core.database.limit_statements`)."""
+    return isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == QUERY_CANCELED

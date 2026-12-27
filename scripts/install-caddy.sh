@@ -76,8 +76,15 @@ mkdir -p /etc/caddy/admin
 cp caddy/admin/*.caddy /etc/caddy/admin/ 2>/dev/null || true
 # Caddy en el host: los servicios del compose se publican en 127.0.0.1
 grep -q '^API_UPSTREAM=' .env.caddy || echo 'API_UPSTREAM=localhost:8000' >> .env.caddy
-grep -q '^MARTIN_UPSTREAM=' .env.caddy || echo 'MARTIN_UPSTREAM=localhost:3100' >> .env.caddy
 grep -q '^FRONT_UPSTREAM=' .env.caddy || echo 'FRONT_UPSTREAM=localhost:3002' >> .env.caddy
+
+# E0b: la API solo cree la IP del cliente que le informa una dirección de FORWARDED_ALLOW_IPS.
+# Desde el host llega como la puerta de enlace de la red de compose, no como el Caddy del compose.
+if ! grep -q '^FORWARDED_ALLOW_IPS=.' .env 2>/dev/null; then
+    log_info "Defina FORWARDED_ALLOW_IPS en el .env con la puerta de enlace de la red de la API:"
+    log_info "  docker network inspect aquality_default -f '{{(index .IPAM.Config 0).Gateway}}'"
+    log_info "Sin eso, access_logs y el límite de intentos verán una sola IP para todos los usuarios."
+fi
 
 log_ok "Caddyfile configurado"
 

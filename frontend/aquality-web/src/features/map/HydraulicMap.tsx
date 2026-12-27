@@ -45,6 +45,7 @@ import {
   junctionsLabelsLayerSpec,
   filterOf,
   MAP_MAX_ZOOM,
+  tileRequest,
 } from "@/lib/maplibre/styles";
 
 /** Layers that depend on the visibility of the pipes (F24a: flow, valves, pumps and their labels). */
@@ -118,7 +119,7 @@ export default function HydraulicMap() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    // Demo mode: serve the synthetic network without Martin
+    // Demo mode: serve the synthetic network without the API
     if (DEMO_MODE) registerDemoTileProtocol();
 
     const map = new maplibregl.Map({
@@ -135,6 +136,7 @@ export default function HydraulicMap() {
       canvasContextAttributes: { preserveDrawingBuffer: true },
       // F27b: the attribution is drawn by MapAttribution above the panels (always visible)
       attributionControl: false,
+      transformRequest: tileRequest,
     });
 
     // Network layers (pipes and nodes), always below the results of each screen: they are inserted
@@ -151,7 +153,7 @@ export default function HydraulicMap() {
       const is = ++loadStyle;
       prepareStyle(map); // slots and ■/▲ shapes, synchronous
       registerHydraulicIcons(map); // hydraulic iconography (F24a), synchronous
-      // Martin URL of the deployment (/config.json, read once per page).
+      // Base of the tiles of the deployment (/config.json, read once per page).
       const { martinUrl } = await loadExecutionConfig();
       // Another `style.load` arrived while waiting: that one takes care of it.
       if (is !== loadStyle || !layersReady(map) || map.getSource("nodos")) return;

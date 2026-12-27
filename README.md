@@ -248,13 +248,12 @@ flowchart TB
     nav["Navegador / Cuadrilla móvil"]
 
     subgraph perimetro["Perímetro TLS (únicos puertos públicos: 80 / 443)"]
-        caddy["Caddy 2.11<br/>TLS automático · cabeceras seguras<br/>/api → API · /tiles → forward_auth · / → Frontend"]
+        caddy["Caddy 2.11<br/>TLS automático · cabeceras seguras<br/>/api → API · /tiles → API · / → Frontend"]
     end
 
     subgraph app["Capa web y mapas (red interna)"]
         front["Frontend<br/>Next.js 16 + React 19<br/>MapLibre GL · TanStack Query"]
-        api["API FastAPI<br/>Python 3.14 · uvicorn<br/>SQLAlchemy Core + psycopg 3"]
-        martin["Martin 1.16<br/>Teselas vectoriales MVT"]
+        api["API FastAPI (y teselas MVT)<br/>Python 3.14 · uvicorn<br/>SQLAlchemy Core + psycopg 3"]
     end
 
     subgraph async["Procesamiento asíncrono (sin estado)"]
@@ -272,13 +271,11 @@ flowchart TB
 
     nav --> caddy
     caddy -- "/" --> front
-    caddy -- "/api, /health" --> api
-    caddy -- "/tiles (validado por API)" --> martin
+    caddy -- "/api, /health, /tiles" --> api
 
     api --> pg
     api --> cola
     api --> obj
-    martin --> pg
 
     beat --> cola
     cola --> wsim & waud & wgen
@@ -314,10 +311,11 @@ BASE_URL=https://<dominio> HUMO_USUARIO=<admin> HUMO_PASSWORD=<clave> scripts/hu
 ```
 
 - El servicio `init` aplica las migraciones (`alembic upgrade head`), crea el administrador inicial (`ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD`) e importa y simula las redes; la API y los workers esperan a que termine correctamente.
-- Variables principales: `POSTGRES_PASSWORD`, `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y el usuario `aquality_app`.
+- Variables principales: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` (`openssl rand -hex 32`), `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y el usuario `aquality_app`.
 - Perfil opcional de IA: `docker compose -f docker-compose.prod.yml --profile ml up -d` con `ML_HABILITADO=true`.
 - **Instalaciones anteriores a E0i3** (tareas y colas en español): vaciar las colas antes de actualizar. Pasos y nombres nuevos en [`docs/operacion/GUIA_ACTUALIZACION.md`](docs/operacion/GUIA_ACTUALIZACION.md).
-- **Instalaciones anteriores a E0i4** (API, teselas y páginas en español): base, API, Martin, Caddy y frontend se actualizan juntos, y los programas propios que llamen a la API deben usar las rutas nuevas. Misma guía, sección 6.
+- **Instalaciones anteriores a E0i4** (API, teselas y páginas en español): base, API, Caddy y frontend se actualizan juntos, y los programas propios que llamen a la API deben usar las rutas nuevas. Misma guía, sección 6.
+- **Instalaciones anteriores a E0b**: agregar `REDIS_PASSWORD` al `.env` **antes** de actualizar; sin ella `docker compose` se detiene con un mensaje y no toca nada. Misma guía, sección 8.
 - **Instalaciones anteriores a F10a** (base con el nombre antiguo): ejecutar `scripts/compat_nombres.sh --aplicar` antes de actualizar. Ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md), sección 5.5.
 
 Operación diaria e incidentes: [`docs/operacion/`](docs/operacion/).
@@ -358,11 +356,7 @@ Aquality aplica un modelo de **defensa en profundidad con fronteras de confianza
 ```mermaid
 flowchart LR
     req["Solicitud HTTP / WS<br/>(Cookie httpOnly + JWT)"] --> caddy["Caddy TLS<br/>HSTS · sin Server"]
-    caddy -- "/tiles/*" --> fauth["forward_auth<br/>/api/v1/auth/tiles"]
-    fauth -- "200 OK (org/red autorizada)" --> martin["Martin MVT"]
-    fauth -- "401 / 403" --> rechazo["Bloqueado antes<br/>de tocar Martin"]
-
-    caddy -- "/api/*" --> api["FastAPI<br/>require_role + ContextVar RLS"]
+    caddy -- "/api/* y /tiles/*" --> api["FastAPI<br/>require_role + ContextVar RLS"]
     api --> pg["PostgreSQL RLS<br/>rol aquality_rls (fail-closed)<br/>set_config local por transacción"]
     api -- "cabeceras org/usuario" --> celery["Celery Worker<br/>TrackedTask restaura RLS"]
     celery --> pg
@@ -373,10 +367,10 @@ flowchart LR
 
 | Capa | Control implementado |
 |---|---|
-| **Perímetro y red** | Solo Caddy expone los puertos `80`/`443` con TLS automático y cabeceras defensivas (`HSTS`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). PostgreSQL, Valkey/Redis, Martin, SeaweedFS y workers quedan aislados en la red interna. |
+| **Perímetro y red** | Solo Caddy expone los puertos `80`/`443` con TLS automático y cabeceras defensivas (`HSTS`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). PostgreSQL, Valkey/Redis (con contraseña), SeaweedFS y workers quedan aislados en la red interna. La API solo cree la IP del cliente que le informa Caddy. |
 | **Identidad y sesiones** | Token de acceso de 30 minutos y *refresh token* rotativo en cookie `httpOnly`, revocables en Valkey/Redis. Límite de intentos de login por IP y por usuario (`429` con `Retry-After`). Usuarios de organizaciones inactivas reciben `401`. |
 | **Autorización (RBAC)** | `require_role([...])` obligatorio en todo endpoint no público, verificado por una prueba transversal sobre todas las rutas. Rutas públicas estrictamente acotadas: `/health`, `/auth/login`, `/audits/verify/{fingerprint}`, `/auditoria/verificar/{huella}` (la dirección impresa en los códigos QR) y `POST /visits/link` (solo con token vigente). `/docs`, `/redoc`, `/openapi.json` y `/access-logs` exigen rol `admin`. |
-| **Aislamiento multi-tenant (RLS)** | PostgreSQL *Row-Level Security* ([ADR 0016](docs/adr/0016-organizaciones-y-rls.md)) con rol `aquality_rls` (sin `BYPASSRLS`) y modo por defecto **`cerrado`**: si una ruta o tarea olvida fijar contexto, ve cero filas y no puede escribir. Propagación automática a Celery (`before_task_publish` / `TrackedTask`), `forward_auth` para teselas Martin y prefijos `org/<id>/` en el almacén de objetos. |
+| **Aislamiento multi-tenant (RLS)** | PostgreSQL *Row-Level Security* ([ADR 0016](docs/adr/0016-organizaciones-y-rls.md)) con rol `aquality_rls` (sin `BYPASSRLS`) y modo por defecto **`cerrado`**: si una ruta o tarea olvida fijar contexto, ve cero filas y no puede escribir. Propagación automática a Celery (`before_task_publish` / `TrackedTask`), teselas del mapa servidas por la API en ese mismo contexto ([ADR 0019](docs/adr/0019-teselas-por-la-api.md)) y prefijos `org/<id>/` en el almacén de objetos. |
 | **Integridad documental y auditoría** | Dictámenes y reportes firmados por ingeniero con matrícula COPNIA validada, reautenticación, huella SHA-256, QR público y bloqueo de retención. Bitácora `access_logs` para inicios de sesión, aprobaciones, cambios de reglas, telecontrol y enlaces de visita. |
 | **Seguridad OT/SCADA y código** | Sin escritura hacia infraestructura física OT/SCADA; `red_activa.inp` inmutable salvo aprobación humana; SQL exclusivamente parametrizado (`psycopg 3` + `text()`); respuestas de error en **RFC 9457** sin trazas internas; `gitleaks` activo en `pre-commit` y CI. |
 
@@ -419,7 +413,7 @@ frontend/
   aquality-landing/  landing heredada, en retiro
 epanet/         modelos .inp de las redes y ejemplos de auditoría
 scripts/        respaldo, restauración, simulacro, humo, compatibilidad, utilidades de servidor
-grafana/ martin/ caddy/   configuración de servicios
+grafana/ caddy/   configuración de servicios
 tests/          pytest (por fase y pruebas transversales de seguridad/RLS)
 docs/           arquitectura/, adr/, operacion/, piloto/, proximos-pasos/, horizonte/, marca/, archive/
 .agents/        skills de agentes y reglas vigentes

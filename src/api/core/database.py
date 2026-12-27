@@ -13,6 +13,7 @@ How to get a session:
 - **Services (`api/services/`):** receive the session as a parameter; they never open it.
 - **Celery tasks, commands and processes without an HTTP request:** the shared context
   manager `task_session`, which commits on a clean exit and rolls back on an exception.
+- **Query time limit (E0b):** `limit_statements`, called only by the API process.
 - **Organization context (F13):** every transaction sets the RLS mode (`api.core.rls`);
   `system_session` is the only way around it.
 - **Bulk loads:** `api.core.bulk_copy` (psycopg 3's binary ``COPY``) on the same session,
@@ -25,9 +26,10 @@ import logging
 import os
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from dotenv import load_dotenv
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -59,6 +61,28 @@ engine: Engine = build_engine(
 rls.install(engine)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
+
+
+def limit_statements(milliseconds: int, target: Engine = engine) -> None:
+    """
+    Cuts every statement of the new connections that takes longer than ``milliseconds`` (0 = no limit).
+
+    It goes in the options of each connection: ``ALTER ROLE aquality_rls SET statement_timeout`` has
+    no effect with ``set_config('role')``, which is how the RLS role is set. The API process calls
+    it when it starts; workers, ``init``, migrations and backups do not, even when they run inside
+    the ``api`` container. An operation that legitimately needs longer raises its own limit with
+    ``SET LOCAL statement_timeout`` in its transaction.
+    """
+    if milliseconds <= 0:
+        return
+
+    limit = f"-c statement_timeout={milliseconds}"
+
+    @event.listens_for(target, "do_connect")
+    def _set_limit(_dialect: Any, _record: Any, _args: Any, params: dict[str, Any]) -> None:
+        # SQLAlchemy passes the same dictionary for every connection: it is added only once
+        if limit not in params.get("options", ""):
+            params["options"] = f"{params.get('options', '')} {limit}".strip()
 
 
 def get_db() -> Generator[Session]:

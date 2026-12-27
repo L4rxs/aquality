@@ -55,7 +55,7 @@ ni una nube atada a un proveedor.
 ## Capabilities & Constraints
 ### Módulos
 1. **Resumen** (`/overview`): estado de la plataforma y de las redes.
-2. **Mapa** (`/map`): red con teselas de Martin, presión y confianza N0–N3 por nodo,
+2. **Mapa** (`/map`): red con teselas vectoriales, presión y confianza N0–N3 por nodo,
    alertas de presión de la misma fuente que el panel.
 3. **Análisis de cierre** (`/watermain`): válvulas de aislamiento en la topología real,
    simulación base y con el cierre en el backend (WNTR) sobre todos los nodos.
@@ -78,8 +78,8 @@ ni una nube atada a un proveedor.
 ### Restricciones técnicas
 - Todo cálculo hidráulico en el backend (WNTR/EPANET 2.2, tareas Celery con colas
   separadas). El navegador no simula.
-- PostgreSQL + PostGIS, esquema solo por Alembic; teselas MVT con Martin detrás de la
-  sesión (Caddy `forward_auth`).
+- PostgreSQL + PostGIS, esquema solo por Alembic; teselas MVT servidas por la API
+  con la sesión y la RLS del usuario (ADR 0019).
 - `red_activa.inp` solo cambia por una aprobación humana registrada.
 - Sin datos se muestra "Sin datos", nunca 0 ni un valor de ejemplo; una estimación se
   rotula como estimación.

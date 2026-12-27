@@ -52,8 +52,9 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 #### B. Perímetro de red y proxy inverso (Caddy)
 
 - En producción (`docker-compose.prod.yml`), **solo Caddy expone los puertos 80 y 443** con TLS automático (Let's Encrypt) y cabeceras defensivas (`Strict-Transport-Security`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, eliminación de cabecera `Server`).
-- PostgreSQL, Valkey/Redis, Martin, SeaweedFS y los workers permanecen exclusivamente en la red interna de contenedores (sin exposición directa al exterior).
-- Las teselas vectoriales de Martin (`/tiles/*`) no se exponen de forma abierta: Caddy valida cada solicitud con `forward_auth` contra `/api/v1/auth/tiles`, verificando sesión activa y pertenencia de la red/organización solicitada antes de reenviar la petición a Martin.
+- PostgreSQL, Valkey/Redis, SeaweedFS y los workers permanecen exclusivamente en la red interna de contenedores (sin exposición directa al exterior). Valkey exige además contraseña (`REDIS_PASSWORD`).
+- Las teselas del mapa (`/tiles/*`) las sirve la API con la sesión del usuario ([ADR 0019](docs/adr/0019-teselas-por-la-api.md)): comprueba que la red u organización pedida sea suya y, aparte, la consulta corre con la RLS de su organización; si fallara la primera comprobación, la tesela saldría vacía.
+- La API solo acepta la IP del cliente que le informa Caddy (`FORWARDED_ALLOW_IPS`): un `X-Forwarded-For` escrito por el cliente no cambia la registrada en `access_logs`.
 
 #### C. Identidad, sesiones y control de acceso por rol (RBAC)
 
@@ -81,7 +82,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 ### 2.3 Reglas uniformes de superficies de entrada
 
 1. **Autorización obligatoria en toda superficie que cruza frontera.** Solo son públicas las rutas explícitamente declaradas: `/health`, `/auth/login`, `/audits/verify/{fingerprint}` y `/auditoria/verificar/{huella}` (verificación de autenticidad por huella; la segunda es la dirección impresa en los códigos QR) y `POST /visits/link` (exclusivamente con un token vigente de un plan de visita).
-2. **Fallar cerrado por defecto.** Tanto RLS (`CERRADO`) como `forward_auth` en Caddy y las validaciones de archivos `.inp`/CSV rechazan cualquier entrada sin contexto o fuera de contrato.
+2. **Fallar cerrado por defecto.** Tanto RLS (`CERRADO`) como la autorización de cada petición y las validaciones de archivos `.inp`/CSV rechazan cualquier entrada sin contexto o fuera de contrato.
 3. **Los identificadores no sustituyen la autorización.** Conocer el UUID/ID de una tarea de Celery, un dictamen, una red o una visita no otorga acceso si no pasa las políticas de organización y rol.
 4. **Separación entre operación de infraestructura y clientes.** Las herramientas de observabilidad del servidor, como Grafana, son para quien opera la instalación y no deben exponerse a clientes finales: ven los datos de **todas** las organizaciones. Hoy la fuente de datos general de Grafana todavía se conecta con el usuario de la aplicación; la fase `E0c` del plan maestro la pasa a un usuario de solo lectura.
 5. **Errores sin fuga interna.** Toda respuesta de error de la API sigue **RFC 9457** (`application/problem+json`) sin exponer trazas de pila, consultas SQL ni detalles internos del servidor.
@@ -92,7 +93,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 ### 3.1 En alcance
 
-- **Evasión de aislamiento multi-tenant:** cualquier lectura o escritura entre organizaciones o hacia redes fuera de la lista asignada al usuario (`usuarios_redes`), a través de la API, Celery, Martin o el almacén de objetos.
+- **Evasión de aislamiento multi-tenant:** cualquier lectura o escritura entre organizaciones o hacia redes fuera de la lista asignada al usuario (`usuarios_redes`), a través de la API, Celery, las teselas o el almacén de objetos.
 - **Omisión de autenticación o autorización:** acceso a endpoints protegidos, teselas MVT, WebSocket de SCADA o documentación de administración sin sesión válida o sin el rol requerido.
 - **Exfiltración de credenciales o secretos:** fuga de `SECRET_KEY`, contraseñas, tokens de sesión o credenciales de almacenamiento mediante logs, respuestas de error o cachés.
 - **Compromiso de integridad documental:** alteración de un dictamen o reporte firmado sin invalidar su huella SHA-256, suplantación de firma profesional o evasión del historial de versiones del modelo.
@@ -103,7 +104,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 «Fuera de alcance» significa que no se tramita como vulnerabilidad con aviso de seguridad bajo esta política, aunque las mejoras siguen siendo bienvenidas mediante issues o pull requests regulares:
 
-- **Configuraciones inseguras de despliegue:** ejecutar el entorno de desarrollo en producción, usar contraseñas débiles o de ejemplo (`.env.example`), o exponer PostgreSQL, Valkey/Redis, Martin o Grafana directamente a internet sin Caddy, firewall ni VPN.
+- **Configuraciones inseguras de despliegue:** ejecutar el entorno de desarrollo en producción, usar contraseñas débiles o de ejemplo (`.env.example`), o exponer PostgreSQL, Valkey/Redis o Grafana directamente a internet sin Caddy, firewall ni VPN.
 - **Errores de modelado hidráulico del usuario:** resultados hidráulicos inesperados provocados por un archivo `.inp` mal configurado que no impliquen impacto de seguridad ni corrupción del servidor.
 - **Denegación de servicio volumétrica (DDoS)** a nivel de red sin un defecto específico de amplificación en la aplicación.
 - **Ataques que requieran acceso previo de administrador del host** o acceso físico/root al servidor donde corre Docker.

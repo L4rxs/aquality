@@ -27,8 +27,7 @@ Where it is set:
   task and restores it in the worker; beat tasks run in system mode.
 - **Scripts and ``init``:** `use_defaults(SYSTEM)`.
 
-Martin does not go through here: Caddy protects it with ``forward_auth`` against
-``/api/v1/auth/tiles`` (see `api.services.tiles`).
+The map tiles go through here too since E0b (`api.services.tiles`).
 """
 
 from __future__ import annotations

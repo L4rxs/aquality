@@ -9,14 +9,14 @@
 export interface ExecutionConfig {
   /** Origin of the API without /api/v1. Empty = same origin (behind Caddy). */
   apiUrl: string;
-  /** Base of the Martin tiles. It can be relative ("/tiles"). */
+  /** Base of the map tiles, served by the API (E0b); the name predates it. It can be relative ("/tiles"). */
   martinUrl: string;
 }
 
-// Local development values (API on :8000, Martin on :3001 of the dev compose)
+// Local development values (API on :8000, which also serves the tiles)
 export const DEFAULT_CONFIG: ExecutionConfig = {
   apiUrl: "http://localhost:8000",
-  martinUrl: "http://localhost:3001",
+  martinUrl: "http://localhost:8000/api/v1/tiles",
 };
 
 const withoutFinalBar = (url: string) => url.replace(/\/+$/, "");

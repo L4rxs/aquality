@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str = "redis://redis:6379/0"
+    # E0b: longest a query of the API may run, in ms (0 = no limit). Only the API process applies it (api.main).
+    db_statement_timeout_ms: int = Field(default=30_000, ge=0)
     # F13: `REDES`; `MUNICIPIOS` is accepted as a deprecated alias for one version
     redes: str = Field(default="cerete", validation_alias=AliasChoices("REDES", "MUNICIPIOS", "redes"))
     inp_dir: str = "/app/epanet/modelos"

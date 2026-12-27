@@ -1,7 +1,7 @@
 # Feature: Mapa Hidráulico Interactiva
 
 ## Descripción
-Este módulo es el núcleo visual (mapa-first) de Aquality. Proporciona una interfaz GIS interactiva y fluida para la visualización del Gemelo Digital en Cereté, Córdoba, usando MapLibre GL JS y capas vectoriales MVT desde Martin.
+Este módulo es el núcleo visual (mapa-first) de Aquality. Proporciona una interfaz GIS interactiva y fluida para la visualización del Gemelo Digital en Cereté, Córdoba, usando MapLibre GL JS y capas vectoriales MVT que sirve la API (`GET /api/v1/tiles/…`).
 
 ## Componentes Incluidos
 - `HydraulicMap.tsx`: Componente contenedor del mapa interactiva de MapLibre.

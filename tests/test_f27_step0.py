@@ -2,7 +2,7 @@
 """
 F27 · step 0A: fixes of the F25 + F26 + F8 check on the user's PC.
 
-- tiles per network and per version (Martin does not serve old tiles after importing);
+- tiles per network and per version (no cache serves old tiles after importing);
 - level of detail per zoom in the tiles;
 - sectors of ``[TAGS]`` imported;
 - "red de demostración" suggestion according to the title;
@@ -102,10 +102,10 @@ class TestTilesByNetwork:
         low_pipe = _tile_bytes(db, "mvt_network_pipes", *z12, mid)
         assert low_pipe < high_pipe
 
-    def test_martin_publishes_the_functions(self):
-        config = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text())
-        assert set(config["postgres"]["functions"]) == {"mvt_network_nodes", "mvt_network_pipes"}
-        assert not config["postgres"].get("tables")  # F13: without the views of every network
+    def test_only_the_functions_per_network_are_published(self):
+        from api.services import tiles
+
+        assert tiles.FUNCTIONS == {"mvt_network_nodes", "mvt_network_pipes"}  # F13: no views of every network
 
     def test_api_returns_the_version(self, client, admin_token):
         r = client.get("/api/v1/networks/", headers={"Authorization": f"Bearer {admin_token}"})

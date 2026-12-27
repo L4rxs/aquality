@@ -19,7 +19,7 @@ const SHAPE_LAYER = "confianza-nodos-forma";
 
 /**
  * "Confianza del modelo" layer (Week 2): each node with its N0–N3 level according to the real
- * evidence behind it. Data from GET /network-elements/nodes (it does not depend on the Martin
+ * evidence behind it. Data from GET /network-elements/nodes (it does not depend on the map
  * tiles). It is turned on in Capas → "Confianza del modelo".
  */
 export default function ConfidenceMapLayer() {

@@ -25,14 +25,19 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.core.errors import DomainError
+from api.core.errors import DomainError, is_statement_timeout
 from api.core.stored_json import to_api
 
 logger = logging.getLogger(__name__)
 
 PROBLEM_TYPE = "application/problem+json"
+
+TIMEOUT_MESSAGE = (
+    "La consulta tardó demasiado y se detuvo. Intente de nuevo o pida menos datos, por ejemplo un periodo más corto."
+)
 
 TITLES: dict[int, str] = {
     400: "Solicitud incorrecta",
@@ -163,6 +168,14 @@ async def handle_validation(request: Request, exc: RequestValidationError) -> JS
     return problem(request, 422, message, errors=fields)
 
 
+async def handle_database(request: Request, exc: DBAPIError) -> JSONResponse:
+    """503 if the query passed its time limit (E0b); any other database error is a 500."""
+    if not is_statement_timeout(exc):
+        raise exc
+    logger.warning("Consulta cortada por tiempo en %s %s", request.method, request.url.path, exc_info=exc)
+    return problem(request, 503, TIMEOUT_MESSAGE)
+
+
 async def handle_unhandled(request: Request, exc: Exception) -> JSONResponse:
     """500 without internal details; the traceback goes to the log."""
     logger.error("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
@@ -174,4 +187,5 @@ def register(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, handle_http)  # type: ignore[arg-type]
     app.add_exception_handler(DomainError, handle_domain)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, handle_validation)  # type: ignore[arg-type]
+    app.add_exception_handler(DBAPIError, handle_database)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, handle_unhandled)

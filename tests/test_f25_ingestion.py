@@ -407,10 +407,6 @@ class TestScale:
         assert client.get("/api/v1/network-elements/nodes", params={"limit": 10000}, headers=h).status_code == 200
         assert client.get("/api/v1/network-elements/pipes", params={"limit": 10000}, headers=h).status_code == 200
 
-    def test_martin_serves_the_base_layers(self):
-        martin = (ROOT / "martin" / "config.yaml").read_text(encoding="utf-8")
-        assert "mvt_nodes" in martin and "mvt_pipes" in martin
-
 
 # ─── Rules of the plan ──────────────────────────────────────────────────────
 

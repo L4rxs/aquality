@@ -13,7 +13,7 @@ Always-on invariants for all coding agents. When the user explicitly invokes `do
 ## Frontend (`frontend/aquality-web/`)
 
 - **Stack:** Next.js 16 (`standalone`), React 19, TypeScript `strict` (no new `any` without an inline justification), Tailwind CSS 4.
-- **Mapping & state:** Use MapLibre GL (never Mapbox GL) with Martin vector tiles; global state in Zustand; server data in TanStack Query.
+- **Mapping & state:** Use MapLibre GL (never Mapbox GL) with the vector tiles the API serves (`/api/v1/tiles`, ADR 0019); global state in Zustand; server data in TanStack Query.
 - **API client:** Route all requests through `src/lib/api/client.ts` with `withCredentials` (httpOnly cookies) and runtime URLs from `/config.json`—never hardcode API/tile URLs.
 - **Design (`DESIGN.md`):** Strict compliance—color reserved for abnormal states, shape double-coding (■ alarm, ▲ warning), 44 px touch targets, semantic tokens only.
 - **UX safety:** Adaptive Celery task polling (stops on completion/failure); explicit user confirmation for any action that modifies a model or registers a control order; clear Spanish (`es-CO`) error messages and formatting via `src/lib/format.ts`.

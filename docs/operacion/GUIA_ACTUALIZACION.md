@@ -4,9 +4,15 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | Secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1 y 7.3 |
-| E0i3 | Secciones 6 y 7, en una sola actualización |
-| E0i4 | Sección 7 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1 y 8.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7 y 8, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7 y 8, en una sola actualización |
+| E0a | Sección 8 |
+
+**Para cualquier versión anterior a E0b:** agregue `REDIS_PASSWORD` al `.env` antes de actualizar el código
+(sección 8.2, paso 2). Sin ella, `docker compose` se detiene con un mensaje y no toca nada. Desde E0b
+tampoco existe el servicio `martin`: donde una sección anterior dice `restart martin caddy`, use
+`restart caddy`.
 
 # E0i3: tareas y colas en inglés
 
@@ -283,3 +289,89 @@ git checkout <versión anterior> && $DC build && $DC up -d
 **Se pierden dos cosas:** las huellas del registro de accesos (al volver a subir se calculan sobre las filas
 que haya entonces, y un cambio hecho mientras tanto no se nota) y la columna que dice quién aprobó cada
 orden, aunque el registro de accesos lo conserva. Las filas del registro y las órdenes no se pierden.
+
+# E0b: teselas por la API, contraseña de Valkey y límite de tiempo
+
+## 8. Actualizar a E0b
+
+### 8.1 Qué cambia y qué no
+
+- **Valkey exige contraseña.** Es una variable nueva y obligatoria del `.env`, `REDIS_PASSWORD`. Si falta,
+  **ningún** comando de `docker compose` corre: dice qué agregar y no toca los contenedores. La plataforma
+  sigue funcionando con la versión anterior y las tareas en espera quedan intactas. El respaldo programado
+  también se detiene con ese mensaje: no deje el código nuevo sin la variable.
+- **El mapa ya no usa Martin** ([ADR 0019](../adr/0019-teselas-por-la-api.md)). La API entrega las teselas en
+  la misma dirección, `/tiles/…`. Desaparecen el servicio `martin`, su puerto (3100) y las variables
+  `MARTIN_IMAGE` y `PUERTO_MARTIN`; si están en el `.env`, no estorban.
+- **Una consulta de la API que pase de 30 segundos se corta** y la pantalla dice que tardó demasiado. Se
+  ajusta con `DB_STATEMENT_TIMEOUT_MS`. Los *workers*, las migraciones y los respaldos no tienen límite.
+- **La API solo cree la IP que le informa Caddy.** Un programa no puede escribir otra en el registro de
+  accesos. Para eso hay una red nueva, `edge`, con direcciones fijas (`10.213.77.0/24`).
+- **No hay migraciones** de la base. No cambian los respaldos anteriores, los documentos ni las sesiones.
+
+### 8.2 Pasos
+
+```bash
+cd /opt/aquality
+DC="docker compose -f docker-compose.prod.yml"
+
+# 1. Respaldo con la versión que está instalada
+scripts/respaldo.sh
+
+# 2. Contraseña de Valkey en el .env. Solo letras y números: va dentro de una dirección
+grep -q '^REDIS_PASSWORD=' .env || printf '\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+
+# 3. Código e imágenes nuevas. La plataforma anterior sigue atendiendo mientras tanto
+git pull && $DC build                  # o `$DC pull`
+
+# 4. Detener la plataforma: cada worker termina o devuelve a la cola lo que está haciendo antes de
+#    que Valkey cambie de contraseña
+$DC stop
+
+# 5. Arrancar todo y retirar el contenedor de Martin, que ya no está en el compose
+$DC up -d --remove-orphans             # con IA: $DC --profile ml up -d --remove-orphans
+
+# 6. Caddy lee su configuración al arrancar: reiniciarlo si no se recreó
+$DC restart caddy
+
+# 7. Humo completo
+BASE_URL=https://localhost HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+Las colas no hay que vaciarlas: Valkey guarda las tareas en su volumen, que es el mismo, y los *workers*
+nuevos las ejecutan. La plataforma no responde durante cerca de un minuto (44 s en la prueba). Quien la tenga abierta no tiene que
+volver a entrar.
+
+**Si `up -d` dice `Pool overlaps with other one on this address space`**, el servidor ya usa las direcciones
+`10.213.77.x`. Ponga otras tres cifras libres en el `.env` y repita: `EDGE_NETWORK_PREFIX=10.214.88`.
+
+**Con Caddy instalado en el servidor** (`scripts/install-caddy.sh`) en vez del contenedor, la API debe creerle
+a la puerta de enlace de su red. Sin esto, todas las personas aparecen con la misma IP en el registro de
+accesos y comparten el límite de intentos de ingreso:
+
+```bash
+docker network inspect aquality_default -f '{{(index .IPAM.Config 0).Gateway}}'   # p. ej. 172.18.0.1
+# en el .env:  FORWARDED_ALLOW_IPS=172.18.0.1
+```
+
+Vuelva a copiar el `Caddyfile` a `/etc/caddy/`: el anterior busca a Martin y el mapa saldría vacío.
+
+**Un programa propio que use Valkey** (por ejemplo, un `redis-cli` en el `cron`) necesita la contraseña.
+Dentro del contenedor no hay que escribirla: `$DC exec redis redis-cli …` ya la tiene.
+
+**En desarrollo** (`docker-compose.yml`), borre `NEXT_PUBLIC_MARTIN_URL` de `.env.local` si apunta a
+`http://localhost:3001`. Ese compose sigue sin contraseña de Valkey.
+
+### 8.3 Comprobar
+
+1. El humo dice `Valkey sin contraseña: rechazado (NOAUTH)`.
+2. El mapa muestra nodos y tuberías.
+3. El registro de accesos (`/access-logs`) muestra IP distintas para equipos distintos.
+
+### 8.4 Volver a la versión anterior
+
+No hay migraciones que devolver. La versión anterior no usa `REDIS_PASSWORD`; puede quedarse en el `.env`.
+
+```bash
+git checkout <versión anterior> && $DC build && $DC up -d && $DC restart caddy
+```

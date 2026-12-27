@@ -9,6 +9,7 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
 from api.core import rls
+from api.core.database import limit_statements
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
 from api.core.problems import register as register_problem_handlers
@@ -40,12 +41,17 @@ from api.routers.reports import router as reports_router  # Phase 6C
 from api.routers.scada_control import router as scada_control_router  # Phase 10.4
 from api.routers.scenarios import router as scenarios_router  # Phase 4A
 from api.routers.signatures import router as signatures_router  # F27
+from api.routers.tiles import router as tiles_router  # E0b: vector tiles of the map
 from api.routers.users import router as users_router  # F27b
 from api.routers.visits import router as visits_router  # F12: field visit plans
+from core.config import settings
 
 # Configurar logs JSON
 setup_logging()
 logger = structlog.get_logger(__name__)
+
+# E0b: only the process that serves the API cuts long queries; workers, `init`, migrations and backups never do
+limit_statements(settings.db_statement_timeout_ms)
 
 
 @asynccontextmanager
@@ -130,6 +136,7 @@ app.include_router(ai_router, prefix="/api/v1")  # F5
 app.include_router(visits_router, prefix="/api/v1")  # F12
 app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingencia
 app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: head loss per link
+app.include_router(tiles_router, prefix="/api/v1")  # E0b
 app.include_router(modules_router, prefix="/api/v1")  # Launcher: modules that need attention
 
 

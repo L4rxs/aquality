@@ -18,7 +18,7 @@
 #   RESPALDO_AGE_IDENTIDAD=/ruta/clave.txt scripts/prueba_restauracion.sh ORIGEN
 #   Variables: PRUEBA_PROYECTO (aquality-prueba-restauracion),
 #              PRUEBA_HTTP_PORT (8080), PRUEBA_HTTPS_PORT (8443),
-#              PRUEBA_CONSERVAR=1, HUMO_USUARIO, HUMO_PASSWORD.
+#              PRUEBA_EDGE_NETWORK_PREFIX (10.213.78), PRUEBA_CONSERVAR=1, HUMO_USUARIO, HUMO_PASSWORD.
 # Pensado para correrlo cada mes y en CI (ver .github/workflows/ci.yml).
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -32,6 +32,9 @@ export COMPOSE_PROJECT_NAME="${PRUEBA_PROYECTO:-aquality-prueba-restauracion}"
 export COMPOSE_FILE="docker-compose.prod.yml:scripts/compose.prueba-restauracion.yml"
 export CADDY_HTTP_PORT="${PRUEBA_HTTP_PORT:-8080}"
 export CADDY_HTTPS_PORT="${PRUEBA_HTTPS_PORT:-8443}"
+# E0b: la red de Caddy tiene direcciones fijas; con las del despliegue real no se podría crear
+export EDGE_NETWORK_PREFIX="${PRUEBA_EDGE_NETWORK_PREFIX:-10.213.78}"
+export FORWARDED_ALLOW_IPS=""   # vacía: la de este Caddy, no la del .env del despliegue real
 BASE_PRUEBA="https://localhost:$CADDY_HTTPS_PORT"
 
 [[ "$COMPOSE_PROJECT_NAME" != "aquality" ]] || falla "el simulacro no puede usar el proyecto del despliegue real"

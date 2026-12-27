@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Stand-in for Martin in the demo mode: registers the "demo://" protocol in MapLibre and generates
+// Stand-in for the tiles of the API in the demo mode: registers the "demo://" protocol in MapLibre and generates
 // vector tiles (MVT) in the browser from the synthetic network. This way the layers, filters and
 // feature-state of the map do not change.
 import maplibregl from "maplibre-gl";
@@ -30,5 +30,5 @@ export function registerDemoTileProtocol() {
     return { data: pbf.buffer.slice(pbf.byteOffset, pbf.byteOffset + pbf.byteLength) as ArrayBuffer };
   });
 
-  console.info("[AQUALITY] Modo demo: red sintética servida vía protocolo demo:// (sin Martin).");
+  console.info("[AQUALITY] Modo demo: red sintética servida vía protocolo demo:// (sin la API).");
 }

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errors import DomainError
+from api.core.errors import DomainError, is_statement_timeout
 from api.core.stored_json import to_api
 from api.schemas.alerts import AlertCreate, AlertUpdate
 
@@ -158,6 +158,8 @@ def create(db: Session, alert: AlertCreate, user: dict[str, Any]) -> dict[str, A
 
     except Exception as e:
         db.rollback()
+        if is_statement_timeout(e):
+            raise  # 503 (api.core.problems)
         raise DomainError(500, f"Error creando alerta: {str(e)}") from e
 
 

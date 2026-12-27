@@ -166,8 +166,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `hecha` | `PR #25` |
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `hecha` | `PR #26` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `hecha` | `PR #28` |
-| `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `en curso` | `PR #30` |
-| `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `pendiente` | `—` |
+| `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `hecha` | `PR #30` |
+| `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `en curso` | `PR #32` |
 | `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `R-DEC-10` | `0024_cuentas_servicio`, `0025_vistas_bi` | `pendiente` | `—` |
 | `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
@@ -203,10 +203,10 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 | Importador (residual de `P1-04`) | Válvulas y bombas se guardaban con 100 m, 100 mm y C = 120 que el `.inp` no trae (las tuberías ya se rechazaban) | `E0p`: quedan «Sin datos» y el informe previo lo dice | Cerrado; las redes ya importadas se corrigen al reimportarlas |
 | `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Parcial |
 | `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07` | Carrera al aprobar órdenes; organización inactiva; memoria de *workers*; pruebas faltantes; registro de fallos | `S0` | Cerrado |
-| `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Parcial |
+| `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Corregido; `E0b` en revisión (`PR #32`) |
 | `P2-05` | SQL en 3 *routers* y 66 `any` en TypeScript | `E0i3` (*routers*) y `E0i4` (tipos, **antes** de cambiar el JSON) | Cerrado (*routers* en `E0i3`; tipos en `E0i4`) |
-| `P3-01` | Límite de `/health` sin purga; `--forwarded-allow-ips *` | `S0` (purga) y `E0b` (proxy de confianza) | Parcial |
-| `P3-02`, `P3-03` | Texto "ejecutado"; registro de WebSocket y redirección de `/login` | `S0` (mensaje de la API, registro y redirección) y `E0a` (estado en base de datos e interfaz) | Corregido; `E0a` en revisión (`PR #30`) |
+| `P3-01` | Límite de `/health` sin purga; `--forwarded-allow-ips *` | `S0` (purga) y `E0b` (proxy de confianza) | Corregido; `E0b` en revisión (`PR #32`) |
+| `P3-02`, `P3-03` | Texto "ejecutado"; registro de WebSocket y redirección de `/login` | `S0` (mensaje de la API, registro y redirección) y `E0a` (estado en base de datos e interfaz) | Cerrado |
 | `R-ING-01`–`08` | Acoplamientos que un renombre parcial rompe sin que lo detecten `ruff` ni `mypy` | `E0i1`–`E0i4` (alcance de cada una) | Cerrado |
 
 Encontrados durante `S0` y ausentes en la auditoría:
@@ -609,17 +609,17 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   4. **Endurecimiento de despliegue antes del piloto (auditoría `P2-03`, `P3-01`):** la auditoría lo ubicaba en `E6`, pero el piloto llega antes.
      - Contraseña de Valkey (`requirepass` desde el `.env`, `REDIS_URL` con credencial en API, *workers* y *beat*, comprobación de salud incluida). `scripts/humo_produccion.sh` comprueba que sin contraseña se rechaza.
      - `--forwarded-allow-ips` de `Dockerfile.prod` limitado a la red interna de Caddy en vez de `*`: hoy, quien alcance el puerto de la API puede falsificar su IP y evadir los límites por IP. Prueba con `X-Forwarded-For` falso.
-- **Fuera de alcance:** separación de superusuario de migraciones vs. rol de app (si se pide en `G-HAL-04` `#4`, resolver diseño específico), cuentas de servicio (`E0c`), vistas BI (`E0c`).
+- **Fuera de alcance:** separación de superusuario de migraciones vs. rol de app (`G-HAL-04` `#4`: aprobada, va en `E0c` con su propio diseño), cuentas de servicio (`E0c`), vistas BI (`E0c`).
 - **Archivos principales:**
   - `src/api/routers/tiles.py` *(nuevo si Opción B)*, `src/api/services/tiles.py`, `src/api/main.py`;
   - `src/core/config.py`, `src/api/core/database.py`, `src/api/core/problems.py`;
   - `Caddyfile`, `Dockerfile.prod`, `docker-compose.prod.yml`, `.env.example`, `scripts/humo_produccion.sh`, `docs/horizonte/ROADMAP_EVOLUCION.md`;
   - `docs/adr/0019-teselas-por-la-api.md` *(nuevo si Opción B)* y `docs/adr/README.md`;
-  - `tests/test_e0_teselas.py` *(nuevo)* y `tests/test_e0_timeout.py` *(nuevo)*.
+  - `tests/test_e0b_tiles.py`, `tests/test_e0b_statement_timeout.py` y `tests/test_e0b_hardening.py` *(nuevos)*.
 - **Migraciones:** Ninguna.
-- **Pruebas:** `tests/test_e0_teselas.py` (sesión org A pidiendo `?red=` o `?org=` de B → `200` con `0` bytes; org B recibe MVT; sin sesión → `401`), `tests/test_e0_timeout.py` (`pg_sleep(3)` cortado a 1,5 s en modos sistema y organización, y `SET LOCAL statement_timeout = 0` funcional), `tests/test_f01_deployment.py`, `tests/test_f13_organizations.py` y `frontend/aquality-web/e2e/contenedor.sh` (capas mapa `18a`–`18d` y humo). En la nube.
+- **Pruebas:** `tests/test_e0b_tiles.py` (sesión de la org A que pide `?network=` u `?org=` de B → `403`; con la autorización desactivada en la prueba, `200` con `0` bytes; org B recibe MVT; sin sesión → `401`), `tests/test_e0b_statement_timeout.py` (`pg_sleep` cortado en modos sistema y organización, y `SET LOCAL statement_timeout = 0` funcional), `tests/test_f01_deployment.py`, `tests/test_f13_organizations.py` y `frontend/aquality-web/e2e/contenedor.sh` (capas mapa `18a`–`18d` y humo). En la nube.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. Teselas aisladas por RLS y timeout operativo por conexión: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizations.py -q`.
+  1. Teselas aisladas por RLS y timeout operativo por conexión: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0b_tiles.py tests/test_e0b_statement_timeout.py tests/test_e0b_hardening.py tests/test_f13_organizations.py -q`.
   2. Composición y humo sin puertos de Martin expuestos: `make compose-config` y `scripts/humo_produccion.sh` sobre `docker-compose.prod.yml` en la nube.
   3. E2E y calidad completa: `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` y `frontend/aquality-web/e2e/contenedor.sh`.
   4. Valkey rechaza conexiones sin contraseña y una IP falsificada no cambia la IP registrada en la bitácora.
@@ -643,6 +643,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   3. **Landing (`E0.7`, `R-DEC-10`, `G-E0-27`):**
      - **SI `R-DEC-10 = corregir`:** ejecutar los 17 cambios L1–L17 (`SocialProofSection.tsx` y carga externa de favicons/avatares eliminadas; retirar `"95 %"`, `"< 1hr"`, cifras de ejemplo sin rótulo, enlace a `qatium.app` y afirmaciones falsas de actuación física; reescribir `"Orden registrada"` y alcance real sin agente; firma de pie según `G-HAL-04 #5`).
      - **SI `R-DEC-10 = retirar`:** retirar/archivar `frontend/aquality-landing/` ajustando `tests/test_f10a_standard_layout.py:144` y documentación que la cite.
+  4. **Usuario de la aplicación separado del de migraciones (`G-HAL-04` `#4`, `G-E0-45`; aprobado, viene de `E0b`):** hoy la API, los *workers* y el `init` entran con el dueño de la base, que se salta la RLS cuando una transacción no cambia de rol. La aplicación pasa a un rol propio sin `BYPASSRLS` y sin permisos para cambiar el esquema; solo las migraciones usan el dueño. **Primero su propio diseño, aprobado antes de programar**, porque toca: el modo `sistema` (`rls.SYSTEM`), que hoy depende de ese dueño; `aq_verify_access_logs` y los permisos del registro de accesos; las tareas que crean particiones; el respaldo y la restauración; y cómo pasa una instalación existente con una contraseña nueva en el `.env`.
 - **Fuera de alcance:** firma del convenio Ley 1581 con el operador (`E0d`), campaña `F17` (`E0d`), analítica `E1`, pruebas `EVA`.
 - **Archivos principales:**
   - `alembic/versions/0024_cuentas_servicio.py` *(nuevo)*, `0025_vistas_bi.py` *(nuevo)*;

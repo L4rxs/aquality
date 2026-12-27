@@ -202,7 +202,10 @@ Los campos de la norma (`type`, `title`, `status`, `detail`, `instance`) y los t
 
 El campo `tipo` del mensaje pasa a `type`; sus valores (`scada_update`, `scada_error`) no cambian.
 
-## Teselas (Martin)
+## Teselas
+
+Desde E0b las sirve la API ([ADR 0019](../adr/0019-teselas-por-la-api.md)); los nombres no cambian. La ruta
+de autorización previa `/api/v1/auth/tiles` ya no existe.
 
 | Qué | Antes | Ahora |
 | --- | --- | --- |

@@ -184,7 +184,7 @@ def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
         assert partitioning.status(conn)["simulation_results"]["particiones"] >= 2
         assert conn.execute(text("SELECT to_regclass('simulation_results_pdefault')")).scalar()
 
-        # Martin's functions: a tile with data, with the layer and attributes the map already uses (R-ING-03)
+        # Tile functions: a tile with data, with the layer and attributes the map already uses (R-ING-03)
         for function, layer in (("mvt_network_nodes", b"nodos"), ("mvt_network_pipes", b"tuberias")):
             tile = bytes(
                 conn.execute(

@@ -154,7 +154,7 @@ def test_georeferenced_import_and_map_layers(ident, db, tmp_path):
             {"m": network_id},
         ).one()
         assert box[0] == pytest.approx(-75.90, abs=0.01) and box[1] == pytest.approx(8.74, abs=0.05)
-        # Martin's vector layers (mvt_nodos / mvt_tuberias) show the whole network
+        # The vector tiles show the whole network
         assert (
             db.execute(text("SELECT count(*) FROM mvt_nodes WHERE network_id = :m"), {"m": network_id}).scalar()
             == r["nodos"]

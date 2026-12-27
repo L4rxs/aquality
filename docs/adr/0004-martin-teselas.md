@@ -1,5 +1,7 @@
 # 0004 — Martin para teselas MVT detrás de la sesión
 
+**Estado.** Reemplazada por [0019](0019-teselas-por-la-api.md) (`E0b`).
+
 **Contexto.** El mapa necesita dibujar redes de miles de tramos con fluidez. Martin 0.8
 publicaba sin autenticación todas las tablas con geometría.
 

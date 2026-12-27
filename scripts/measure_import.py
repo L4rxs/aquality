@@ -8,8 +8,8 @@ import, 24 h simulation) and measures the load of the map data:
 - the full paginated ``GET /network-elements/nodes`` (used by the confidence layer, field
   measurements and visits), measured in the service;
 - paginated valves and pumps (remote control);
-- if ``MARTIN_URL`` is set (e.g. ``http://localhost:3000``), the vector tiles of
-  ``mvt_nodos`` and ``mvt_tuberias`` that cover the network at the framing zoom.
+- the vector tiles of ``mvt_network_nodes`` and ``mvt_network_pipes`` that cover the network
+  at the framing zoom, measured in the service (E0b).
 
 It deletes the temporary network at the end and writes a JSON with the timings.
 
@@ -28,15 +28,14 @@ import argparse
 import json
 import logging
 import math
-import os
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger("medir_importacion")
 
@@ -48,16 +47,18 @@ def _tile(lon: float, lat: float, z: int) -> tuple[int, int]:
     return x, y
 
 
-def _measure_martin(url: str, network_id: int, box: tuple[float, float, float, float], z: int) -> dict[str, Any]:
+def _measure_tiles(db: Session, network_id: int, box: tuple[float, float, float, float], z: int) -> dict[str, Any]:
+    from api.services import tiles
+
     x0, y1 = _tile(box[0], box[1], z)
     x1, y0 = _tile(box[2], box[3], z)
     output: dict[str, Any] = {"zoom": z, "teselas": (x1 - x0 + 1) * (y1 - y0 + 1)}
+    scope = tiles.TileScope(network=network_id)
     for layer in ("mvt_network_nodes", "mvt_network_pipes"):
         start, total = time.perf_counter(), 0
         for x in range(x0, x1 + 1):
             for y in range(y0, y1 + 1):
-                with urllib.request.urlopen(f"{url}/{layer}/{z}/{x}/{y}?network={network_id}", timeout=60) as r:  # noqa: S310
-                    total += len(r.read())
+                total += len(tiles.render(db, layer, z, x, y, scope))
         output[layer] = {"segundos": round(time.perf_counter() - start, 3), "bytes": total}
     return output
 
@@ -157,11 +158,8 @@ def measure(path: Path, chosen_crs: str | None, continue_unbalanced: bool = Fals
             """),
                 {"m": network_id},
             ).one()
-            martin = os.environ.get("MARTIN_URL")
-            if martin and box[0] is not None:
-                r["martin"] = _measure_martin(martin.rstrip("/"), network_id, tuple(float(v) for v in box), 14)  # type: ignore[arg-type]
-            elif not martin:
-                r["martin"] = "MARTIN_URL no definida: teselas no medidas"
+            if box[0] is not None:
+                r["teselas"] = _measure_tiles(db, network_id, tuple(float(v) for v in box), 14)  # type: ignore[arg-type]
         finally:
             simulator.get_default_inp_path = original  # type: ignore[assignment]
             db.rollback()

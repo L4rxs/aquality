@@ -3,7 +3,7 @@
 Redes EPANET con las que se prueba "Añadir red" y la auditoría: que se lean
 con sus identificadores exactos, que el informe previo diga la verdad, que se
 simulen 24 h con resultados horarios, que se importen a la base en el lugar
-correcto y que el mapa (capas de Martin) las muestre completas.
+correcto y que el mapa (teselas vectoriales) las muestre completas.
 
 Hay dos partes:
 

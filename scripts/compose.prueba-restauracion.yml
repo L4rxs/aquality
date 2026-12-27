@@ -15,8 +15,6 @@ services:
     ports: !reset []
   api:
     ports: !reset []
-  martin:
-    ports: !reset []
   frontend-hub:
     ports: !reset []
   grafana:

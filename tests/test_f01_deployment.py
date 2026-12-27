@@ -88,10 +88,8 @@ class TestProductionCompose:
             image = svc.get("image", "")
             assert image and not image.endswith(":latest") and ":" in image, name
 
-    def test_martin_pinned_and_away_from_uptime_kuma(self):
+    def test_no_two_services_publish_the_same_port(self):
         svc = self._compose()["services"]
-        assert "martin" in svc
-        assert "@sha256:" in svc["martin"]["image"] or re.search(r":v?\d+\.\d+\.\d+", svc["martin"]["image"])
         ports = [p.split(":")[-2] for s in svc.values() for p in s.get("ports", []) if p.count(":") == 2]
         assert len(ports) == len(set(ports)), "dos servicios publican el mismo puerto"
 
@@ -122,7 +120,7 @@ class TestCaddySameDomain:
     def test_api_tiles_and_frontend_routes(self):
         caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
         assert "/api/*" in caddy
-        assert "handle_path /tiles/*" in caddy
+        assert "handle /tiles/*" in caddy
         assert "FRONT_UPSTREAM" in caddy
 
 

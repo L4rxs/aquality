@@ -5,12 +5,13 @@
 # Recorre el criterio "Hecho cuando" de F1 y F2 contra un despliegue vivo,
 # por el mismo dominio que usará el navegador (Caddy):
 #   1. /health sano y /config.json del frontend
+#   1b. Valkey rechaza a quien no trae la contraseña (E0b)
 #   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2), y
 #      /docs y /openapi.json también (solo admin desde F6)
 #   3. login con un usuario real (cookies httpOnly)
-#   4. tesela de Martin por /tiles con la sesión, con datos de una red de su
-#      organización; las vistas globales y las redes ajenas, 403 (F13)
-#      importada; una tabla que Martin no publica responde 404 (F2)
+#   4. tesela por /tiles con la sesión (la sirve la API, E0b), con datos de una
+#      red de su organización; las vistas globales, las tablas y las redes
+#      ajenas, 403 (F13); una posición imposible, 422
 #   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → sin hallazgos (APROBADO
 #      o, con reglas pendientes de confirmar, APROBADO_CON_OBSERVACIONES),
 #      y su tarea registrada en tareas_async como COMPLETED (F3)
@@ -27,7 +28,8 @@
 #   BASE_URL=https://localhost HUMO_USUARIO=... HUMO_PASSWORD=... \
 #     [HUMO_BLOQUEO=1] scripts/humo_produccion.sh
 # Las credenciales vienen del entorno; nunca se escriben en el repositorio.
-# Requiere curl y python3.
+# Requiere curl y python3; en el servidor, además docker (para el paso 1b).
+# El compose es el de COMPOSE_FILE y COMPOSE_PROJECT_NAME, como en los respaldos.
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
 
@@ -62,6 +64,23 @@ ok "/health: healthy"
 martin=$("${CURL[@]}" "$BASE_URL/config.json" | json 'd["martinUrl"]') || falla "/config.json no responde"
 ok "/config.json: martinUrl=$martin"
 
+# ── 1b. Valkey exige contraseña (E0b) ─────────────────────────
+# Valkey no pasa por Caddy: se comprueba dentro de su contenedor, sin la contraseña que
+# el compose le da a redis-cli. Contra un servidor remoto no se puede: se dice y se sigue.
+if [[ "$BASE_URL" == https://localhost* || -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
+  COMPOSE=(docker compose)
+  IFS=':' read -r -a archivos <<< "${COMPOSE_FILE:-docker-compose.prod.yml}"
+  for f in "${archivos[@]}"; do COMPOSE+=(-f "$(dirname "$0")/../$f"); done
+  [[ -n "${COMPOSE_PROJECT_NAME:-}" ]] && COMPOSE+=(-p "$COMPOSE_PROJECT_NAME")
+  r=$("${COMPOSE[@]}" exec -T redis env -u REDISCLI_AUTH redis-cli ping 2>&1) || true
+  [[ "$r" == *NOAUTH* ]] || falla "Valkey sin contraseña respondió '$r' (se esperaba NOAUTH)"
+  r=$("${COMPOSE[@]}" exec -T redis redis-cli ping 2>&1) || true
+  [[ "$r" == PONG ]] || falla "Valkey con la contraseña del .env respondió '$r' (se esperaba PONG)"
+  ok "Valkey sin contraseña: rechazado (NOAUTH)"
+else
+  echo "  – Valkey sin contraseña: NO comprobado (el humo no corre en el servidor)"
+fi
+
 # ── 2. Sin sesión: teselas y WebSocket cerrados ───────────────
 c=$("${ESTADO[@]}" "$BASE_URL/tiles/mvt_nodes/$TESELA")
 [[ "$c" == "401" ]] || falla "/tiles sin sesión respondió $c (se esperaba 401)"
@@ -84,7 +103,7 @@ token=$("${CURL[@]}" -c "$JAR" -X POST "$BASE_URL/api/v1/auth/login" \
 AUTH=(-H "Authorization: Bearer $token")
 ok "login de '$USUARIO'"
 
-# ── 4. Tesela de Martin con la sesión (cookie httpOnly) ───────
+# ── 4. Tesela con la sesión (cookie httpOnly) ───────
 # F13: solo las funciones mvt_network_* con una red u organización visible para el usuario
 org_id=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/auth/me" | json 'd["organization_id"]') \
   || falla "/auth/me no entrega la organización"
@@ -100,10 +119,15 @@ ok "las vistas globales y las tablas no se publican (403)"
 c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/mvt_network_nodes/$TESELA?network=2147483647")
 [[ "$c" == "403" ]] || falla "tesela de una red ajena respondió $c (se esperaba 403, F13)"
 ok "tesela de una red que no es de la organización: 403"
+c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/mvt_network_nodes/2/4/0?org=$org_id")
+[[ "$c" == "422" ]] || falla "tesela fuera del mapa respondió $c (se esperaba 422)"
+"${CURL[@]}" -b "$JAR" -D - -o /dev/null "$BASE_URL/tiles/mvt_network_nodes/$TESELA?org=$org_id" \
+  | grep -qi '^cache-control:.*private' || falla "la tesela no trae Cache-Control: private"
+ok "tesela fuera del mapa: 422; las teselas no se guardan en cachés compartidas"
 # Paso 0A de F27: teselas por red con la versión de su importación
 red_tesela=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/networks/" \
   | json '" ".join(str(v) for v in next(((x["id"], x["tiles_version"]) for x in d if x["code"] == "cerete"), (d[0]["id"], d[0]["tiles_version"])))') \
-  || falla "/redes no entrega la versión de las teselas"
+  || falla "/networks no entrega la versión de las teselas"
 read -r red_id red_v <<<"$red_tesela"
 bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' \
   "$BASE_URL/tiles/mvt_network_nodes/$TESELA?network=$red_id&v=$red_v") \

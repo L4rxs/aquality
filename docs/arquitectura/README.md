@@ -32,10 +32,9 @@ flowchart LR
 flowchart TB
     nav["Navegador"]
     subgraph servidor["Servidor del operador o nube (mismo compose)"]
-        caddy["Caddy 2.11<br/>TLS, /api → API, /tiles → Martin<br/>(forward_auth), / → frontend"]
+        caddy["Caddy 2.11<br/>TLS, /api y /tiles → API,<br/>/ → frontend"]
         front["frontend-hub<br/>Next.js 16 standalone<br/>/config.json en ejecución"]
-        api["api<br/>FastAPI (uvicorn, 2 procesos)"]
-        martin["Martin 1.16<br/>teselas MVT (2 vistas)"]
+        api["api<br/>FastAPI (uvicorn, 2 procesos)<br/>y teselas MVT (ADR 0019)"]
         init["init<br/>Alembic upgrade head,<br/>admin inicial, redes"]
         wg["worker-general"]
         ws["worker-sim /<br/>worker-sim-interactivo"]
@@ -51,11 +50,9 @@ flowchart TB
     nav --> caddy
     caddy --> front
     caddy --> api
-    caddy --> martin
     api --> pg
     api --> redis
     api --> vols
-    martin --> pg
     init --> pg
     beat --> redis
     wg & ws & wa & wml --> redis
@@ -119,7 +116,7 @@ la base conserva sus claves en español y se traduce al responder, solo en
 ## 4. Frontend (`frontend/aquality-web`)
 
 Next.js 16 + React 19, TanStack Query (datos del servidor) y Zustand (estado de la
-interfaz), MapLibre GL con teselas de Martin, ECharts. La lógica de datos vive en
+interfaz), MapLibre GL con teselas vectoriales de la API, ECharts. La lógica de datos vive en
 `src/hooks/`; las esperas de tareas largas usan `src/lib/tasks/wait.ts` (reintento
 solo de errores transitorios, plazo y "Reintentar"). Tests unitarios con Vitest y E2E
 con Playwright.

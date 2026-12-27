@@ -46,9 +46,12 @@ proyecto_compose() {
 # Falla si el compose elegido no es el de producción (sin servicio api,
 # como el docker-compose.yml de desarrollo, cuyo servicio se llama `app`).
 validar_compose() {
-  local f servicios
-  servicios="$(dc config --services 2>/dev/null)" \
-    || falla "docker compose no puede leer COMPOSE_FILE=$COMPOSE_FILE (¿falta el .env o un archivo?)"
+  local f servicios motivo
+  if ! servicios="$(dc config --services 2>/dev/null)"; then
+    # E0b: el motivo que da compose dice qué variable falta en el .env (p. ej. REDIS_PASSWORD)
+    motivo="$(dc config --services 2>&1 >/dev/null | grep -v 'level=warning' | tail -n 1 || true)"
+    falla "docker compose no puede leer COMPOSE_FILE=$COMPOSE_FILE: ${motivo:-falta el .env o un archivo}"
+  fi
   for f in postgres redis api; do
     grep -qx "$f" <<< "$servicios" \
       || falla "COMPOSE_FILE=$COMPOSE_FILE no tiene el servicio '$f': use docker-compose.prod.yml (el docker-compose.yml de desarrollo no sirve para respaldar ni restaurar)"

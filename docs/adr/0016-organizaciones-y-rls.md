@@ -69,7 +69,8 @@ de Martin.
     corren en modo sistema.
   - **Redis de Celery:** no sabe de organizaciones, así que `/tareas/{id}` solo consulta
     el resultado guardado en Redis si el registro de la tarea es visible.
-- **Martin.** No puede fijar la organización de cada petición. Por eso:
+- **Martin** (hasta `E0b`; desde entonces las teselas las sirve la API en el contexto del usuario,
+  [ADR 0019](0019-teselas-por-la-api.md)). No puede fijar la organización de cada petición. Por eso:
   - Caddy pregunta antes a `/api/v1/auth/teselas` (`forward_auth`) con la URI original,
     y la API solo deja pasar `mvt_red_nodos` y `mvt_red_tuberias` con `red=<id>` de una
     red visible para el usuario, u `org=<id>` de su organización (si el usuario no tiene
