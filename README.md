@@ -303,15 +303,18 @@ Diagramas C4 completos en [`docs/arquitectura/`](docs/arquitectura/README.md) y 
 
 ## 5. Instalación y despliegue
 
+**Paso a paso, para quien no conoce el proyecto: [`docs/operacion/GUIA_INSTALACION.md`](docs/operacion/GUIA_INSTALACION.md).** En resumen:
+
 ```bash
-git clone https://github.com/L4rxs/aquality.git && cd aquality
-cp .env.example .env        # completar contraseñas y claves (ver comentarios del archivo)
+git clone --branch <versión entregada> https://github.com/L4rxs/aquality.git /opt/aquality && cd /opt/aquality
+scripts/generate_env.sh <dominio>        # crea el .env con claves propias
+docker compose -f docker-compose.prod.yml build
 docker compose -f docker-compose.prod.yml up -d
-BASE_URL=https://<dominio> HUMO_USUARIO=<admin> HUMO_PASSWORD=<clave> scripts/humo_produccion.sh
+COMPOSE_PROJECT_NAME=aquality BASE_URL=https://<dominio> HUMO_USUARIO=admin HUMO_PASSWORD=<clave> scripts/humo_produccion.sh
 ```
 
-- El servicio `init` aplica las migraciones (`alembic upgrade head`), crea el administrador inicial (`ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD`) e importa y simula las redes; la API y los workers esperan a que termine correctamente.
-- Variables principales: `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `GRAFANA_BI_PASSWORD` y `REDIS_PASSWORD` (`openssl rand -hex 32` cada una), `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y su dueño `aquality_app`, que solo usan `postgres` y el `init`; la API y los workers entran con `aquality_app_login`.
+- El servicio `init` aplica las migraciones (`alembic upgrade head`), crea el administrador inicial (`ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD`) e importa y simula las redes de demostración; la API y los workers esperan a que termine correctamente.
+- La plataforma no arranca con las claves de ejemplo de `.env.example`. Por defecto la base es `aquality` y su dueño `aquality_app`, que solo usan `postgres` y el `init`; la API y los workers entran con `aquality_app_login`.
 - Perfil opcional de IA: `docker compose -f docker-compose.prod.yml --profile ml up -d` con `ML_HABILITADO=true`.
 - **Instalaciones anteriores a E0i3** (tareas y colas en español): vaciar las colas antes de actualizar. Pasos y nombres nuevos en [`docs/operacion/GUIA_ACTUALIZACION.md`](docs/operacion/GUIA_ACTUALIZACION.md).
 - **Instalaciones anteriores a E0i4** (API, teselas y páginas en español): base, API, Caddy y frontend se actualizan juntos, y los programas propios que llamen a la API deben usar las rutas nuevas. Misma guía, sección 6.
