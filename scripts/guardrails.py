@@ -58,9 +58,15 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
         'se inventa una medida que el .inp no trae: use None (la ficha dice "Sin datos")',
     ),
     (
-        re.compile(r"^alembic/versions/(?!0016_).*\.py$"),
+        re.compile(r"^alembic/versions/(?!0016_|0025a_).*\.py$"),  # both rewrite the function first
         re.compile(r"SELECT aq_(otorgar|grant)_rls\(\)"),
         "devuelve a la aplicación permisos que 0016 le quitó (organizaciones): dé GRANT solo a las tablas nuevas",
+    ),
+    (
+        re.compile(r"^src/(?!api/core/bi_views\.py$).*\.py$"),
+        re.compile(r"""text\(\s*f?["']\s*(?:VACUUM|ANALYZE)\b""", re.IGNORECASE),
+        "la aplicación no es dueña de las tablas: PostgreSQL se lo salta con un aviso, sin error; "
+        "use aq_analyze_network_model() o una función como esa",
     ),
 )
 

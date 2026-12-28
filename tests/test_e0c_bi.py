@@ -25,6 +25,7 @@ from api.core import bi_views, rls
 from api.core.connection import build_engine
 from api.core.database import engine, task_session
 from scripts import migrations as mig
+from tests.owner_db import OWNER_URL, owner_session
 from tests.test_f09_alembic import temporary_database  # noqa: F401  (fixture)
 from tests.test_s0_cleanup import _sqls, _without_macros
 
@@ -175,7 +176,7 @@ class TestRefresh:
 @pytest.fixture(scope="module")
 def grafana():
     """Connections as ``grafana_bi`` with its own password; at the end the role cannot log in again."""
-    owner_url = make_url(engine.url)
+    owner_url = make_url(OWNER_URL)
     password = secrets.token_hex(32)
     with pytest.MonkeyPatch.context() as env:
         env.setenv("GRAFANA_BI_PASSWORD", password)
@@ -184,8 +185,8 @@ def grafana():
     reader = build_engine(url)
     yield reader
     reader.dispose()
-    with engine.begin() as conn:
-        conn.execute(text("ALTER ROLE grafana_bi NOLOGIN PASSWORD NULL"))
+    with owner_session() as db:
+        db.execute(text("ALTER ROLE grafana_bi NOLOGIN PASSWORD NULL"))
 
 
 class TestRole:
@@ -264,9 +265,9 @@ class TestRole:
                 conn.execute(text(sql))
 
     def test_a_new_start_takes_back_what_was_granted_by_hand(self, grafana):
-        with engine.begin() as conn:
-            conn.execute(text("GRANT SELECT ON users TO grafana_bi"))
-        assert mig.prepare_bi(engine.url.render_as_string(hide_password=False))
+        with owner_session() as db:
+            db.execute(text("GRANT SELECT ON users TO grafana_bi"))
+        assert mig.prepare_bi(OWNER_URL)
         with grafana.connect() as conn, pytest.raises(DBAPIError, match="permission denied"):
             conn.execute(text("SELECT 1 FROM users"))
 
@@ -280,7 +281,7 @@ class TestRole:
 
     @pytest.mark.parametrize("password", ["corta", "GENERAR_CON_OPENSSL_RAND_HEX_32", "la-misma-que-la-del-dueno"])
     def test_a_bad_password_stops_the_start_and_says_what_to_do(self, monkeypatch, password):
-        url = make_url(engine.url).set(password="la-misma-que-la-del-dueno")
+        url = make_url(OWNER_URL).set(password="la-misma-que-la-del-dueno")
         monkeypatch.setenv("GRAFANA_BI_PASSWORD", password)
         with pytest.raises(SystemExit, match="GRAFANA_BI_PASSWORD") as failure:
             mig.activate_bi_role(url.render_as_string(hide_password=False))
@@ -288,7 +289,7 @@ class TestRole:
 
     def test_without_the_variable_nothing_changes(self, monkeypatch):
         monkeypatch.delenv("GRAFANA_BI_PASSWORD", raising=False)
-        assert mig.activate_bi_role(engine.url.render_as_string(hide_password=False)) is False
+        assert mig.activate_bi_role(OWNER_URL) is False
 
 
 class TestDeployment:

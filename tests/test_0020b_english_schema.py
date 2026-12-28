@@ -181,7 +181,9 @@ def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
     with engine.begin() as conn:
         created = partitioning.ensure_partitions(conn, 1, today=date(2042, 3, 5))
         assert created["telemetry_raw"] == ["telemetry_raw_p204203", "telemetry_raw_p204204"]
-        assert partitioning.status(conn)["simulation_results"]["particiones"] >= 2
+        # partitioning.status() needs 0025a_app_role: it is tested in test_f08 and test_e0c2
+        made = "SELECT count(*) FROM pg_inherits WHERE inhparent = 'simulation_results'::regclass"
+        assert conn.execute(text(made)).scalar() >= 3  # two months and the default one
         assert conn.execute(text("SELECT to_regclass('simulation_results_pdefault')")).scalar()
 
         # Tile functions: a tile with data, with the layer and attributes the map already uses (R-ING-03)

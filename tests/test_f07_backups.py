@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from api.services.storage_migration import MARKER_KEY  # noqa: E402
 from scripts import backup  # noqa: E402
+from tests.owner_db import owner_session  # noqa: E402
 
 SCRIPTS = ["respaldo.sh", "restore.sh", "prueba_restauracion.sh", "lib_respaldo.sh"]
 
@@ -359,29 +360,26 @@ class TestStorageInTheBackup:
 
 
 class TestRestoredFrom:
-    def test_sequences_advance_past_the_replaced_database(self, db):
-        db.execute(text("CREATE SEQUENCE IF NOT EXISTS public.f11_prueba_seq"))
-        db.execute(text("SELECT setval('public.f11_prueba_seq', 10)"))
-        db.commit()
+    def test_sequences_advance_past_the_replaced_database(self):
+        with owner_session() as owner:
+            owner.execute(text("CREATE SEQUENCE IF NOT EXISTS public.f11_prueba_seq"))
+            owner.execute(text("SELECT setval('public.f11_prueba_seq', 10)"))
         try:
             before = backup.sequences()
             assert before["secuencias"]["public.f11_prueba_seq"] == 10
             assert "audit_runs" in before["ultimo_id"]
             # The restore takes the sequence back to an earlier value…
-            db.execute(text("SELECT setval('public.f11_prueba_seq', 3)"))
-            db.commit()
-            from api.core.database import engine
-
-            with engine.begin() as conn:
+            with owner_session() as owner:
+                owner.execute(text("SELECT setval('public.f11_prueba_seq', 3)"))
+            with backup.owner_engine() as engine, engine.begin() as conn:
                 advanced_items = backup.advance_sequences(conn, before)
             # …and it is moved forward: the next number repeats none already delivered
             assert advanced_items.get("public.f11_prueba_seq") == 10
-            assert db.execute(text("SELECT nextval('public.f11_prueba_seq')")).scalar() == 11
-            db.commit()
+            with owner_session() as owner:
+                assert owner.execute(text("SELECT nextval('public.f11_prueba_seq')")).scalar() == 11
         finally:
-            db.rollback()
-            db.execute(text("DROP SEQUENCE IF EXISTS public.f11_prueba_seq"))
-            db.commit()
+            with owner_session() as owner:
+                owner.execute(text("DROP SEQUENCE IF EXISTS public.f11_prueba_seq"))
 
     def test_after_restore_records_restored_from(self, db):
         name = "aquality_20261201T030000Z"

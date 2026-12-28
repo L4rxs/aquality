@@ -15,12 +15,11 @@ F8 — Monthly partitioning and incremental simulation.
   model changes the window is rewritten, and the ``ON CONFLICT`` also updates ``quality`` and
   ``water_age``.
 
-The temporary databases are created and deleted on the DATABASE_URL server.
+The temporary databases are created and deleted by the owner of the test database.
 """
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -30,7 +29,6 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
@@ -39,6 +37,7 @@ from api.services import partitioning
 from epanet import simulator
 from scripts import compare_schemas as cmp
 from scripts import migrations as mig
+from tests.owner_db import ADMIN_URL
 
 ROOT = Path(__file__).resolve().parent.parent
 REVISION = ROOT / "alembic" / "versions" / "0005_particionado_mensual.py"
@@ -54,18 +53,17 @@ COLUMN = {"simulation_results": "timestamp", "telemetry_raw": "timestamp", "fiel
 @pytest.fixture
 def temporary_database():
     """Creates empty databases on the test server and deletes them at the end."""
-    url_admin = make_url(os.environ["DATABASE_URL"]).set(database="postgres").render_as_string(hide_password=False)
     created: list[str] = []
 
     def create() -> str:
         name = f"aq_f08_{uuid.uuid4().hex[:10]}"
-        url = cmp._create_database(url_admin, name)
+        url = cmp._create_database(ADMIN_URL, name)
         created.append(name)
         return url
 
     yield create
     for name in created:
-        cmp._drop_database(url_admin, name)
+        cmp._drop_database(ADMIN_URL, name)
 
 
 # Synthetic test data (not real data): several months, an old row and a future one, so the migration creates scattered
@@ -398,14 +396,14 @@ class TestMaintenance:
     def test_default_partition_rows_move_to_their_month(self, db):
         try:
             # Other tests (e.g. test_phase7) may leave committed rows in the default partition
-            previous_items = db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar()
+            previous_items = db.execute(text("SELECT aq_default_partition_rows('telemetry_raw')")).scalar()
             db.execute(
                 text("""
                 INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value)
                 VALUES (1, 'X', '2041-05-10 12:00+00', 'presion', 1), (1, 'X', '2041-06-10 12:00+00', 'presion', 2)
             """)
             )
-            assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar() == previous_items + 2
+            assert db.execute(text("SELECT aq_default_partition_rows('telemetry_raw')")).scalar() == previous_items + 2
             partitioning.ensure_partitions(db, 0, today=date(2041, 5, 1), tables=("telemetry_raw",))
             location = dict(
                 db.execute(

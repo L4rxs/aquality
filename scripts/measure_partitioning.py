@@ -120,10 +120,13 @@ def _existing_partitions(db: Session) -> dict[str, int]:
 def measure(path: Path, hours: int, continue_unbalanced: bool) -> dict[str, Any]:
     """Imports the network into a temporary one, simulates T and the next ``hours`` and measures."""
     import epanet.simulator as simulator
+    from api.core.connection import build_engine
     from api.core.database import SessionLocal
     from api.services.ingestion.reader import read_inp
     from epanet.importer import import_network
+    from scripts.migrations import owner_url
 
+    owner = build_engine(owner_url())
     content = path.read_bytes()
     if continue_unbalanced:
         inp_text = content.decode("utf-8", errors="replace")
@@ -199,7 +202,9 @@ def measure(path: Path, hours: int, continue_unbalanced: bool) -> dict[str, Any]
                     "guardado_s": round(statistics.median(c["guardado_s"] for c in hourly_runs), 3),
                     "total_s": round(statistics.median(c["total_s"] for c in hourly_runs), 3),
                 }
-            db.execute(text("ANALYZE simulation_results"))
+            # Only the owner can: for anybody else PostgreSQL skips it with a warning
+            with owner.begin() as conn:
+                conn.execute(text("ANALYZE simulation_results"))
             node = db.execute(
                 text("SELECT id FROM nodes WHERE network_id = :m AND type = 'junction' ORDER BY id LIMIT 1"),
                 {"m": network_id},
@@ -215,7 +220,7 @@ def measure(path: Path, hours: int, continue_unbalanced: bool) -> dict[str, Any]
             if network_id is not None:
                 for table in (
                     "simulation_results",
-                    "alertas",
+                    "alerts",
                     "simulations",
                     "nodes",
                     "pipes",
@@ -225,6 +230,7 @@ def measure(path: Path, hours: int, continue_unbalanced: bool) -> dict[str, Any]
                 db.execute(text("DELETE FROM networks WHERE id = :m"), {"m": network_id})
                 db.commit()
             db.close()
+            owner.dispose()
     return r
 
 

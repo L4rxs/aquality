@@ -17,6 +17,7 @@ from sqlalchemy import text
 from api.core.security import hash_password
 from api.tasks import report_tasks
 from tests.auth_util import token_for
+from tests.owner_db import without_triggers
 
 NETWORK = "san_carlos"
 
@@ -40,9 +41,9 @@ def isolated_reports(tmp_path, monkeypatch, db):
     new_items = list({r[0] for r in db.execute(text("SELECT id FROM generated_reports")).fetchall()} - before)
     if new_items:
         # 'bloqueado' reports are immutable by trigger: only the test cleanup disables it
-        db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
-        db.execute(text("DELETE FROM generated_reports WHERE id = ANY(:i)"), {"i": new_items})
-        db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
+        db.rollback()
+        with without_triggers("generated_reports") as owner:
+            owner.execute(text("DELETE FROM generated_reports WHERE id = ANY(:i)"), {"i": new_items})
     if created_items["balance"]:
         db.execute(text("DELETE FROM water_balance WHERE id = ANY(:i)"), {"i": created_items["balance"]})
     if created_items["quality"]:
@@ -148,10 +149,11 @@ class TestWeeklyReport:
 
     def test_path_outside_the_directory_403(self, client, admin_token, db, isolated_reports):
         out = report_tasks.generate_weekly_pdf(NETWORK)
-        db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
-        db.execute(text("UPDATE generated_reports SET file_path='/etc/passwd' WHERE id=:i"), {"i": out["reporte_id"]})
-        db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
-        db.commit()
+        db.rollback()
+        with without_triggers("generated_reports") as owner:
+            owner.execute(
+                text("UPDATE generated_reports SET file_path='/etc/passwd' WHERE id=:i"), {"i": out["reporte_id"]}
+            )
         assert (
             client.get(f"/api/v1/reports/download/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 403
         )

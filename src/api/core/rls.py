@@ -9,14 +9,19 @@ connection), one of three modes:
 - **organization:** ``role = aquality_rls`` (no BYPASSRLS), ``app.org_id`` and
   ``app.user_id``. The policies only let rows of that organization be read and written
   (and only of the networks in ``user_networks``, if the user has such a list).
-- **system:** the role does not change (the schema owner, not subject to RLS). Only for
-  ``init``, the migrations, the scheduled beat tasks that go through every organization
-  and the lookups made before the organization is known (login, session, public
-  verification of a document by its fingerprint, visit plan link by its token), which
-  return only their own data.
+- **system:** ``role = aquality_system`` (E0c2, ADR 0020). It sees every organization
+  through the ``aq_system`` policy of each table, and owns nothing: it cannot change the
+  schema, the permissions or the access log. Only for ``init``, the scheduled beat tasks
+  that go through every organization and the lookups made before the organization is known
+  (login, session, public verification of a document by its fingerprint, visit plan link by
+  its token), which return only their own data.
 - **closed:** ``role = aquality_rls`` without an organization: zero rows and no writes. It
   is the default in the API and the workers: if some path forgot to set the context, it
   fails closed.
+
+The user that connects (``aquality_app_login``) has no permission of its own, so a query
+outside these modes fails. The migrations and the backups connect as the owner, with an
+engine without this module (`scripts.migrations.owner_url`).
 
 Where it is set:
 
@@ -49,6 +54,7 @@ from sqlalchemy.engine import Connection, Engine
 logger = logging.getLogger(__name__)
 
 RLS_ROLE = "aquality_rls"
+SYSTEM_ROLE = "aquality_system"
 
 
 @dataclass(frozen=True)
@@ -167,7 +173,7 @@ _SQL = (
 def apply(dbapi_connection: Any, c: Context) -> None:
     """Sets the context in the current transaction of a psycopg connection."""
     if c.mode == "sistema":
-        params = {"role": "none", "org": "", "usu": "", "srv": ""}
+        params = {"role": SYSTEM_ROLE, "org": "", "usu": "", "srv": ""}
     else:
         params = {
             "role": RLS_ROLE,

@@ -14,6 +14,9 @@ start. It is idempotent: it can run on every deployment.
    - already versioned database → `alembic upgrade head`.
    Then it ensures the monthly partitions of the coming months and applies the configured
    retention (F8; the same as the daily task), in case the platform was off.
+   E0c2: this step connects as the owner of the database (MIGRATIONS_DATABASE_URL) and gives
+   ``aquality_app_login`` the password in APP_DB_PASSWORD. The rest of the start-up connects
+   as the application does.
    E0c: it also gives Grafana's read-only role (``grafana_bi``) the password in
    GRAFANA_BI_PASSWORD.
 2. Creates the initial administrator if ADMIN_INICIAL_USUARIO and
@@ -47,12 +50,14 @@ import time
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
 # Project root (the folder that holds sql/ and src/)
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
+from api.core.connection import build_engine  # noqa: E402
 from api.core.database import engine  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [init] %(message)s")
@@ -66,9 +71,9 @@ def apply_schema() -> str:
     chain is completed if something was missing, it is stamped and upgrade head) or
     "versionada" (it already had Alembic: upgrade head). See scripts/migrations.py.
     """
-    from scripts.migrations import migrate_schema
+    from scripts.migrations import migrate_schema, owner_url
 
-    return migrate_schema(os.environ["DATABASE_URL"])
+    return migrate_schema(owner_url())
 
 
 def maintain_partitions() -> dict:
@@ -198,13 +203,25 @@ def wait_for_database(attempts: int | None = None, pause_s: float | None = None)
     that only listens on the socket and then restarts it. If the healthcheck passed at that
     moment, the first TCP connection would fail with "Connection refused" (F0.5). The compose
     healthcheck already checks by TCP; this bounded retry covers the remaining start-up races.
+
+    It connects as the owner: the user of the application may not exist yet.
     """
+    from scripts.migrations import owner_url
+
+    owner = build_engine(owner_url())
+    try:
+        _wait(owner, attempts, pause_s)
+    finally:
+        owner.dispose()
+
+
+def _wait(owner: Engine, attempts: int | None, pause_s: float | None) -> None:
     attempts = attempts or int(os.getenv("INIT_DB_INTENTOS", "30"))
     pause_s = pause_s if pause_s is not None else float(os.getenv("INIT_DB_PAUSA_S", "2"))
     last: Exception | None = None
     for n in range(1, attempts + 1):
         try:
-            with engine.connect() as conn:
+            with owner.connect() as conn:
                 conn.execute(text("SELECT 1"))
             if n > 1:
                 log.info("Base disponible después de %d intentos", n)
@@ -216,7 +233,7 @@ def wait_for_database(attempts: int | None = None, pause_s: float | None = None)
                 # before F10a (with the earlier database name) whose .env does not set POSTGRES_DB: the default became
                 # `aquality`. Waiting does not help.
                 raise RuntimeError(
-                    f"La base indicada en DATABASE_URL no existe ({str(exc).strip().splitlines()[0]}). "
+                    f"La base indicada en MIGRATIONS_DATABASE_URL no existe ({str(exc).strip().splitlines()[0]}). "
                     "Si la instalación es anterior a F10a, ejecute `scripts/compat_nombres.sh --aplicar` "
                     "(fija en el .env el nombre anterior de la base) y vuelva a levantar la plataforma. "
                     "Ver docs/operacion/GUIA_BACKUP_RESTORE.md, sección 5.5."
@@ -227,7 +244,7 @@ def wait_for_database(attempts: int | None = None, pause_s: float | None = None)
                 attempts,
                 str(exc).strip().splitlines()[0] if str(exc).strip() else exc,
             )
-            engine.dispose()
+            owner.dispose()
             time.sleep(pause_s)
     raise RuntimeError(f"La base no respondió después de {attempts} intentos: {last}")
 
@@ -238,15 +255,16 @@ def main() -> int:
     parser.add_argument("--sin-simular", action="store_true", help="Importa redes sin simular")
     args = parser.parse_args()
 
-    # F13: the init works on the whole installation (without RLS); the sample networks are loaded in the initial
+    # F13: the init works on the whole installation (system mode); the sample networks are loaded in the initial
     # organization (see seed_networks).
     from api.core import rls
-    from scripts.migrations import activate_bi_role
+    from scripts.migrations import activate_app_login, activate_bi_role, owner_url
 
     rls.use_defaults(rls.SYSTEM)
     wait_for_database()
     apply_schema()
-    activate_bi_role(os.environ["DATABASE_URL"])
+    activate_app_login(owner_url())
+    activate_bi_role(owner_url())
     maintain_partitions()
     if args.solo_esquema:
         return 0

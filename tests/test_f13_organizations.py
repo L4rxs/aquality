@@ -30,12 +30,15 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from api.core import rls
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.access_log_util import delete_organization_logs
 from tests.auth_util import token_for
+from tests.owner_db import engine as owner_engine
+from tests.owner_db import owner_sql
 from tests.schema_names import english_row
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,7 +73,7 @@ def _tables_with(db, column: str) -> list[str]:
 
 def _delete_organization(org: int) -> None:
     """Deletes everything of the organization (several passes: the order of the FKs is not known)."""
-    with SessionLocal() as db:
+    with Session(owner_engine) as db:
         networks = list(db.execute(text("SELECT id FROM networks WHERE organization_id = :o"), {"o": org}).scalars())
         users = list(db.execute(text("SELECT id FROM users WHERE organization_id = :o"), {"o": org}).scalars())
         sql_statements = [
@@ -87,7 +90,7 @@ def _delete_organization(org: int) -> None:
             "DELETE FROM users WHERE organization_id = :o",
             "DELETE FROM organizations WHERE id = :o",
         ]
-        delete_organization_logs(db, org)  # immutable: only the owner of the database can (E0a)
+        delete_organization_logs(org)  # immutable: only the owner of the database can (E0a)
         pending = sql_statements
         for _ in range(8):
             failed_items = []
@@ -133,11 +136,11 @@ def org_b(client, admin_token):
         leftovers = db.execute(text("SELECT id FROM organizations WHERE code = 'prueba-f13-b'")).scalar()
     if leftovers:
         _delete_organization(int(leftovers))
+    org = owner_sql(
+        "INSERT INTO organizations (code, name, nit) VALUES ('prueba-f13-b', :n, '900000000-0') RETURNING id",
+        n=f"{BRAND} Organización ficticia",
+    )[0].id
     with SessionLocal() as db:
-        org = db.execute(
-            text("INSERT INTO organizations (code, name, nit) VALUES ('prueba-f13-b', :n, '900000000-0') RETURNING id"),
-            {"n": f"{BRAND} Organización ficticia"},
-        ).scalar_one()
         admin_role = db.execute(text("SELECT id FROM roles WHERE name = 'admin'")).scalar_one()
         users = {}
         for name in ("f13_admin_b", "f13_limitado_b"):
@@ -366,14 +369,13 @@ class TestSchema:
 
     def test_no_materialized_view_is_readable_by_the_application(self, db):
         """E0c: a materialized view has neither RLS nor security_invoker; it would show every organization."""
-        db.execute(text("SELECT aq_grant_rls()"))  # what `init` does on every start gives nothing back
+        owner_sql("SELECT aq_grant_rls()")  # what `init` does on every start gives nothing back
         views = db.execute(
             text("""
             SELECT c.relname, has_any_column_privilege('aquality_rls', c.oid, 'SELECT, INSERT, UPDATE') AS open
               FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'm'
         """)
         ).all()
-        db.rollback()
         assert len(views) == 6
         assert [v.relname for v in views if v.open] == []
 

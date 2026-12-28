@@ -73,7 +73,10 @@ services:
         condition: service_healthy
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      # E0c2: las migraciones entran con el dueño de la base; los demás servicios, con aquality_app_login
+      - MIGRATIONS_DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - APP_DB_PASSWORD=${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}
       - TZ=America/Bogota
     networks:
       - aq_red
@@ -100,7 +103,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - TZ=America/Bogota
       - INP_DIR=/app/epanet/modelos
@@ -137,7 +140,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
     networks:
@@ -176,7 +179,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
     networks:
@@ -216,7 +219,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
     networks:
@@ -255,7 +258,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
     networks:
@@ -294,7 +297,7 @@ services:
         condition: service_completed_successfully
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
     networks:
       - aq_red
@@ -330,7 +333,7 @@ services:
       - aq_celery_ml
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       # En desarrollo siempre corre aq_celery_ml: el beat programa la cola `ml`
       - ML_HABILITADO=true

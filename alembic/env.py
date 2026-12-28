@@ -30,10 +30,11 @@ def _url() -> str:
     url = config.get_main_option("sqlalchemy.url")
     if url:
         return url
-    try:
-        return os.environ["DATABASE_URL"]
-    except KeyError as exc:  # a clear message instead of a KeyError
-        raise RuntimeError("Defina DATABASE_URL para ejecutar las migraciones") from exc
+    # E0c2: the owner of the database, not the user of the application (scripts.migrations.owner_url)
+    url = os.getenv("MIGRATIONS_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if not url:  # a clear message instead of a KeyError
+        raise RuntimeError("Defina MIGRATIONS_DATABASE_URL o DATABASE_URL para ejecutar las migraciones")
+    return url
 
 
 def run_migrations_offline() -> None:

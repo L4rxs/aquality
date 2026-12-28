@@ -454,7 +454,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `material`, `maximum_pressure_mwc`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `version`, `version_num`, `week`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `material`, `maximum_pressure_mwc`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `version`, `version_num`, `week`, `zone_id`
 
 ## Funciones
 
@@ -463,9 +463,11 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `access_logs_chain` | sin cambio |
 | `access_logs_immutable` | sin cambio |
 | `aq_access_log_fingerprint` | sin cambio |
+| `aq_analyze_network_model` | sin cambio |
 | `aq_asegurar_particion_mes` | `aq_ensure_month_partition` |
 | `aq_codigos_red_ocupados` | `aq_taken_network_codes` |
 | `aq_completar_organizacion` | `aq_fill_organization` |
+| `aq_default_partition_rows` | sin cambio |
 | `aq_grant_bi` | sin cambio |
 | `aq_org_actual` | `aq_current_org` |
 | `aq_org_unica` | `aq_single_org` |

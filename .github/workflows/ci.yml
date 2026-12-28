@@ -185,7 +185,10 @@ jobs:
 
       - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          # E0c2: como en producción, el dueño solo migra y pone la contraseña del usuario de la aplicación
+          MIGRATIONS_DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          DATABASE_URL: postgresql://aquality_app_login:testpass-app-login@localhost:5432/aquality_test
+          APP_DB_PASSWORD: testpass-app-login
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
@@ -193,7 +196,7 @@ jobs:
 
       - name: Worker Celery para /health y tareas
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          DATABASE_URL: postgresql://aquality_app_login:testpass-app-login@localhost:5432/aquality_test
           REDIS_URL: redis://localhost:6379/0
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
@@ -245,7 +248,9 @@ jobs:
 
       - name: Run pytest
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          # E0c2: la suite entra como la aplicación; con el dueño solo se preparan datos (tests/owner_db.py)
+          DATABASE_URL: postgresql://aquality_app_login:testpass-app-login@localhost:5432/aquality_test
+          MIGRATIONS_DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
           REDIS_URL: redis://localhost:6379/0
           SECRET_KEY: test-secret-key-for-ci-only
           APP_ENV: test
@@ -381,7 +386,8 @@ jobs:
           --health-retries 5
 
     env:
-      DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_e2e
+      # E0c2: la API y el worker entran como en producción; MIGRATIONS_DATABASE_URL solo va en los pasos que la necesitan
+      DATABASE_URL: postgresql://aquality_app_login:testpass-app-login@localhost:5432/aquality_e2e
       REDIS_URL: redis://localhost:6379/0
       PYTHONPATH: src:.
       INP_DIR: ${{ github.workspace }}/epanet/modelos
@@ -430,13 +436,18 @@ jobs:
             --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Inicializar la plataforma (esquema, admin inicial, redes importadas y simuladas)
+        env:
+          MIGRATIONS_DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_e2e
+          APP_DB_PASSWORD: testpass-app-login
         run: python -m scripts.initialize_platform
 
       # Telemetría de PRUEBA (muestras = -1) en Cereté, para el módulo de
       # Telemetría y la regresión visual. Nunca en producción.
       - name: Sembrar la telemetría de prueba
+        env:
+          MIGRATIONS_DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_e2e
         run: |
-          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM networks WHERE code = 'cerete'\")).scalar() or '')")
+          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['MIGRATIONS_DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM networks WHERE code = 'cerete'\")).scalar() or '')")
           test -n "$red"
           python -m scripts.seed_test_telemetry --red "$red"
 
@@ -514,6 +525,7 @@ jobs:
           {
             echo "POSTGRES_USER=aquality"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "APP_DB_PASSWORD=$(openssl rand -hex 32)"
             echo "REDIS_PASSWORD=$(openssl rand -hex 32)"
             echo "SECRET_KEY=$(openssl rand -hex 32)"
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
@@ -586,6 +598,20 @@ jobs:
           echo "falsificadas|total: $r"
           [ "${r%%|*}" = 0 ] && [ "${r##*|}" -ge 2 ] || { echo "❌ la IP registrada se puede falsificar"; exit 1; }
 
+      # E0c2 (ADR 0020): quien entre a la API, a un worker o a Grafana no encuentra la contraseña del dueño
+      - name: Solo postgres y el init conocen la contraseña del dueño de la base (E0c2)
+        run: |
+          clave=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
+          con=""
+          for id in $(docker compose -f docker-compose.prod.yml ps -aq); do
+            if docker inspect "$id" | grep -qF "$clave"; then
+              con+="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id") "
+            fi
+          done
+          con=$(tr ' ' '\n' <<< "$con" | sort | xargs)
+          echo "La conocen: $con"
+          [ "$con" = "init postgres" ] || { echo "❌ la contraseña del dueño está en otro contenedor"; exit 1; }
+
       # F7: respaldo cifrado del despliegue (con el dictamen y el reporte del
       # humo) y restauración en un compose aparte con volúmenes nuevos: mismo
       # SHA-256 de dictámenes, reportes y archivos, verificación pública por
@@ -631,6 +657,16 @@ jobs:
           codigo=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/auth/me -H "Authorization: Bearer $token")
           [ "$codigo" = 401 ] || { echo "❌ el token anterior a la restauración responde $codigo"; exit 1; }
           # El simulacro ya probó el bloqueo 429; aquí no se repite
+          BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
+
+      - name: Rotación de claves y humo otra vez (E0c2)
+        run: |
+          antes=$(sha256sum .env)
+          echo ROTAR | sudo BACKUP_DIR="$RUNNER_TEMP/env-anterior" scripts/rotate-secrets.sh
+          [ "$antes" != "$(sha256sum .env)" ] && [ ! -e .env.rotacion ] || { echo "❌ la rotación no terminó"; exit 1; }
+          timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
+          set -a; . ./.env; set +a
           BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
             HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
 

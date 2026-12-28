@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -45,7 +46,7 @@ class TestStartFromScratch:
             def __exit__(self, *a):
                 return False
 
-        monkeypatch.setattr(init.engine, "connect", lambda: Failing())
+        monkeypatch.setattr(init, "build_engine", lambda url: SimpleNamespace(connect=Failing, dispose=lambda: None))
         monkeypatch.setattr(init.time, "sleep", lambda s: None)
         with pytest.raises(RuntimeError, match="3 intentos"):
             init.wait_for_database(attempts=3, pause_s=0)

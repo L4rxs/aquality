@@ -14,6 +14,7 @@ import logging
 from sqlalchemy import text
 
 from api.core.database import engine, system_session
+from api.core.rls import SYSTEM_ROLE
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ BI_VIEWS = (
 def refresh() -> list[str]:
     """Refreshes every view and returns the ones that failed; one that fails does not stop the others."""
     failed = []
-    with system_session() as db:  # only their owner can refresh them
+    with system_session() as db:  # it has MAINTAIN on them, and cannot read them
         for view in BI_VIEWS:  # fixed names from this list, never from the user
             try:
                 db.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"))
@@ -43,13 +44,23 @@ def refresh() -> list[str]:
 
 
 def vacuum() -> list[str]:
-    """``VACUUM ANALYZE`` of every view; returns the ones that failed. It cannot run inside a transaction."""
+    """``VACUUM ANALYZE`` of every view; returns the ones that failed. It cannot run inside a transaction.
+
+    The role is set for the whole connection: outside a transaction, the one `api.core.rls` sets is lost at once.
+    And the permission is checked first, because PostgreSQL skips the view with a warning, not an error.
+    """
     failed = []
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        for view in BI_VIEWS:
-            try:
-                conn.execute(text(f"VACUUM ANALYZE {view}"))
-            except Exception:
-                logger.exception("No se pudo hacer VACUUM ANALYZE de la vista %s", view)
-                failed.append(view)
+        try:
+            conn.execute(text(f"SET ROLE {SYSTEM_ROLE}"))
+            for view in BI_VIEWS:
+                try:
+                    if not conn.execute(text("SELECT has_table_privilege(:v, 'MAINTAIN')"), {"v": view}).scalar():
+                        raise PermissionError(f"{SYSTEM_ROLE} no tiene permiso MAINTAIN sobre {view}")
+                    conn.execute(text(f"VACUUM ANALYZE {view}"))
+                except Exception:
+                    logger.exception("No se pudo hacer VACUUM ANALYZE de la vista %s", view)
+                    failed.append(view)
+        finally:
+            conn.invalidate()  # never back to the pool with that role
     return failed

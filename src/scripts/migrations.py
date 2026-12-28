@@ -52,10 +52,22 @@ def configuration(url: str | None = None) -> Config:
     # From Python the logging of the process rules (init, tests): alembic/env.py does not reconfigure it
     cfg.attributes["sin_logging"] = True
     cfg.set_main_option("script_location", str(ROOT / "alembic"))
-    url = url or os.environ["DATABASE_URL"]
+    url = url or owner_url()
     # ConfigParser interprets '%': it is escaped for URLs with encoded passwords
     cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return cfg
+
+
+def owner_url() -> str:
+    """Connection of the owner of the database: only for migrations, roles, permissions and backups (ADR 0020).
+
+    ``MIGRATIONS_DATABASE_URL`` in production, where only ``init`` has it. Without it, ``DATABASE_URL``: an
+    installation with a single user, or a database that a test creates.
+    """
+    url = os.getenv("MIGRATIONS_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if not url:
+        raise RuntimeError("Defina MIGRATIONS_DATABASE_URL (o DATABASE_URL) con el usuario dueño de la base")
+    return url
 
 
 def revision_head() -> str:
@@ -94,7 +106,7 @@ def migrate_schema(url: str | None = None) -> str:
     Takes the database to `head`, deciding the path (see the module). Returns what it
     did: "nueva", "estampada" or "versionada".
     """
-    url = url or os.environ["DATABASE_URL"]
+    url = url or owner_url()
     engine = build_engine(url)
     try:
         if current_version(engine) is not None:
@@ -129,31 +141,42 @@ def migrate_schema(url: str | None = None) -> str:
     return path
 
 
-# F13 (ADR 0016): the RLS role belongs to the server, not to the database. When a backup is restored on a new server it
-# may be missing, or lack its permissions: the `init` creates it and grants them again on every start-up (idempotent).
-_RLS_ROLE = """
+APP_LOGIN = "aquality_app_login"
+
+# F13 (ADR 0016) and E0c2 (ADR 0020): the roles belong to the server, not to the database. When a backup is restored on
+# a new server they may be missing, or lack their permissions: the `init` creates them and grants them again on every
+# start-up (idempotent).
+_APP_ROLES = """
 DO $$
+DECLARE
+    role_name text;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_rls') THEN
-        CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    FOREACH role_name IN ARRAY ARRAY['aquality_rls', 'aquality_system'] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+            EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE', role_name);
+        END IF;
+        IF NOT pg_has_role(current_user, role_name, 'MEMBER') THEN
+            EXECUTE format('GRANT %I TO %I', role_name, current_user);
+        END IF;
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_app_login') THEN
+        CREATE ROLE aquality_app_login NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
     END IF;
-    IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
-        EXECUTE format('GRANT aquality_rls TO %I', current_user);
-    END IF;
+    GRANT aquality_rls, aquality_system TO aquality_app_login WITH INHERIT FALSE, SET TRUE;
 END $$
 """
 
 
 def prepare_rls(url: str) -> bool:
-    """Creates the role ``aquality_rls`` if it is missing and grants it the permissions. False if the database is from
-    before F13.
+    """Creates the roles of the application if they are missing and grants them the permissions. False if the database
+    is from before F13. The password of ``aquality_app_login`` is another step: `activate_app_login`.
     """
     engine = build_engine(url)
     try:
         with engine.begin() as conn:
             if conn.execute(text("SELECT to_regprocedure('aq_grant_rls()')")).scalar() is None:
                 return False
-            conn.execute(text(_RLS_ROLE))
+            conn.execute(text(_APP_ROLES))
             conn.execute(text("SELECT aq_grant_rls()"))
         return True
     finally:
@@ -187,51 +210,66 @@ def prepare_bi(url: str) -> bool:
         engine.dispose()
 
 
-MIN_BI_PASSWORD = 16
+MIN_ROLE_PASSWORD = 16
 
 
-def activate_bi_role(url: str) -> bool:
-    """Lets ``grafana_bi`` log in with GRAFANA_BI_PASSWORD (E0c). Without the variable it changes nothing.
+def _activate_role(url: str, role: str, variable: str, password: str) -> None:
+    """Lets ``role`` log in with ``password``, the value of ``variable``.
 
     Only the SCRAM verifier reaches the server, so the password does not stay in its logs.
     """
-    password = os.getenv("GRAFANA_BI_PASSWORD", "").strip()
+    if len(password) < MIN_ROLE_PASSWORD or password.startswith("GENERAR_"):
+        raise SystemExit(
+            f"{variable} debe tener al menos {MIN_ROLE_PASSWORD} caracteres; genérela con: openssl rand -hex 32"
+        )
     engine = build_engine(url)
     try:
-        if not password:
-            log.warning("GRAFANA_BI_PASSWORD sin definir: el rol de lectura de Grafana queda como estaba")
-            return False
-        if len(password) < MIN_BI_PASSWORD or password.startswith("GENERAR_"):
-            raise SystemExit(
-                f"GRAFANA_BI_PASSWORD debe tener al menos {MIN_BI_PASSWORD} caracteres; "
-                "genérela con: openssl rand -hex 32"
-            )
         if password == engine.url.password:
-            raise SystemExit("GRAFANA_BI_PASSWORD debe ser distinta de POSTGRES_PASSWORD")
+            raise SystemExit(f"{variable} debe ser distinta de POSTGRES_PASSWORD")
         with engine.begin() as conn:
             driver: Any = conn.connection.dbapi_connection
-            verifier = driver.pgconn.encrypt_password(password.encode(), b"grafana_bi", b"scram-sha-256").decode()
-            # ALTER ROLE takes no parameters: format(%L) quotes the verifier in the server
+            verifier = driver.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256").decode()
+            # ALTER ROLE takes no parameters: format() quotes the name and the verifier in the server
             statement = conn.execute(
-                text("SELECT format('ALTER ROLE grafana_bi LOGIN PASSWORD %L', CAST(:v AS text))"), {"v": verifier}
+                text("SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', CAST(:r AS text), CAST(:v AS text))"),
+                {"r": role, "v": verifier},
             ).scalar_one()
             conn.exec_driver_sql(statement)
     finally:
         engine.dispose()
+
+
+def activate_app_login(url: str) -> bool:
+    """Lets ``aquality_app_login`` log in with APP_DB_PASSWORD (E0c2). Without the variable it changes nothing."""
+    password = os.getenv("APP_DB_PASSWORD", "").strip()
+    if not password:
+        log.warning("APP_DB_PASSWORD sin definir: el usuario de la aplicación queda como estaba")
+        return False
+    if password == os.getenv("GRAFANA_BI_PASSWORD", "").strip():
+        raise SystemExit("APP_DB_PASSWORD debe ser distinta de GRAFANA_BI_PASSWORD")
+    _activate_role(url, APP_LOGIN, "APP_DB_PASSWORD", password)
+    log.info("Usuario de la aplicación (%s): listo", APP_LOGIN)
+    return True
+
+
+def activate_bi_role(url: str) -> bool:
+    """Lets ``grafana_bi`` log in with GRAFANA_BI_PASSWORD (E0c). Without the variable it changes nothing."""
+    password = os.getenv("GRAFANA_BI_PASSWORD", "").strip()
+    if not password:
+        log.warning("GRAFANA_BI_PASSWORD sin definir: el rol de lectura de Grafana queda como estaba")
+        return False
+    _activate_role(url, "grafana_bi", "GRAFANA_BI_PASSWORD", password)
     log.info("Rol de lectura de Grafana (grafana_bi): listo")
     return True
 
 
 def main() -> int:
-    from api.core import rls
-
-    rls.use_defaults(rls.SYSTEM)  # F13: operator tool, it goes through every organization
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [migraciones] %(message)s")
     p = argparse.ArgumentParser(description="Migraciones del esquema con Alembic")
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")
     args = p.parse_args()
     if args.accion == "estado":
-        engine = build_engine(os.environ["DATABASE_URL"])
+        engine = build_engine(owner_url())
         with engine.connect() as conn:
             status = legacy_schema.describe(conn)
         print(
@@ -241,7 +279,8 @@ def main() -> int:
         )
         return 0
     migrate_schema()
-    activate_bi_role(os.environ["DATABASE_URL"])
+    activate_app_login(owner_url())
+    activate_bi_role(owner_url())
     return 0
 
 

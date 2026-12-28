@@ -88,7 +88,8 @@ def _privileges(url: str) -> list[tuple]:
 def test_revision_ids_fit_in_alembic_version():
     revisions = list(ScriptDirectory.from_config(mig.configuration("postgresql://x@localhost/x")).walk_revisions())
     assert not [r.revision for r in revisions if len(r.revision) > 32]
-    assert [r.revision for r in revisions[:5]] == [
+    assert [r.revision for r in revisions[:6]] == [
+        "0025a_app_role",
         "0025_bi_views",
         "0024_service_accounts",
         "0023_recorded_order",

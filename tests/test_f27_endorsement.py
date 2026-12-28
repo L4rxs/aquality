@@ -21,6 +21,7 @@ from sqlalchemy.exc import DBAPIError
 
 from api.services import digital_signature
 from tests.f27_signature_util import ENG_PASSWORD, auth, pdf_text
+from tests.owner_db import without_triggers
 from tests.test_audit import _audit, _rule, isolated_audit  # noqa: F401
 from tests.test_f27_signature import _sign, _validate, pending_opinion, signer  # noqa: F401
 
@@ -37,13 +38,9 @@ def without_endorsements(db):
 
     def clean() -> None:
         db.rollback()
-        db.execute(text("ALTER TABLE endorsement_revocations DISABLE TRIGGER tr_endorsement_revocations_immutable"))
-        db.execute(text("DELETE FROM endorsement_revocations"))
-        db.execute(text("ALTER TABLE endorsement_revocations ENABLE TRIGGER tr_endorsement_revocations_immutable"))
-        db.execute(text("ALTER TABLE rule_endorsements DISABLE TRIGGER tr_rule_endorsements_immutable"))
-        db.execute(text("DELETE FROM rule_endorsements"))
-        db.execute(text("ALTER TABLE rule_endorsements ENABLE TRIGGER tr_rule_endorsements_immutable"))
-        db.commit()
+        with without_triggers("endorsement_revocations", "rule_endorsements") as owner:
+            owner.execute(text("DELETE FROM endorsement_revocations"))
+            owner.execute(text("DELETE FROM rule_endorsements"))
 
     clean()
     yield
