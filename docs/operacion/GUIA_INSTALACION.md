@@ -13,7 +13,7 @@ Los pasos van en orden. Cada bloque se copia y se pega; lo que va entre `<` y `>
 |---|---|
 | Servidor | Linux de 64 bits (x86-64), 4 procesadores, 8 GB de memoria y 40 GB de disco libres. Mida el disco según lo que vaya a guardar |
 | Permisos | Un usuario que pueda usar `sudo` |
-| Acceso al código | Un usuario de GitHub autorizado en el repositorio, que es privado |
+| Acceso al código | Salida a `github.com`. Si el repositorio es privado, además un usuario de GitHub autorizado |
 | Un nombre | Dominio propio (por ejemplo `aquality.empresa.com`) que apunte a la IP del servidor. Sin dominio, vea la sección 3 |
 | Puertos | 80 y 443 abiertos hacia el servidor. Ningún otro |
 | Internet | Para bajar las imágenes y, con dominio, para el certificado de Let's Encrypt |
