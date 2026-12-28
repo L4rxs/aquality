@@ -19,6 +19,7 @@
 #   Variables: PRUEBA_PROYECTO (aquality-prueba-restauracion),
 #              PRUEBA_HTTP_PORT (8080), PRUEBA_HTTPS_PORT (8443),
 #              PRUEBA_EDGE_NETWORK_PREFIX (10.213.78), PRUEBA_CONSERVAR=1, HUMO_USUARIO, HUMO_PASSWORD.
+#              HUMO_USUARIO debe ser admin o ingeniero: el humo crea una auditoría de prueba.
 # Pensado para correrlo cada mes y en CI (ver .github/workflows/ci.yml).
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -36,6 +37,10 @@ export CADDY_HTTPS_PORT="${PRUEBA_HTTPS_PORT:-8443}"
 export EDGE_NETWORK_PREFIX="${PRUEBA_EDGE_NETWORK_PREFIX:-10.213.78}"
 export FORWARDED_ALLOW_IPS=""   # vacía: la de este Caddy, no la del .env del despliegue real
 BASE_PRUEBA="https://localhost:$CADDY_HTTPS_PORT"
+# E0e: el simulacro entra por localhost. Con el dominio del .env real, Caddy no tenía certificado para
+# localhost (el simulacro fallaba al final) y además intentaba pedir a Let's Encrypt el del despliegue real.
+export DOMAIN=localhost
+export PUBLIC_URL="$BASE_PRUEBA"
 
 [[ "$COMPOSE_PROJECT_NAME" != "aquality" ]] || falla "el simulacro no puede usar el proyecto del despliegue real"
 if [[ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ]]; then

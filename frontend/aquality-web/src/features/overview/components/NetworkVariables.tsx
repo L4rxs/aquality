@@ -48,7 +48,7 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
         bandTo={NRW_LIMIT_PCT}
         outOfBand="alarm"
         outLabel="sobre el límite"
-        caption={`banda normal hasta ${NRW_LIMIT_PCT} % (SSPD)`}
+        caption={`simulación del modelo, no macromedición · banda hasta ${NRW_LIMIT_PCT} % (SSPD)`}
       />
 
       <RangeIndicator

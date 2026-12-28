@@ -200,7 +200,8 @@ def _build_pdf(
         )
     story.append(
         Paragraph(
-            "IANC: promedio de los balances hídricos calculados por la plataforma (tabla balance_hidrico) con "
+            "IANC: promedio de los balances hídricos que la plataforma calcula con la simulación del modelo "
+            "(tabla balance_hidrico): no es macromedición. Se usan los que tienen "
             "fecha dentro del periodo. Cloro residual: resultados de calidad registrados (tabla resultados_calidad). "
             "La huella SHA-256 de este archivo queda registrada en el historial de reportes y no puede incluirse "
             "dentro del propio documento.",
