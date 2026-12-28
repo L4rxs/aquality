@@ -146,7 +146,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       <DropdownMenu>
         <DropdownMenuTrigger
           title="Red / Proyecto"
-          className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line max-sm:px-2"
         >
           {/* F24a (axe, WCAG 2.5.3): the accessible name contains the visible text */}
           <span className="sr-only">Seleccionar red hidráulica: </span>
@@ -165,7 +165,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
               <DemoBadge className="max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:leading-3" />
             )}
           </span>
-          <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
+          <ChevronDown className="h-3.5 w-3.5 text-fg-muted max-sm:hidden" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
           <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-fg-muted">Red / Proyecto</p>

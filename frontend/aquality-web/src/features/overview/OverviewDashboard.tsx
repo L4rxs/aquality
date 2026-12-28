@@ -16,6 +16,7 @@ import AlarmQueue from "./components/AlarmQueue";
 import { NetworkVariables, SectorLosses } from "./components/NetworkVariables";
 import { TwinStatus, ShiftActions } from "./components/TwinStatus";
 import EventTape from "./components/EventTape";
+import { asApiError } from "@/lib/api/errors";
 
 // Loading block with the shape of the content that is about to appear.
 function SkeletonPanel({ className = "" }: { className?: string }) {
@@ -30,7 +31,9 @@ function SkeletonPanel({ className = "" }: { className?: string }) {
 export default function OverviewDashboard() {
   const networkId = useActiveNetworkId();
   const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useNetworks();
-  const { data, isLoading, refetch } = useOverviewDashboard(networkId);
+  const { data, isLoading, error, refetch } = useOverviewDashboard(networkId);
+  // E0e: a role without this module was told to check its connection
+  const forbidden = asApiError(error).response?.status === 403;
   const { data: anomalies } = useAnomalies(networkId);
   const networkCode = useNetworkCode(networkId);
   const { data: balance } = useWaterBalance(networkCode);
@@ -58,6 +61,22 @@ export default function OverviewDashboard() {
               className="mt-4 inline-flex h-11 items-center rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
             >
               Añadir red hidráulica
+            </Link>
+          </div>
+        </main>
+      ) : forbidden ? (
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md rounded-lg bg-surface-card p-6">
+            <h1 className="text-lg font-bold">Su rol no tiene acceso a los indicadores de la red</h1>
+            <p className="mt-1.5 text-fg-muted">
+              El centro de operaciones es para administración, gerencia e ingeniería. Desde el mapa puede consultar la
+              red, revisar un cierre y registrar mediciones.
+            </p>
+            <Link
+              href="/map"
+              className="mt-4 inline-flex h-11 items-center rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
+            >
+              Ir al mapa
             </Link>
           </div>
         </main>
