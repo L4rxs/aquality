@@ -136,6 +136,20 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-aquality}
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+    # E0e: PostgreSQL guarda la contraseña al crear el volumen. No lo crea con el texto del
+    # .env.example, que es público; una base que ya existe arranca igual.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        case "$$POSTGRES_PASSWORD" in
+          GENERAR_*)
+            if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+              echo "POSTGRES_PASSWORD todavía tiene el texto del ejemplo: genere una con 'openssl rand -hex 32'" >&2
+              exit 1
+            fi ;;
+        esac
+        exec docker-entrypoint.sh postgres
     volumes:
       # F26: PostgreSQL 18 guarda los datos en /var/lib/postgresql/18/docker y
       # exige montar /var/lib/postgresql. Volumen nuevo: el de PostgreSQL 15
