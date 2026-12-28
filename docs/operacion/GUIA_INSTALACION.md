@@ -121,7 +121,7 @@ unset HUMO_PASSWORD
 | `ingeniero` | Modela, audita, calibra y aprueba |
 | `operador` | Consulta la red, prepara cierres y registra mediciones |
 
-3. Cambie la contraseña del administrador inicial. La del `.env` solo cuenta al crear la cuenta: cambiarla en el archivo no cambia la cuenta.
+3. Cree también una cuenta `admin` a su nombre, entre con ella y desactive la cuenta inicial. Toda cuenta creada aquí cambia su contraseña en el primer ingreso; la inicial no, y su contraseña quedó escrita en el `.env`.
 4. Entre a Grafana desde el servidor (`http://127.0.0.1:3000`, usuario y clave `GRAFANA_ADMIN_*` del `.env`) y compruebe que abre.
 
 ## 9. Redes de demostración
