@@ -502,6 +502,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // 4. Version history: the candidate is the active model
     await expect(page.getByTestId("calibracion-versiones")).toContainText(`Calibración ${id}`);
     await expect(page.getByTestId("calibracion-versiones")).toContainText("activa");
+    await expect(page.getByTestId("calibracion-versiones")).not.toContainText("Sin modelo");
     const versions = await api<{ active_since_calibration: number | null }>(page, `/calibrations/versions?network_id=${cerete!.id}`);
     expect(versions.active_since_calibration).toBe(id);
   });

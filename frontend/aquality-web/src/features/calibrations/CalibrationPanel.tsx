@@ -416,7 +416,7 @@ function History({
   );
 }
 
-function ModelVersions({ networkId }: { networkId: number }) {
+export function ModelVersions({ networkId }: { networkId: number }) {
   const { data, isLoading, isError, error } = useModelVersions(networkId);
   if (isLoading) return <Loading text="Cargando versiones del modelo…" />;
   if (isError || !data) return <Alarm>No se pudieron leer las versiones. {describeApiError(error)}</Alarm>;
@@ -424,13 +424,13 @@ function ModelVersions({ networkId }: { networkId: number }) {
     <div data-testid="calibracion-versiones">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
         <dt className="text-fg-muted">Modelo activo</dt>
-        <dd className="font-mono" title={data.is_active?.sha256}>{data.is_active ? short(data.is_active.sha256) : "Sin modelo"}</dd>
+        <dd className="font-mono" title={data.active_model?.sha256}>{data.active_model ? short(data.active_model.sha256) : "Sin modelo"}</dd>
         <dt className="text-fg-muted">Desde</dt>
         <dd>
           {data.active_since_calibration
             ? `Calibración ${data.active_since_calibration}`
             : "Importación del modelo (sin calibración aprobada)"}
-          {data.is_active ? ` · archivo del ${fmtDateTime(data.is_active.modified_at)}` : ""}
+          {data.active_model ? ` · archivo del ${fmtDateTime(data.active_model.modified_at)}` : ""}
         </dd>
       </dl>
       {data.versions.length > 0 ? (
