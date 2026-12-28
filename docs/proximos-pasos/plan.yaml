@@ -374,7 +374,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []
-    estado: "en curso"
+    estado: "hecha"
     pr: 36
     r_ids: ["R-ETA-00", "R-EST-04.02", "R-MED-02", "R-BRE-12", "R-PRI-05"]
     g_ids:
