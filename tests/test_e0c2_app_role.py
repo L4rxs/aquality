@@ -25,7 +25,7 @@ from api.core.connection import build_engine
 from api.core.database import engine, system_session, task_session
 from api.services import partitioning
 from scripts import migrations as mig
-from tests.owner_db import OWNER_URL, owner_session
+from tests.owner_db import OWNER_URL, owner_session, owner_sql
 from tests.test_f09_alembic import temporary_database  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -605,6 +605,38 @@ def test_without_the_variable_nothing_changes(monkeypatch, login):
     assert mig.activate_app_login(OWNER_URL) is False
     with login.connect() as conn:
         assert conn.execute(text("SELECT 1")).scalar() == 1
+
+
+def _stored_settings(role: str) -> list:
+    return owner_sql(
+        "SELECT unnest(setconfig) FROM pg_db_role_setting WHERE setrole = CAST(:r AS regrole) ORDER BY 1", r=role
+    )
+
+
+def test_a_new_start_removes_the_settings_and_the_password_the_role_gave_itself(monkeypatch, login):
+    """Any role can store settings for itself, and they survive a restart: only the init takes them away (E0e)."""
+    database = make_url(OWNER_URL).database
+    password = engine.url.password
+    monkeypatch.setenv("APP_DB_PASSWORD", password)
+    try:
+        with login.begin() as conn:
+            conn.execute(text("SET ROLE aquality_system"))
+            conn.execute(text("ALTER ROLE aquality_system SET search_path = intruso"))
+        with login.begin() as conn:
+            conn.execute(text("ALTER ROLE aquality_app_login SET role = 'aquality_system'"))
+            conn.execute(text(f'ALTER ROLE aquality_app_login IN DATABASE "{database}" SET search_path = intruso'))
+            conn.execute(text("ALTER ROLE aquality_app_login PASSWORD 'otra-clave-puesta-por-el-rol'"))
+        assert len(_stored_settings("aquality_app_login")) == 2
+        with pytest.raises(DBAPIError, match="password authentication failed"), login.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    finally:  # what `init` does on every start
+        assert mig.prepare_rls(OWNER_URL)
+        assert mig.activate_app_login(OWNER_URL)
+    for role in ("aquality_app_login", "aquality_system", "aquality_rls"):
+        assert _stored_settings(role) == [], role
+    with login.connect() as conn:
+        assert conn.execute(text("SELECT current_user")).scalar() == mig.APP_LOGIN
+        assert "intruso" not in conn.execute(text("SHOW search_path")).scalar()
 
 
 # ─── Deployment ─────────────────────────────────────────────────────────────

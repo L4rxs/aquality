@@ -28,7 +28,7 @@ from typing import Any
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from alembic import command
 from api.core.connection import build_engine
@@ -167,9 +167,29 @@ END $$
 """
 
 
+# PostgreSQL lets any role store settings for itself (ALTER ROLE ... SET, also IN DATABASE), and they outlive a restart:
+# one with `role = aquality_system` starts every connection of the application in the mode that sees every
+# organization, and one with `statement_timeout = 0` takes Grafana's limit away. The init removes them all.
+_ROLE_SETTINGS = """
+    SELECT format('ALTER ROLE %I', r.rolname)
+           || CASE WHEN s.setdatabase = 0 THEN '' ELSE format(' IN DATABASE %I', d.datname) END || ' RESET ALL'
+      FROM pg_db_role_setting s
+      JOIN pg_roles r ON r.oid = s.setrole
+      LEFT JOIN pg_database d ON d.oid = s.setdatabase
+     WHERE r.rolname = ANY (:roles)
+"""
+
+
+def _reset_role_settings(conn: Connection, roles: list[str]) -> None:
+    """Removes the settings stored for ``roles``, for the whole server and for each database."""
+    for statement in conn.execute(text(_ROLE_SETTINGS), {"roles": roles}).scalars().all():
+        log.info("Ajustes guardados de un rol, retirados: %s", statement)
+        conn.exec_driver_sql(statement)  # format() quoted the names in the server
+
+
 def prepare_rls(url: str) -> bool:
-    """Creates the roles of the application if they are missing and grants them the permissions. False if the database
-    is from before F13. The password of ``aquality_app_login`` is another step: `activate_app_login`.
+    """Creates the roles of the application if they are missing, removes the settings stored for them and grants them
+    the permissions. False if the database is from before F13. The password of ``aquality_app_login`` is another step: `activate_app_login`.
     """
     engine = build_engine(url)
     try:
@@ -177,6 +197,7 @@ def prepare_rls(url: str) -> bool:
             if conn.execute(text("SELECT to_regprocedure('aq_grant_rls()')")).scalar() is None:
                 return False
             conn.execute(text(_APP_ROLES))
+            _reset_role_settings(conn, ["aquality_rls", "aquality_system", APP_LOGIN])
             conn.execute(text("SELECT aq_grant_rls()"))
         return True
     finally:
@@ -195,8 +216,8 @@ END $$
 
 
 def prepare_bi(url: str) -> bool:
-    """Creates the role ``grafana_bi`` if it is missing and grants it its read permissions. False if the database is
-    from before E0c. Its password is another step: `activate_bi_role`.
+    """Creates the role ``grafana_bi`` if it is missing, leaves only its own limits (read only and 5 s) and grants it
+    its read permissions. False if the database is from before E0c. Its password is another step: `activate_bi_role`.
     """
     engine = build_engine(url)
     try:
@@ -204,7 +225,8 @@ def prepare_bi(url: str) -> bool:
             if conn.execute(text("SELECT to_regprocedure('aq_grant_bi()')")).scalar() is None:
                 return False
             conn.execute(text(_BI_ROLE))
-            conn.execute(text("SELECT aq_grant_bi()"))
+            _reset_role_settings(conn, ["grafana_bi"])
+            conn.execute(text("SELECT aq_grant_bi()"))  # it also puts back read only and the limit of 5 s
         return True
     finally:
         engine.dispose()

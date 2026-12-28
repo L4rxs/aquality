@@ -271,6 +271,25 @@ class TestRole:
         with grafana.connect() as conn, pytest.raises(DBAPIError, match="permission denied"):
             conn.execute(text("SELECT 1 FROM users"))
 
+    def test_a_new_start_puts_back_its_limits(self, grafana):
+        """The role can store settings for itself, and one per database wins over the ones of aq_grant_bi() (E0e)."""
+        limits = ("SHOW statement_timeout", "SHOW default_transaction_read_only")
+        database = make_url(OWNER_URL).database
+        try:
+            with grafana.begin() as conn:
+                conn.execute(text("SET TRANSACTION READ WRITE"))
+                for scope in ("", f'IN DATABASE "{database}"'):
+                    conn.execute(text(f"ALTER ROLE grafana_bi {scope} SET statement_timeout = 0"))
+                    conn.execute(text(f"ALTER ROLE grafana_bi {scope} SET default_transaction_read_only = off"))
+            grafana.dispose()
+            with grafana.connect() as conn:
+                assert [conn.execute(text(q)).scalar() for q in limits] == ["0", "off"]
+        finally:  # what `init` does on every start
+            assert mig.prepare_bi(OWNER_URL)
+            grafana.dispose()
+        with grafana.connect() as conn:
+            assert [conn.execute(text(q)).scalar() for q in limits] == ["5s", "on"]
+
     def test_the_application_cannot_read_a_view(self):
         with (
             rls.context(rls.for_organization(1)),
