@@ -358,7 +358,7 @@ fases:
     confirmaciones_previas: ["G-HAL-04#4"]
     migraciones: ["0025a_app_role"]
     estado: "en curso"
-    pr: null
+    pr: 35
     r_ids: ["R-ETA-00", "R-EST-03.04", "R-BRE-04"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-45"
