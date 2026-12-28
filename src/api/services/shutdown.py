@@ -152,7 +152,7 @@ def find_isolation(wn, pipe_id: str) -> dict[str, Any]:
         ]
         message = (
             f"Se cierran {len(closed_links)} elementos del modelo que aíslan la tubería {pipe_id}: "
-            + ", ".join(f"{v['tipo']} {v['id']}" for v in closed_links)
+            + ", ".join(f"{'válvula' if v['tipo'] == 'valvula' else v['tipo']} {v['id']}" for v in closed_links)
             + f". Queda aislado un segmento de {len(segment_nodes)} nodos y {len(segment_pipes)} tuberías."
         )
         return {
