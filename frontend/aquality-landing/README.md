@@ -20,5 +20,10 @@ no muestra ningún botón de contacto: el formulario anterior aceptaba el correo
 - promesas de precisión, de inmediatez o de «agente de IA»;
 - frases que digan que Aquality acciona equipos: registra órdenes y no actúa sobre ellos;
 - clientes, logos, avatares o testimonios, y enlaces a otros productos;
-- imágenes: las ilustraciones se dibujan en `src/components/ui/ExampleFigure.tsx`, sin cifras y con el rótulo
-  «Ilustración de ejemplo». Las capturas anteriores mostraban datos inventados con el nombre de un municipio.
+- imágenes, salvo las capturas de una lista cerrada. Las capturas están en `public/capturas/`, se muestran solo con
+  `src/components/ui/ProductCapture.tsx`, que les pone el rótulo visible «Red de demostración», y cada una está
+  registrada con su SHA-256 en `LANDING_CAPTURES` (`scripts/guardrails.py`). Son del producto con una red sintética
+  hecha con `scripts/generate_large_network.py`, sin mapa base, datos de un operador ni datos personales. Para
+  cambiar o agregar una, revísela y actualice esa lista.
+- Donde no hay captura, las ilustraciones se dibujan en `src/components/ui/ExampleFigure.tsx`, sin cifras y con el
+  rótulo «Ilustración de ejemplo».

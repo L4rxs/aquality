@@ -127,7 +127,43 @@ def test_plan_and_yaml_agree():
     ],
 )
 def test_the_public_page_only_says_what_the_product_does(text, caught):
-    assert bool(list(g.check_landing({g.LANDING + "src/a.tsx": text}))) is caught
+    files = {g.LANDING + "src/a.tsx": text}
+    assert bool([*g.check_landing(files), *g.check_landing_images(files)]) is caught
+
+
+class TestImagesOfThePublicPage:
+    """E0e: the captures of a closed list, and nothing else."""
+
+    LABEL = "<figcaption>Red de demostración</figcaption>"
+
+    def test_the_component_may_show_a_listed_capture(self):
+        name, sha = next(iter(g.LANDING_CAPTURES.items()))
+        files = {g.CAPTURE_COMPONENT: f"src: '/capturas/{name}' {self.LABEL}", g.CAPTURES_FOLDER + name: sha}
+        assert list(g.check_landing_images(files)) == []
+
+    @pytest.mark.parametrize(
+        ("path", "content"),
+        [
+            ("src/components/ui/ProductCapture.tsx", "src: '/capturas/otra.webp' " + LABEL),
+            ("src/components/ui/ProductCapture.tsx", "src: `/clientes/mapa.webp` " + LABEL),
+            ("src/components/ui/ProductCapture.tsx", "src: '/capturas/mapa.webp' sin rótulo"),
+            ("src/components/ui/ProductCapture.tsx", "/* Red de demostración */ src: '/capturas/mapa.webp'"),
+            ("src/components/sections/HeroSection.tsx", '<img src="/capturas/mapa.webp" />'),
+            ("src/index.css", "background: url(/capturas/mapa.webp)"),
+            ("index.html", '<img src="logo-cliente.PNG">'),
+            ("public/capturas/otra.webp", "0" * 64),
+            ("public/capturas/mapa.webp", "0" * 64),  # the same name with another content
+            ("public/logo.png", g.LANDING_CAPTURES["mapa.webp"]),  # the same content in another place
+        ],
+    )
+    def test_any_other_image_is_rejected(self, path, content):
+        assert list(g.check_landing_images({g.LANDING + path: content}))
+
+    def test_every_listed_capture_exists(self):
+        files = g.tracked_files()
+        assert {g.CAPTURES_FOLDER + name for name in g.LANDING_CAPTURES} == {
+            p for p in files if p.startswith(g.LANDING) and g.IMAGE_FILE.search(p)
+        }
 
 
 def test_the_repository_is_clean():

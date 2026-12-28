@@ -1,27 +1,29 @@
 import React, { useRef } from 'react';
 import { motion, useScroll, useMotionValueEvent } from 'framer-motion';
-import { ExampleFigure, type FigureKind } from '../ui/ExampleFigure';
+import { ExampleFigure } from '../ui/ExampleFigure';
+import { ProductCapture, type CaptureKind } from '../ui/ProductCapture';
 
-const features: { title: string; desc: string; figure: FigureKind }[] = [
+// Sin captura (`null`): el balance necesita macromedición y la red de demostración no la tiene
+const features: { title: string; desc: string; capture: CaptureKind | null }[] = [
   {
     title: "Mira tu red en el mapa",
     desc: "Tuberías, válvulas, bombas y tanques de tu modelo EPANET, con las presiones de la última simulación y el nivel de confianza de cada punto.",
-    figure: "network"
+    capture: "map"
   },
   {
     title: "Simula las operaciones antes de actuar",
     desc: "Prueba escenarios hipotéticos sobre el modelo y compara el resultado con la situación de partida.",
-    figure: "scenario"
+    capture: "scenario"
   },
   {
     title: "Prepara el cierre de una tubería",
     desc: "Aquality identifica las válvulas que aíslan el tramo y la zona que quedaría afectada. El cierre lo hace tu personal en campo.",
-    figure: "shutdown"
+    capture: "shutdown"
   },
   {
     title: "Calcula el balance hídrico",
     desc: "Compara el agua suministrada con la facturada y obtén el IANC. Si falta un dato, lo dice en lugar de inventarlo.",
-    figure: "balance"
+    capture: null
   }
 ];
 
@@ -77,7 +79,7 @@ export const FeatureSplitSection: React.FC = () => {
                     activeIndex === idx ? 'opacity-100 z-10' : 'opacity-0 z-0'
                   }`}
                 >
-                  <ExampleFigure kind={feature.figure} />
+                  {feature.capture ? <ProductCapture kind={feature.capture} eager={idx === 0} /> : <ExampleFigure kind="balance" />}
                 </div>
               ))}
             </motion.div>

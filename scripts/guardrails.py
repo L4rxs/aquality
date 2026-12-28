@@ -11,6 +11,7 @@ Spanish because the people committing read them. Standard library plus PyYAML on
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 import subprocess
 import sys
@@ -240,15 +241,46 @@ LANDING_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (r"falta\s+la\s+imagen|lorem\s+ipsum", "texto de desarrollo a la vista"),
         (
-            r"""["'(/][^"'()]*\.(?:png|jpe?g|webp|gif|avif)\b""",
-            "sin imágenes ni capturas: use ExampleFigure, que lleva el rótulo de ejemplo",
-        ),
-        (
             r"https?://(?!fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org/)",
             "la página no enlaza ni carga nada de otros sitios",
         ),
     )
 )
+
+
+# E0e: the only images the public page may have: captures of the product with a synthetic network, reviewed
+# one by one (no real operator, personal data, secrets or base map). Another image, or one of these with other
+# content, needs a change here, which is where it gets reviewed.
+CAPTURES_FOLDER = f"{LANDING}public/capturas/"
+CAPTURE_COMPONENT = f"{LANDING}src/components/ui/ProductCapture.tsx"
+CAPTURE_LABEL = re.compile(r"<figcaption[^>]*>\s*Red de demostración\s*</figcaption>")
+LANDING_CAPTURES: dict[str, str] = {
+    "cierre.webp": "620173e108ad7f54fdd7122e3b1c81b366037d80e8b00c8d60a18cc24b35d348",
+    "escenario.webp": "13dce06a382c938f3c6c3af41d594ba1e3c08451e9abf49a10a17f58decc4b80",
+    "importar.webp": "546cfff2806c9bde9a4ae5b3681daf0d337b0b6eef7b6edaf31a2568c4e1141c",
+    "mapa.webp": "fc295d4856baf6b27506e313de0df164678abcdc6c5d8ad42ca7dce3a8da65ab",
+}
+IMAGE_FILE = re.compile(r"\.(?:png|jpe?g|webp|gif|avif|bmp|ico|tiff?)$", re.IGNORECASE)
+IMAGE_REFERENCE = re.compile(r"""["'`(/]([^"'`()]*\.(?:png|jpe?g|webp|gif|avif)\b)""", re.IGNORECASE)
+IMAGE_ADVICE = (
+    "imagen fuera de la lista cerrada: use ProductCapture (capturas revisadas) o ExampleFigure, que llevan su rótulo"
+)
+
+
+def check_landing_images(files: Files) -> Iterator[str]:
+    """Only the captures of the closed list, only through the component that labels them."""
+    for path, content in files.items():
+        if path.startswith(LANDING) and IMAGE_FILE.search(path):
+            name = path.removeprefix(CAPTURES_FOLDER)
+            if LANDING_CAPTURES.get(name) != content:
+                yield f"{path}: {IMAGE_ADVICE}"
+        elif _is_landing(path):
+            for match in IMAGE_REFERENCE.finditer(content):
+                listed = match[1].lstrip("/") in {f"capturas/{name}" for name in LANDING_CAPTURES}
+                if not (listed and path == CAPTURE_COMPONENT):
+                    yield f"{path}:{content.count(chr(10), 0, match.start()) + 1}: {IMAGE_ADVICE}"
+    if CAPTURE_COMPONENT in files and not CAPTURE_LABEL.search(files[CAPTURE_COMPONENT]):
+        yield f"{CAPTURE_COMPONENT}: toda captura lleva el rótulo visible «Red de demostración»"
 
 
 def _is_landing(path: str) -> bool:
@@ -269,11 +301,12 @@ CHECKS: tuple[Callable[[Files], Iterable[str]], ...] = (
     check_language,
     check_plan,
     check_landing,
+    check_landing_images,
 )
 
 
 def tracked_files() -> Files:
-    """Text of every tracked or new (not ignored) file the rules look at."""
+    """Text of every tracked or new (not ignored) file the rules look at; of an image of the page, its SHA-256."""
     listed = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT,
@@ -282,11 +315,14 @@ def tracked_files() -> Files:
         check=True,
     ).stdout.splitlines()
     wanted = {GLOSSARY, PLAN, PLAN_YAML}
-    return {
-        p: (ROOT / p).read_text(encoding="utf-8")
-        for p in dict.fromkeys(listed)
-        if (p in wanted or _is_code(p) or _is_landing(p)) and (ROOT / p).is_file()
+    present = [p for p in dict.fromkeys(listed) if (ROOT / p).is_file()]
+    texts = {p: (ROOT / p).read_text(encoding="utf-8") for p in present if p in wanted or _is_code(p) or _is_landing(p)}
+    images = {
+        p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
+        for p in present
+        if p.startswith(LANDING) and IMAGE_FILE.search(p)
     }
+    return texts | images
 
 
 def main() -> int:
