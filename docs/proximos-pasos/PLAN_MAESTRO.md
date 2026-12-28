@@ -168,8 +168,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `hecha` | `PR #28` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `hecha` | `PR #30` |
 | `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `hecha` | `PR #32` |
-| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `en curso` | `PR #33` |
-| `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md), propuesta) | `E0` | `E0c` | `—` *(el usuario aprueba el `ADR 0020` antes de programar)* | `0025a_app_role` | `pendiente` | `—` |
+| `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `hecha` | `PR #33` |
+| `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md)) | `E0` | `E0c` | `—` *(`ADR 0020` aprobado: opción A)* | `0025a_app_role` | `en curso` | `—` |
 | `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; confirma `G-HAL-04` #6–8)* | `0026_e1_pronostico` | `pendiente` | `—` |
@@ -202,7 +202,7 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 | `P1-01`, `P1-02`, `P1-03`, `P1-05` | Alertas siempre en 0; tareas en `PENDING` sin fin; WebSocket sin revalidar; errores internos en la respuesta | `S0` | Cerrado |
 | `P1-04` | `0,0` fabricado sin datos | `S0`; valores asumidos del importador en `E0p` (fila siguiente) | Cerrado en el panel y en la calidad inicial |
 | Importador (residual de `P1-04`) | Válvulas y bombas se guardaban con 100 m, 100 mm y C = 120 que el `.inp` no trae (las tuberías ya se rechazaban) | `E0p`: quedan «Sin datos» y el informe previo lo dice | Cerrado; las redes ya importadas se corrigen al reimportarlas |
-| `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Corregido; `E0c` en revisión |
+| `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Corregido (`PR #33`) |
 | `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07` | Carrera al aprobar órdenes; organización inactiva; memoria de *workers*; pruebas faltantes; registro de fallos | `S0` | Cerrado |
 | `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Corregido (`PR #32`) |
 | `P2-05` | SQL en 3 *routers* y 66 `any` en TypeScript | `E0i3` (*routers*) y `E0i4` (tipos, **antes** de cambiar el JSON) | Cerrado (*routers* en `E0i3`; tipos en `E0i4`) |
@@ -221,7 +221,7 @@ Encontrados durante `S0` y ausentes en la auditoría:
 | 2 pruebas de `tests/test_f10a_standard_layout.py` rotas en `main` desde `bc168d5`, sin que nadie lo viera porque el CI no corre | `S0` | Cerrado |
 | Una orden de telecontrol rechazada o aprobada volvía a "pendiente de aprobación" si su simulación terminaba después o se reentregaba | `S0` | Cerrado |
 | Interbloqueo al borrar un plan de visita mientras termina su simulación (orden de bloqueo invertido) | `S0` | Cerrado |
-| Los tableros `bi/` de Grafana leen vistas `mv_*` que **ninguna migración crea**: hoy no muestran nada | `E0c` (`0025_bi_views`) | Corregido; `E0c` en revisión |
+| Los tableros `bi/` de Grafana leen vistas `mv_*` que **ninguna migración crea**: hoy no muestran nada | `E0c` (`0025_bi_views`) | Corregido (`PR #33`) |
 | Las redes importadas antes de `S0` conservan `calidad_entrada = 1,0` inventado: no se distingue de un `1,0` real, así que no se corrige por migración; se corrige reimportando el modelo | `E0e` (la red de demostración se reimporta) y `E0d` (la red del operador entra limpia) | Abierto |
 
 ---
@@ -265,7 +265,7 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 | `S0` → `E0u` → `E0i1` → `E0p` → `E6a` | No | `G-HAL-04` #1–#4 (las responde el usuario en `E0p`) |
 | `E0m` → `E0n` | No: red de demostración, siempre rotulada | Un ingeniero civil fija los criterios de reserva, prioridad y tolerancia |
 | `E0i2`–`E0i4` → `E0a` → `E0b` | No | `G-HAL-04` #1–#4 |
-| `E0c` → `E0c2` → `E0e` | No | Aprobar el `ADR 0020` antes de `E0c2` |
+| `E0c` → `E0c2` → `E0e` | No | Nada: el `ADR 0020` está aprobado |
 | `E1a`–`E1c`, `E2a`–`E2c` | No: datos sintéticos y públicos, siempre rotulados | `G-HAL-04` #6–#8 y un ingeniero civil con matrícula para las muestras de `E2c` y las reglas de `E1b`/`E1c` |
 | `E3p`–`E3c` | No | `R-DEC-03` (dónde corre el modelo local) |
 | **`E0d` y `R-COMP-01`** | **Sí** | `R-DEC-02`, `R-DEC-05`, `R-DEC-07` |
@@ -644,7 +644,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
      - **Grafana sin el dueño de la base (auditoría `P1-06`):** las fuentes `general` conectan hoy como `${POSTGRES_USER}`, que se salta la RLS y puede escribir. Pasan al mismo rol de solo lectura. Grafana ve todas las organizaciones: es una herramienta de quien opera la instalación y no se entrega a clientes (`SECURITY.md` `§2.3`).
   3. **Landing (`E0.7`, `R-DEC-10`, `G-E0-27`):**
      - **`R-DEC-10 = corregir` (decidido):** L1–L17 aplicados; además salen las capturas viejas, que mostraban cifras inventadas con el nombre de un municipio, y el formulario que no enviaba nada. `scripts/guardrails.py` impide que esas frases vuelvan.
-  4. **Usuario de la aplicación separado del dueño (`G-HAL-04` `#4`, `G-E0-45`): solo el diseño**, en el [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md) (propuesta). Se programa en `E0c2`.
+  4. **Usuario de la aplicación separado del dueño (`G-HAL-04` `#4`, `G-E0-45`): solo el diseño**, en el [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md). Se programa en `E0c2`.
 - **Fuera de alcance:** programar el `ADR 0020` (`E0c2`), firma del convenio Ley 1581 con el operador (`E0d`), campaña `F17` (`E0d`), analítica `E1`, pruebas `EVA`.
 - **Archivos principales:**
   - `alembic/versions/0024_service_accounts.py` *(nuevo)*, `0025_bi_views.py` *(nuevo)*;
@@ -671,20 +671,20 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Por qué:** la API, los *workers* y el `init` entran a PostgreSQL con el dueño, que es superusuario. La RLS funciona porque cada transacción cambia de rol, pero quien lograra ejecutar SQL propio en la API podría volver al dueño y tener todo el servidor, incluido el registro de accesos (`G-HAL-04` `#4`, `G-E0-45`).
 - **Qué `R-…` cumple:** `R-ETA-00`, `R-EST-03.04`, `R-BRE-04`.
 - **Qué `G-…` debe seguir:** `G-E0-45` en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md), con el diseño del [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md).
-- **Alcance (opción A recomendada en el ADR):**
+- **Alcance (opción A del ADR, aprobada):**
   1. Roles `aquality_app_login` (entra, sin permisos propios) y `aquality_system` (modo sistema, sin `BYPASSRLS`), con sus políticas y permisos. `rls.apply()` usa `aquality_system` en vez del dueño.
   2. Particiones, vistas de reportes y tablas temporales sin depender del dueño. La aplicación no puede cambiar el esquema ni rehacer `access_logs`.
   3. `APP_DB_PASSWORD` obligatoria; la contraseña del dueño queda solo en `postgres` y en el `init`.
-  4. Respaldo, restauración y `scripts/rotate-secrets.sh`, que hoy no cambia la contraseña dentro de PostgreSQL.
-- **Fuera de alcance:** la opción B del ADR (un usuario para la API y otro para los *workers*).
+  4. Respaldo, restauración y `scripts/rotate-secrets.sh`, que antes no cambiaba la contraseña dentro de PostgreSQL.
+- **Fuera de alcance:** la opción B del ADR (un usuario para la API y otro para los *workers*). Se revisa **antes de tener varios clientes en un mismo servidor**.
 - **Migraciones:** `0025a_app_role`.
 - **Pruebas:** las 11 de la sección 8 del ADR 0020. En la nube.
 - **Criterios "Hecho cuando" y comando de verificación:**
   1. La suite completa pasa con la API y los *workers* reales entrando como `aquality_app_login`.
   2. Ese usuario no puede cambiar el esquema, quitar disparadores, editar `access_logs` ni pasar al dueño.
   3. Compose de producción: instalación nueva, actualización desde `E0c` con tareas en espera, respaldo, restauración en un servidor sin roles y vuelta atrás.
-- **Compuertas humanas:** el usuario aprueba el `ADR 0020` **antes de programar**, y después el PR.
-- **Riesgos:** una tarea que dependa del dueño sin que se sepa (se mitiga corriendo primero la suite con el usuario nuevo); dejar a todos sin ingreso si falta un permiso (se mitiga con la vuelta atrás, que no exige devolver la migración).
+- **Compuertas humanas:** el usuario ya aprobó el `ADR 0020`; falta el PR.
+- **Riesgos:** una tarea que dependa del dueño sin que se sepa (se mitiga corriendo primero la suite con el usuario nuevo); dejar a todos sin ingreso si falta un permiso (se mitiga con la vuelta atrás, `GUIA_ACTUALIZACION.md` sección 10.5).
 - **Tamaño `[ESTIMACIÓN]`:** 1 semana-persona (1 PR).
 
 ---

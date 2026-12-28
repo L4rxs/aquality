@@ -193,7 +193,7 @@ Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/a
 ### 5.2 Servidor nuevo (desastre)
 
 1. Instalar Docker, Docker Compose ≥ 2.24 y `age`; clonar el repositorio en `/opt/aquality`, **en la misma versión o una más nueva** que la del respaldo (`manifiesto.json` → `respaldo.codigo`).
-2. Recuperar el `.env` del gestor de contraseñas. `POSTGRES_PASSWORD` y `SECRET_KEY` pueden ser nuevos: el respaldo se restaura con `--no-owner`, las huellas de los dictámenes no dependen de `SECRET_KEY` y las sesiones se pierden de todas formas.
+2. Recuperar el `.env` del gestor de contraseñas. `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` y `SECRET_KEY` pueden ser nuevos: el respaldo se restaura con `--no-owner`, las huellas de los dictámenes no dependen de `SECRET_KEY` y las sesiones se pierden de todas formas.
 3. Construir o bajar las imágenes: `docker compose -f docker-compose.prod.yml build` (o `pull`).
 4. **No** ejecutar `up -d` antes de restaurar (el `init` crearía una base vacía; no pasa nada si ya se hizo, porque la restauración la reemplaza).
 5. Restaurar con `scripts/restore.sh` como en 5.1.
@@ -334,7 +334,9 @@ Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016
 
   ```sql
   CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-  GRANT aquality_rls TO <usuario de la aplicación>;
+  -- Desde E0c2, también estos dos (la aplicación entra con su propio usuario, ADR 0020)
+  CREATE ROLE aquality_system NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  CREATE ROLE aquality_app_login NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   ```
 
   Después corra el `init` (o `python -m scripts.migrations migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
@@ -343,6 +345,7 @@ Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016
 - **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
 - **Volver atrás:** las dos revisiones tienen `downgrade` que devuelve los nombres anteriores, los nombres de red originales y las columnas, sin perder filas (`alembic downgrade 0014_gestion_usuarios`). Antes de hacerlo, saque un respaldo. Una instalación con **más de una organización** pierde la separación al volver atrás.
 - **Grafana** lee la base con su propio rol de solo lectura, `grafana_bi` (desde E0c), y ve todas las organizaciones: es del operador de la instalación, no de los clientes. También es un rol del servidor: `restore.sh` lo crea antes de restaurar, y el `init` le da los permisos y la contraseña de `GRAFANA_BI_PASSWORD`. Si restaura a mano, cree también este rol antes: `CREATE ROLE grafana_bi NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;`
+- **Usuario de la aplicación** (desde E0c2, [ADR 0020](../adr/0020-usuario-de-la-aplicacion.md)): `aquality_app_login` y `aquality_system` también son del servidor. `restore.sh` los crea sin contraseña antes de restaurar, y el `init` les da los permisos y la contraseña de `APP_DB_PASSWORD`. El respaldo, el manifiesto y los pasos de después de restaurar corren con el dueño de la base, en los servicios `postgres` e `init`. Un respaldo anterior a E0c2 se restaura igual.
 - **Las vistas de reportes** (`mv_*`) van en el respaldo y el `init` las vuelve a calcular al terminar. Las **claves `aqs_`** siguen sirviendo después de restaurar, porque la base guarda su huella. Una clave **revocada después** del respaldo vuelve a quedar vigente: revóquela otra vez.
 
 ---
@@ -437,6 +440,7 @@ Probado en E0i4 con Docker real: instalación con el código de E0i3 con dos doc
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-28 | E0c2 | Sección 5.10: usuario de la aplicación (`aquality_app_login`, `aquality_system`); el manifiesto y los pasos posteriores a restaurar corren con el dueño, en `init`. |
 | 2026-12-06 | F13 | Sección 5.10: rol `aquality_rls` (lo crea `restore.sh` antes de `pg_restore`; el `init` le da los permisos), actualización desde F27b a la organización inicial (`ORGANIZACION_INICIAL_NOMBRE`), nombres de red repetidos, claves del almacén por organización y vuelta atrás. Restauración de un respaldo anterior a F13 y de uno de F13 en servidores nuevos probada a nivel de base (sección 8). |
 | 2026-12-06 | F27b | Grafana 12 en `grafana12_data` (5.6, G1). `restore.sh`: aviso de memoria (`RESTORE_MEMORIA_MIN_MB`) y vista previa que separa lo que se reemplaza, se vacía, recibe objetos o no se toca (5.1). Sección 5.9: arranques del `init` sin releer los volúmenes (`INIT_FORZAR_MIGRACION`), salto directo de F8 (o anterior) a F11 con el mismo `COMPOSE_PROJECT_NAME` en `build` y `up -d`, y `revisar-almacen`. |
 | 2026-12-05 | F11 | Almacén de objetos en el respaldo (`almacen.tar.gz` y `objetos` en el manifiesto) y sección 5.9: bloqueo de los firmados, retención, credenciales, actualización desde F27 y respaldos anteriores. Los números de dictamen y de reporte ya no se reutilizan tras restaurar (identificador visible, avance de secuencias y evento `restaurado_desde`). Actualización desde F27, dos workers sin volumen y restauraciones probadas con Docker (sección 8). |

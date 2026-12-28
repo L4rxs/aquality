@@ -1,7 +1,10 @@
 # 0020 — Usuario de la aplicación separado del dueño de la base
 
-**Estado.** Propuesta. No hay nada programado: es el diseño que pide `G-HAL-04` #4 (`G-E0-45`). Si se aprueba, se
-construye en la fase `E0c2`, antes de `E0e`.
+**Estado.** Aceptada (28 de diciembre de 2026). Se construye en la fase `E0c2` (`0025a_app_role`). Es el diseño que pide
+`G-HAL-04` #4 (`G-E0-45`).
+
+**Decisión.** Opción A ahora, con la B preparada, y `APP_DB_PASSWORD` obligatoria. La opción B se revisa **antes de tener
+varios clientes en un mismo servidor**. Lo que cambió al construirla está en la [sección 9](#9-lo-que-cambió-al-construirla).
 
 ## Contexto
 
@@ -161,14 +164,39 @@ No se pierde ninguna fila.
 10. Ningún contenedor distinto de `postgres` e `init` tiene la contraseña del superusuario (`docker inspect`).
 11. Tiempo de una petición y conexiones ocupadas, antes y después.
 
+### 9. Lo que cambió al construirla
+
+La suite corrió primero con el usuario nuevo. Además de lo que ya decía la sección 3, aparecieron cosas que PostgreSQL
+**omite con un aviso, sin error**: la tarea decía que había terminado bien.
+
+| Qué | Cómo quedó |
+|---|---|
+| Limpieza (`VACUUM`) de las vistas de reportes | Corre fuera de una transacción y perdía el rol. Ahora lo fija en la conexión, comprueba el permiso y avisa si falta |
+| Estadísticas (`ANALYZE`) después de cargar un modelo | Solo las puede el dueño. **Ya se omitían antes** para todo modelo cargado por un usuario. Función nueva: `aq_analyze_network_model()` |
+| Conteo de filas en la partición por defecto | La aplicación no lee particiones sueltas, porque no tienen políticas propias. Función nueva: `aq_default_partition_rows()` |
+| Manifiesto y secuencias del respaldo | Corren con el servicio `init` |
+
+Otras diferencias con el diseño:
+
+- **El `init` también usa el usuario de la aplicación** después de migrar. El dueño queda para migraciones, roles, permisos,
+  contraseñas y respaldo.
+- **Las funciones `SECURITY DEFINER` sí cambiaron.** `PUBLIC` podía ejecutar cuatro que ya existían, y alguna muestra
+  códigos de red de todas las organizaciones. Ahora solo pueden los dos roles de la aplicación. Una partición nueva nace cerrada.
+- **`organizations` y las tablas de las migraciones no se escriben en modo sistema:** el producto no lo necesita.
+- **Volver atrás sí exige devolver la migración,** al contrario de lo que dice la sección 7: el `init` de la versión
+  anterior no reconoce la revisión `0025a_app_role` y se detiene. Los pasos están en la guía de actualización, sección 10.
+
+**Para la opción B** basta con quitarle a la API el paso a `aquality_system` cuando existan sus funciones. Nada de lo
+construido en la A se rehace.
+
 ## Consecuencias
 
 - Una variable más en el `.env` y una sección más en la guía de actualización.
 - Cada tabla nueva con RLS necesita su fila de permisos para dos roles; la prueba 4 avisa.
 - La API todavía puede ver todas las organizaciones en modo sistema. Se cierra con la opción B.
 
-## Lo que debe decidir quien apruebe
+## Lo que se decidió al aprobar
 
-1. ¿Opción A ahora y B después, o B desde el principio?
-2. ¿`APP_DB_PASSWORD` obligatoria desde la primera versión? Se propone que sí: con un valor de respaldo, la instalación
-   quedaría como hoy sin que nadie lo note.
+1. Opción A ahora y B después: se revisa antes de tener varios clientes en un mismo servidor.
+2. `APP_DB_PASSWORD` es obligatoria desde la primera versión: con un valor de respaldo, la instalación quedaría como antes
+   sin que nadie lo notara.
