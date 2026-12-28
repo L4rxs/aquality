@@ -8,10 +8,14 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import type maplibregl from "maplibre-gl";
 import { deltaElement, deltaFeatures } from "./deltaFeatures";
+import { useNetworkScenario } from "./useNetworkScenario";
 
 // GIS controller component that injects the pressure delta layers — Phase 6 (R13, R23)
 export default function DeltaLayer() {
-  const { activeScenarioResults, isDeltaActive } = useScenarioStore();
+  const { activeScenarioResults: openResults, isDeltaActive } = useScenarioStore();
+  // The results of a scenario of another network are not drawn
+  const { scenario } = useNetworkScenario();
+  const activeScenarioResults = scenario ? openResults : null;
   const { activeLayers, selectElement } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
 

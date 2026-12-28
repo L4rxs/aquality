@@ -17,7 +17,6 @@ create databases, as in CI).
 """
 
 import json
-import os
 import subprocess
 import uuid
 from pathlib import Path
@@ -25,12 +24,12 @@ from pathlib import Path
 import pytest
 import yaml
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 
 from api.core.connection import build_engine
 from scripts import compare_schemas as cmp
 from scripts import legacy_schema
 from scripts import migrations as mig
+from tests.owner_db import ADMIN_URL
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,18 +37,17 @@ ROOT = Path(__file__).resolve().parent.parent
 @pytest.fixture
 def temporary_database():
     """Creates empty databases on the test server and deletes them at the end."""
-    url_admin = make_url(os.environ["DATABASE_URL"]).set(database="postgres").render_as_string(hide_password=False)
     created = []
 
     def create() -> str:
         name = f"aq_f09_{uuid.uuid4().hex[:10]}"
-        url = cmp._create_database(url_admin, name)
+        url = cmp._create_database(ADMIN_URL, name)
         created.append(name)
         return url
 
     yield create
     for name in created:
-        cmp._drop_database(url_admin, name)
+        cmp._drop_database(ADMIN_URL, name)
 
 
 def _photo(url: str) -> dict:

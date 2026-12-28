@@ -38,7 +38,10 @@ x-imagen-api: &imagen-api
     target: api
 
 x-entorno-backend: &entorno-backend
-  DATABASE_URL: postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+  # E0c2 (ADR 0020): la API, los workers y beat entran con aquality_app_login, que no es dueño de la
+  # base. La contraseña del dueño (POSTGRES_PASSWORD) solo la tienen `postgres` y el `init`. Sin
+  # APP_DB_PASSWORD, compose se detiene aquí, antes de tocar ningún contenedor.
+  DATABASE_URL: "postgresql://aquality_app_login:${APP_DB_PASSWORD:?falta en el .env; agregue APP_DB_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 10)}@postgres:5432/${POSTGRES_DB:-aquality}"
   # E0b: Valkey exige contraseña. Sin REDIS_PASSWORD en el .env, compose se detiene aquí,
   # antes de tocar ningún contenedor (guía de actualización, sección 8).
   REDIS_URL: "redis://:${REDIS_PASSWORD:?falta en el .env; agregue REDIS_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 8)}@redis:6379/0"
@@ -132,7 +135,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-aquality}
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
     volumes:
       # F26: PostgreSQL 18 guarda los datos en /var/lib/postgresql/18/docker y
       # exige montar /var/lib/postgresql. Volumen nuevo: el de PostgreSQL 15
@@ -246,6 +249,10 @@ services:
     command: ["python", "-m", "scripts.initialize_platform"]
     environment:
       <<: *entorno-backend
+      # E0c2: el dueño de la base, solo aquí: migraciones, roles, permisos y respaldos
+      MIGRATIONS_DATABASE_URL: "postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}"
+      # Con ella, el `init` deja entrar a aquality_app_login, el usuario de la API y los workers
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?falta en el .env; agregue APP_DB_PASSWORD con el resultado de openssl rand -hex 32 (docs/operacion/GUIA_ACTUALIZACION.md, sección 10)}
       ADMIN_INICIAL_USUARIO: ${ADMIN_INICIAL_USUARIO:-}
       ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
       ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}

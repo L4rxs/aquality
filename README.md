@@ -311,11 +311,12 @@ BASE_URL=https://<dominio> HUMO_USUARIO=<admin> HUMO_PASSWORD=<clave> scripts/hu
 ```
 
 - El servicio `init` aplica las migraciones (`alembic upgrade head`), crea el administrador inicial (`ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD`) e importa y simula las redes; la API y los workers esperan a que termine correctamente.
-- Variables principales: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` (`openssl rand -hex 32`), `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y el usuario `aquality_app`.
+- Variables principales: `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `GRAFANA_BI_PASSWORD` y `REDIS_PASSWORD` (`openssl rand -hex 32` cada una), `SECRET_KEY` (`openssl rand -hex 32`), `DOMAIN`, `PUBLIC_URL`, `GRAFANA_ADMIN_PASSWORD`. Por defecto la base es `aquality` y su dueño `aquality_app`, que solo usan `postgres` y el `init`; la API y los workers entran con `aquality_app_login`.
 - Perfil opcional de IA: `docker compose -f docker-compose.prod.yml --profile ml up -d` con `ML_HABILITADO=true`.
 - **Instalaciones anteriores a E0i3** (tareas y colas en español): vaciar las colas antes de actualizar. Pasos y nombres nuevos en [`docs/operacion/GUIA_ACTUALIZACION.md`](docs/operacion/GUIA_ACTUALIZACION.md).
 - **Instalaciones anteriores a E0i4** (API, teselas y páginas en español): base, API, Caddy y frontend se actualizan juntos, y los programas propios que llamen a la API deben usar las rutas nuevas. Misma guía, sección 6.
 - **Instalaciones anteriores a E0b**: agregar `REDIS_PASSWORD` al `.env` **antes** de actualizar; sin ella `docker compose` se detiene con un mensaje y no toca nada. Misma guía, sección 8.
+- **Instalaciones anteriores a E0c2**: agregar `APP_DB_PASSWORD` al `.env` **antes** de actualizar. Misma guía, sección 10.
 - **Instalaciones anteriores a F10a** (base con el nombre antiguo): ejecutar `scripts/compat_nombres.sh --aplicar` antes de actualizar. Ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md), sección 5.5.
 
 Operación diaria e incidentes: [`docs/operacion/`](docs/operacion/).

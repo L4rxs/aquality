@@ -121,7 +121,7 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 Recomendaciones obligatorias antes de poner Aquality en producción:
 
-- **Secretos robustos:** generar `SECRET_KEY` con `openssl rand -hex 32` y utilizar contraseñas únicas de alta entropía para `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `GRAFANA_BI_PASSWORD`, `ADMIN_INICIAL_PASSWORD` y `GRAFANA_ADMIN_PASSWORD`. Nunca incluir `.env` ni credenciales en el repositorio (`gitleaks` se ejecuta en `pre-commit` y CI).
+- **Secretos robustos:** generar `SECRET_KEY` con `openssl rand -hex 32` y utilizar contraseñas únicas de alta entropía para `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `REDIS_PASSWORD`, `GRAFANA_BI_PASSWORD`, `ADMIN_INICIAL_PASSWORD` y `GRAFANA_ADMIN_PASSWORD`. Nunca incluir `.env` ni credenciales en el repositorio (`gitleaks` se ejecuta en `pre-commit` y CI).
 - **Superficie mínima de red:** **nunca** publicar los puertos de PostgreSQL, Valkey ni la API. Mantener únicamente los puertos `80` y `443` de Caddy expuestos al exterior; restringir los subdominios administrativos (`caddy/admin/*.caddy`, Grafana, Uptime Kuma) mediante `BasicAuth`, lista de IPs o VPN.
 - **Respaldos cifrados y verificados:** programar `scripts/respaldo.sh` (cifrado con `age` y manifiesto SHA-256) y validar periódicamente la recuperación con `scripts/prueba_restauracion.sh` (ver [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md)).
 - **Almacenamiento con retención:** habilitar bloqueo de retención (WORM / Object Lock) en SeaweedFS, AWS S3 o Azure Blob para los dictámenes y reportes firmados.

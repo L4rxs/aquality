@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from api.tasks.maintenance_tasks import clean  # noqa: E402
 from core import tracked_task  # noqa: E402
 from core.celery_app import LIMITS, TASK_ROUTES, celery_app, task_limit  # noqa: E402
+from tests.owner_db import without_triggers
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
@@ -620,10 +621,8 @@ class TestDomainIdempotency:
             assert len(list((tmp_path / "almacen" / "reportes").glob("*.pdf"))) == 1
         finally:
             db.rollback()
-            db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
-            db.execute(text("DELETE FROM generated_reports WHERE task_id = :t"), {"t": tid})
-            db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
-            db.commit()
+            with without_triggers("generated_reports") as owner:
+                owner.execute(text("DELETE FROM generated_reports WHERE task_id = :t"), {"t": tid})
 
 
 # ─────────────── Hecho cuando: a real worker dies in the middle of an audit ────────────────

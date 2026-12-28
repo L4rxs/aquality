@@ -133,13 +133,13 @@ class TestIdempotentInit:
 
     def test_second_run_reapplies_nothing(self):
         # F9: the init migrates with Alembic; the second time the database is already versioned
-        from api.core.database import engine
         from scripts.initialize_platform import apply_schema
         from scripts.migrations import current_version, revision_head
+        from tests.owner_db import engine as owner_engine
 
         apply_schema()  # the test database may come from before F9: it is stamped
         assert apply_schema() == "versionada"
-        assert current_version(engine) == revision_head()
+        assert current_version(owner_engine) == revision_head()
 
     def test_initial_admin_is_not_created_without_variables(self, monkeypatch):
         from scripts.initialize_platform import create_initial_admin

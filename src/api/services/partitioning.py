@@ -121,9 +121,8 @@ def status(db: Session) -> dict[str, dict[str, Any]]:
                 {"t": table},
             )
         ]
-        default = db.execute(
-            text("SELECT COUNT(*) FROM ONLY " + _default(table))  # name from a closed list
-        ).scalar_one()
+        # Counted directly, a partition answers 0 to whoever is not its owner (RLS without policies)
+        default = db.execute(text("SELECT public.aq_default_partition_rows(:t)"), {"t": table}).scalar_one()
         output[table] = {
             "particiones": len(months),
             "primer_mes": months[0] if months else None,
@@ -149,12 +148,6 @@ def keep_items(db: Session, months_ahead: int | None = None, today: date | None 
                 e["filas_en_defecto"],
             )
     return {"creadas": created, "borradas": deleted, "estado": situation}
-
-
-def _default(table: str) -> str:
-    if table not in PARTITIONED_TABLES:
-        raise ValueError(f"{table} no es una tabla particionada de la plataforma")
-    return f"public.{table}_pdefault"
 
 
 def _require_partitioned(db: Session, table: str) -> None:

@@ -334,7 +334,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#4", "G-HAL-04#5"]
     migraciones: ["0024_service_accounts", "0025_bi_views"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 33
     r_ids: ["R-ETA-00", "R-EST-03.06", "R-EST-04.03", "R-BRE-07", "R-BRE-10", "R-PRI-05", "R-DEC-10"]
     g_ids:
@@ -347,18 +347,18 @@ fases:
       - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa"
       - "Ninguna fuente de Grafana usa POSTGRES_USER y la prueba P1-06 cubre también los tableros bi/"
       - "Landing sin cifras no medidas L1-L17; scripts/guardrails.py impide que vuelvan"
-      - "docs/adr/0020-usuario-de-la-aplicacion.md en estado propuesta"
+      - "docs/adr/0020-usuario-de-la-aplicacion.md escrito (la aprobación y la construcción son de E0c2)"
       - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
 
   - id: "E0c2"
     nombre: "Usuario de la aplicación separado del dueño de la base (ADR 0020)"
     etapa: "E0"
     depends_on: ["E0c"]
-    bloqueada_por: ["aprobacion_adr_0020"]
+    bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#4"]
     migraciones: ["0025a_app_role"]
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: 35
     r_ids: ["R-ETA-00", "R-EST-03.04", "R-BRE-04"]
     g_ids:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-45"

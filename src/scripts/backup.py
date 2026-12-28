@@ -7,6 +7,9 @@ Aquality — Backups and restore (F7): what runs inside the `api` image.
 ``docker compose run``/``exec``. It only reads the database and the volumes; the only
 write is ``post-restauracion``.
 
+E0c2: ``manifiesto``, ``secuencias`` and ``post-restauracion`` need the owner of the database, so they
+run in the ``init`` service, the only one with its password. The others run in ``api``.
+
 Subcommands:
 
 ``manifiesto``
@@ -77,16 +80,19 @@ import sys
 import tarfile
 import urllib.error
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.engine import Engine
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from api.core.access_log import BACKUP_RESTORED, RESTORED_FROM  # noqa: E402
+from api.core.connection import build_engine  # noqa: E402
 from api.core.database import engine  # noqa: E402
 from api.services import documents  # noqa: E402
 from api.services.storage import ImmutableObject, storage  # noqa: E402
@@ -119,6 +125,22 @@ COUNTED_TABLES = (
 MAX_CHAIN_PROBLEMS = 20
 
 OPEN_TASK_STATUSES = ("PENDIENTE", "PENDING", "IN_PROGRESS")
+
+
+@contextmanager
+def owner_engine() -> Iterator[Engine]:
+    """Connection of the owner, without the modes of `api.core.rls`.
+
+    The database being replaced, or a backup just restored, may lack the roles and their permissions. And without
+    permission over a sequence, PostgreSQL answers NULL as its last value instead of an error.
+    """
+    from scripts.migrations import owner_url
+
+    owner = build_engine(owner_url())
+    try:
+        yield owner
+    finally:
+        owner.dispose()
 
 
 def current_name(name: str) -> str:
@@ -322,7 +344,7 @@ def _head_problem(conn, head: dict) -> str | None:
 
 
 def build_manifest() -> dict:
-    with engine.connect() as conn:
+    with owner_engine() as owner, owner.connect() as conn:
         open_items = conn.execute(
             text("""
             SELECT COUNT(*) FROM async_tasks WHERE status = ANY(:e)
@@ -478,7 +500,7 @@ def import_storage(input_value) -> dict[str, int]:
 
 def sequences() -> dict:
     """Last value of each sequence and last id of audit opinions and reports in the current database."""
-    with engine.connect() as conn:
+    with owner_engine() as owner, owner.connect() as conn:
         seqs = {
             f"{r[0]}.{r[1]}": int(r[2])
             for r in conn.execute(
@@ -537,7 +559,7 @@ def after_restore(backup: str, ids: Iterable[str] | None = None, before: dict | 
     msg = restore_message(backup)
     filter_sql = None if ids is None else list(ids)
     count_value = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0}
-    with engine.begin() as conn:
+    with owner_engine() as owner, owner.begin() as conn:
         open_items = (
             conn.execute(
                 text("""

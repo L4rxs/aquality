@@ -7,6 +7,7 @@
 #   1. /health sano y /config.json del frontend
 #   1b. Valkey rechaza a quien no trae la contraseña (E0b)
 #   1c. el rol de Grafana solo lee los reportes (E0c)
+#   1d. la API no entra con el dueño de la base ni tiene su contraseña (E0c2)
 #   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2), y
 #      /docs y /openapi.json también (solo admin desde F6)
 #   3. login con un usuario real (cookies httpOnly)
@@ -29,7 +30,7 @@
 #   BASE_URL=https://localhost HUMO_USUARIO=... HUMO_PASSWORD=... \
 #     [HUMO_BLOQUEO=1] scripts/humo_produccion.sh
 # Las credenciales vienen del entorno; nunca se escriben en el repositorio.
-# Requiere curl y python3; en el servidor, además docker (para los pasos 1b y 1c).
+# Requiere curl y python3; en el servidor, además docker (para los pasos 1b a 1d).
 # El compose es el de COMPOSE_FILE y COMPOSE_PROJECT_NAME, como en los respaldos.
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -89,8 +90,21 @@ if [[ "$BASE_URL" == https://localhost* || -n "${COMPOSE_PROJECT_NAME:-}" ]]; th
       FROM pg_roles r WHERE r.rolname = 'grafana_bi'" 2>&1) || true
   [[ "$r" == t ]] || falla "el rol grafana_bi no tiene los permisos esperados: '$r'"
   ok "Grafana: rol de solo lectura con límite de 5 s, sin acceso a usuarios ni claves"
+
+  # ── 1d. La API entra con un usuario que no es dueño de la base (E0c2) ──
+  r=$("${COMPOSE[@]}" exec -T postgres sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "
+    SELECT r.rolcanlogin AND NOT r.rolinherit AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
+           AND NOT s.rolsuper AND NOT s.rolbypassrls AND NOT s.rolcanlogin
+           AND NOT has_table_privilege('aquality_system', 'access_logs', 'UPDATE, DELETE, TRUNCATE')
+           AND EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename = 'aquality_app_login')
+           AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relowner IN (r.oid, s.oid))
+      FROM pg_roles r, pg_roles s WHERE r.rolname = 'aquality_app_login' AND s.rolname = 'aquality_system'" 2>&1) || true
+  [[ "$r" == t ]] || falla "el usuario de la aplicación no tiene los permisos esperados: '$r'"
+  r=$("${COMPOSE[@]}" exec -T api sh -c 'echo "${MIGRATIONS_DATABASE_URL:-}${POSTGRES_PASSWORD:-}"' 2>&1) || true
+  [[ -z "$r" ]] || falla "el contenedor de la API tiene la contraseña del dueño de la base"
+  ok "API: entra con aquality_app_login, sin ser dueña de la base ni conocer su contraseña"
 else
-  echo "  – Valkey sin contraseña y rol de Grafana: NO comprobados (el humo no corre en el servidor)"
+  echo "  – Valkey sin contraseña y roles de la base: NO comprobados (el humo no corre en el servidor)"
 fi
 
 # ── 2. Sin sesión: teselas y WebSocket cerrados ───────────────

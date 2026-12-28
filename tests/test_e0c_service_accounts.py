@@ -26,6 +26,7 @@ from api.core.service_accounts import SCOPES, fingerprint
 from api.core.sessions import SERVICE_MAX_FAILURES, redis_client
 from tests.access_log_util import delete_organization_logs
 from tests.auth_util import token_for
+from tests.owner_db import owner_session, owner_sql, without_triggers
 from tests.test_f02_access_security import PUBLIC_ROUTES, REFRESH_ROUTES, _api_routes, _concrete_path
 
 ACCOUNTS = "/api/v1/service-accounts"
@@ -50,10 +51,10 @@ def _sql(sql: str, **params):
 
 def _clean() -> None:
     with SessionLocal() as db:
-        for org in db.execute(text("SELECT id FROM organizations WHERE code = ANY(:c)"), {"c": list(ORGS)}).scalars():
-            db.execute(text("ALTER TABLE service_accounts DISABLE TRIGGER USER"))
-            db.execute(text("DELETE FROM service_accounts WHERE organization_id = :o"), {"o": org})
-            db.execute(text("ALTER TABLE service_accounts ENABLE TRIGGER USER"))
+        left = db.execute(text("SELECT id FROM organizations WHERE code = ANY(:c)"), {"c": list(ORGS)}).scalars().all()
+        for org in left:
+            with without_triggers("service_accounts") as owner:  # its rows cannot be deleted by the product
+                owner.execute(text("DELETE FROM service_accounts WHERE organization_id = :o"), {"o": org})
             for table in ("telemetry_raw", "nodes"):
                 db.execute(
                     text(
@@ -61,11 +62,11 @@ def _clean() -> None:
                     ),  # noqa: S608
                     {"o": org},
                 )
-            delete_organization_logs(db, org)
+            delete_organization_logs(org)
             for table in ("networks", "users"):
                 db.execute(text(f"DELETE FROM {table} WHERE organization_id = :o"), {"o": org})  # noqa: S608
-            db.execute(text("DELETE FROM organizations WHERE id = :o"), {"o": org})
-        db.commit()
+            db.commit()
+            owner_sql("DELETE FROM organizations WHERE id = :o", o=org)
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +75,7 @@ def orgs(client):
     _clean()
     made = {}
     for code in ORGS:
-        org = _sql("INSERT INTO organizations (code, name) VALUES (:c, :c) RETURNING id", c=code)[0].id
+        org = owner_sql("INSERT INTO organizations (code, name) VALUES (:c, :c) RETURNING id", c=code)[0].id
         for role in ALL_ROLES:
             _sql(
                 """INSERT INTO users (role_id, username, email, hashed_password, is_active, organization_id)
@@ -271,7 +272,7 @@ def test_not_even_the_owner_deletes_reactivates_or_changes_an_account(client, or
     account = _account(client, orgs.a, expires_at="2099-01-01T00:00:00Z")
     _revoke(client, orgs.a, account.id)
     with pytest.raises(DBAPIError, match="cuenta_servicio_protegida"):
-        _sql(change, i=account.id)
+        owner_sql(change, i=account.id)
 
 
 def test_a_revocation_without_a_reason_does_not_enter(client, orgs):
@@ -343,11 +344,11 @@ def test_false_expired_revoked_and_inactive_keys_are_401(client, orgs):
     assert r.status_code == 401 and "revocada" in r.json()["detail"]
 
     of_inactive = _account(client, orgs.b)
-    _sql("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=orgs.b.id)
+    owner_sql("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=orgs.b.id)
     try:
         r = _send(client, of_inactive.token, orgs.b.network)
     finally:
-        _sql("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=orgs.b.id)
+        owner_sql("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=orgs.b.id)
     assert r.status_code == 401 and "desactivada" in r.json()["detail"]
 
     # The log names the account in its organization, and never what was presented
@@ -466,7 +467,7 @@ def test_the_key_is_not_in_the_logs_nor_in_the_database(client, orgs, caplog):
     secret = key.removeprefix("aqs_")[8:]  # what does not show in the list
     assert not [a for a in answers if secret in a.text or fingerprint(key) in a.text]
     assert secret not in caplog.text and fingerprint(key) not in caplog.text
-    with SessionLocal() as db:
+    with owner_session() as db:  # every table, also the ones the application cannot read
         tables = db.execute(
             text("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
                        AND relkind IN ('r', 'p') AND NOT relispartition ORDER BY 1""")

@@ -62,6 +62,7 @@ grafana/
 .env
 .env.local
 .env.*.local
+.env.rotacion/
 
 # OS
 .DS_Store

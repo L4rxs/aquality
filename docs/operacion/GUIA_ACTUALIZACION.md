@@ -4,14 +4,16 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1 y 9.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8 y 9, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8 y 9, en una sola actualización |
-| E0a | Secciones 8 y 9, en una sola actualización |
-| E0b | Sección 9 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1 y 10.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9 y 10, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9 y 10, en una sola actualización |
+| E0a | Secciones 8, 9 y 10, en una sola actualización |
+| E0b | Secciones 9 y 10, en una sola actualización |
+| E0c | Sección 10 |
 
-**Para cualquier versión anterior a E0b:** agregue `REDIS_PASSWORD` al `.env` antes de actualizar el código
-(sección 8.2, paso 2), y `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2). Si falta alguna,
+**Antes de actualizar el código, agregue al `.env` las claves que falten:** `APP_DB_PASSWORD` en cualquier versión anterior
+a E0c2 (sección 10.2, paso 2), `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2) y `REDIS_PASSWORD` si es
+anterior a E0b (sección 8.2, paso 2). Si falta alguna,
 `docker compose` se detiene con un mensaje y no toca nada. Desde E0b
 tampoco existe el servicio `martin`: donde una sección anterior dice `restart martin caddy`, use
 `restart caddy`.
@@ -464,3 +466,101 @@ git checkout <versión anterior> && $DC build && $DC up -d
 crear otras. No se pierde ninguna lectura ni ninguna fila de las tablas que ya existían. El rol `grafana_bi`
 queda en el servidor sin permisos; Grafana vuelve a entrar con el usuario de la aplicación y los tableros
 vuelven a dar error, como antes. `GRAFANA_BI_PASSWORD` puede quedarse en el `.env`.
+
+## 10. Actualizar a E0c2
+
+### 10.1 Qué cambia y qué no
+
+- **La plataforma entra a la base con un usuario propio, `aquality_app_login`.** Antes entraba con el dueño de la base
+  (`POSTGRES_USER`), que puede hacer cualquier cosa en el servidor. El usuario nuevo solo trabaja con los datos: no puede
+  cambiar las tablas, ni editar o borrar el registro de accesos, ni ver las contraseñas de la base.
+- **Hay una clave nueva y obligatoria en el `.env`: `APP_DB_PASSWORD`.** Si falta, **ningún** comando de `docker compose`
+  corre: dice qué agregar y no toca los contenedores. El respaldo programado también se detiene con ese mensaje.
+- **`POSTGRES_PASSWORD` no cambia,** y ahora solo la conocen los servicios `postgres` e `init`.
+- **`scripts/rotate-secrets.sh` ya cambia las claves de verdad** (sección 10.4).
+- **Migración:** `0025a_app_role`. Solo agrega permisos: no toca ninguna fila. No cambian las sesiones, los documentos, las
+  claves `aqs_` ni los respaldos anteriores.
+
+**Si tiene un programa propio que lee la base** con el usuario `aquality_app`, sigue funcionando igual.
+
+### 10.2 Pasos
+
+La plataforma se detiene unos minutos, mientras se aplica la migración.
+
+```bash
+cd /opt/aquality
+DC="docker compose -f docker-compose.prod.yml"
+
+# 1. Respaldo con la versión que está instalada
+scripts/respaldo.sh
+
+# 2. Clave del usuario nuevo en el .env: 16 caracteres o más y distinta de las otras
+grep -q '^APP_DB_PASSWORD=' .env || printf '\nAPP_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
+
+# 3. Código e imágenes nuevas. La plataforma anterior sigue atendiendo mientras tanto
+git pull && $DC build                  # o `$DC pull`
+
+# 4. Detener lo que usa la base, para que la migración no espere a nadie
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+
+# 5. Arrancar todo. El servicio `init` aplica la migración, crea el usuario y le pone la clave
+$DC up -d                              # con IA: $DC --profile ml up -d
+
+# 6. Humo completo
+BASE_URL=https://localhost HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+Las colas no hay que vaciarlas: las tareas en espera siguen cuando la plataforma vuelve. Guarde la clave nueva en su
+gestor de contraseñas, junto con las demás del `.env`.
+
+**Con PostgreSQL administrado** (RDS, Azure), el usuario de `POSTGRES_USER` necesita permiso para crear roles
+(`CREATEROLE`), como hasta ahora. No se ha probado con un servicio real.
+
+### 10.3 Comprobar
+
+El humo lo revisa. Para verlo a mano:
+
+```bash
+# Con quién está entrando la plataforma: solo aquality_app_login (y grafana_bi, si usa Grafana)
+$DC exec postgres psql -U aquality_app -d aquality -c \
+  "SELECT usename, count(*) FROM pg_stat_activity
+    WHERE datname = 'aquality' AND pid <> pg_backend_pid() AND usename IS NOT NULL GROUP BY 1"
+```
+
+### 10.4 Cambiar las claves
+
+```bash
+sudo scripts/rotate-secrets.sh
+```
+
+Cambia las claves de la base, de Grafana, de Valkey y de las sesiones, en el `.env` y también dentro de cada servicio. Pide
+confirmar, detiene la plataforma unos minutos y todos deben iniciar sesión de nuevo.
+
+**Si falla antes de terminar, deja las claves anteriores** en el `.env` y en la base. Si el servidor se apaga a mitad de
+camino, vuelva a correrlo: antes de preguntar nada, arregla lo que quedó a medias.
+
+**Si usó este script antes de E0c2,** la `POSTGRES_PASSWORD` del `.env` puede no ser la de la base, porque solo cambiaba el
+archivo. El `init` se detendrá con `password authentication failed for user "aquality_app"`. Para igualarlas sin perder
+nada, ponga en la base la que dice el `.env` y arranque otra vez:
+
+```bash
+printf "ALTER ROLE aquality_app PASSWORD '%s';\n" "$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)" |
+  $DC exec -T postgres psql -q -U aquality_app -d aquality
+$DC up -d
+```
+
+**Para cambiar solo la del usuario de la aplicación:** ponga otra en `APP_DB_PASSWORD` y corra `$DC up -d`.
+
+### 10.5 Volver a la versión anterior
+
+Primero la migración, con el código nuevo todavía instalado, y después el código. Si se cambia solo el código, el `init`
+anterior no reconoce la base y se detiene.
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0025_bi_views
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+No se pierde nada. El usuario `aquality_app_login` queda en el servidor, sin permisos y sin poder entrar.
+`APP_DB_PASSWORD` puede quedarse en el `.env`.

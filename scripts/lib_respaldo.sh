@@ -174,6 +174,9 @@ en_api() {
   fi
 }
 
+# Comando que necesita al dueño de la base (E0c2): solo el servicio `init` tiene su contraseña.
+con_dueno() { dc run --rm --no-deps -T init "$@"; }
+
 # Fecha (epoch) del nombre aquality_AAAAMMDDTHHMMSSZ.*
 epoch_de_nombre() {
   local n="${1##*/}" t

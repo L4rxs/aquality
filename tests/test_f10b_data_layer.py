@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 
 from api.core import connection
 from api.core.database import SessionLocal, engine, task_session
+from tests.owner_db import owner_session
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -111,13 +112,14 @@ class TestSingleAccess:
 @pytest.fixture
 def trial_table():
     name = f"f10b_prueba_{uuid.uuid4().hex[:8]}"
-    with engine.begin() as conn:
-        conn.execute(text(f"CREATE TABLE {name} (id integer PRIMARY KEY, valor text)"))
+    with owner_session() as owner:
+        owner.execute(text(f"CREATE TABLE {name} (id integer PRIMARY KEY, valor text)"))
+        owner.execute(text(f"GRANT SELECT, INSERT ON {name} TO aquality_system"))
     try:
         yield name
     finally:
-        with engine.begin() as conn:
-            conn.execute(text(f"DROP TABLE IF EXISTS {name}"))
+        with owner_session() as owner:
+            owner.execute(text(f"DROP TABLE IF EXISTS {name}"))
 
 
 def _rows(table: str) -> list[tuple]:

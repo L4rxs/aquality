@@ -13,6 +13,7 @@ from api.core.database import SessionLocal
 from api.core.security import hash_password
 from api.core.sessions import redis_client
 from tests.auth_util import token_for
+from tests.owner_db import without_triggers
 
 LOCKED = "Demasiados intentos con contraseña incorrecta: espere 15 minutos"
 WRONG = "clave-errada-ficticia"
@@ -74,16 +75,11 @@ def endorsement(engineer):
         ).scalar_one()
         s.commit()
     yield eid
-    with SessionLocal() as s:
-        # Endorsements are immutable: the owner of the test database removes the fictitious one
-        for table in ("endorsement_revocations", "rule_endorsements"):
-            s.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER USER"))
+    # Endorsements are immutable: the owner of the test database removes the fictitious one
+    with without_triggers("endorsement_revocations", "rule_endorsements") as s:
         s.execute(text("DELETE FROM endorsement_revocations WHERE endorsement_id = :e"), {"e": eid})
         s.execute(text("DELETE FROM rule_endorsements WHERE id = :e"), {"e": eid})
-        for table in ("endorsement_revocations", "rule_endorsements"):
-            s.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
         s.execute(text("DELETE FROM professional_profiles WHERE id = :p"), {"p": profile})
-        s.commit()
 
 
 CASES = {

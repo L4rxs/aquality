@@ -216,9 +216,3 @@ export function useScenarioStatus(id: number | null) {
     staleTime: 500,
   });
 }
-
-/** Comparative summary: it comes from the same detail of the scenario (results_summary). */
-export function useScenarioComparison(id: number | null) {
-  const status = useScenarioStatus(id);
-  return { ...status, data: status.data?.summary ?? null };
-}

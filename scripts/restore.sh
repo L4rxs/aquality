@@ -190,8 +190,12 @@ done
 listo || falla "postgres no responde"
 
 # F11: secuencias y últimos ids de la base que se va a reemplazar (vacío en una máquina limpia)
-dc run --rm --no-deps -T api python -m scripts.backup secuencias > "$DIR_TRABAJO/secuencias_antes.json" 2>/dev/null \
-  || echo '{}' > "$DIR_TRABAJO/secuencias_antes.json"
+# E0c2: con el dueño; sin permiso sobre una secuencia, PostgreSQL no da error: dice que no tiene valor
+if ! con_dueno python -m scripts.backup secuencias > "$DIR_TRABAJO/secuencias_antes.json" 2> "$DIR_TRABAJO/secuencias.err"; then
+  info "AVISO: no se pudieron leer los consecutivos de la base que se reemplaza: $(tail -n 1 "$DIR_TRABAJO/secuencias.err")"
+  info "       Los documentos nuevos podrían repetir un número ya entregado después del respaldo."
+  echo '{}' > "$DIR_TRABAJO/secuencias_antes.json"
+fi
 
 # ── 4. Base de datos ──────────────────────────────────────────
 info "Restaurando la base (pg_restore en una sola transacción)"
@@ -199,10 +203,10 @@ dc exec -T postgres sh -c '
   set -e
   dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
   createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
-# F13 y E0c: las políticas de RLS del respaldo nombran los roles aquality_rls y grafana_bi (de
-# todo el servidor, no de la base): en un servidor nuevo hay que crearlos antes, o pg_restore
-# falla. Sus permisos no se restauran (--no-privileges) y la contraseña de grafana_bi no viaja
-# en el respaldo: los vuelve a poner el `init`.
+# F13, E0c y E0c2: las políticas de RLS del respaldo nombran los roles aquality_rls, aquality_system
+# y grafana_bi (de todo el servidor, no de la base): en un servidor nuevo hay que crearlos antes, o
+# pg_restore falla. Sus permisos no se restauran (--no-privileges) y las contraseñas de
+# aquality_app_login y grafana_bi no viajan en el respaldo: los vuelve a poner el `init`.
 dc exec -T postgres sh -c 'exec psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q' <<'SQL'
 DO $$
 BEGIN
@@ -211,6 +215,15 @@ BEGIN
   END IF;
   IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
     EXECUTE format('GRANT aquality_rls TO %I', current_user);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_system') THEN
+    CREATE ROLE aquality_system NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+  IF NOT pg_has_role(current_user, 'aquality_system', 'MEMBER') THEN
+    EXECUTE format('GRANT aquality_system TO %I', current_user);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_app_login') THEN
+    CREATE ROLE aquality_app_login NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_bi') THEN
     CREATE ROLE grafana_bi NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
@@ -242,7 +255,7 @@ fi
 
 # ── 7. Tareas que quedaron abiertas en el respaldo ────────────
 info "Post-restauración: esquema a la última revisión y tareas abiertas del respaldo → error explícito"
-dc run --rm --no-deps -T api python -m scripts.backup post-restauracion --respaldo "$NOMBRE" --antes - \
+con_dueno python -m scripts.backup post-restauracion --respaldo "$NOMBRE" --antes - \
   < "$DIR_TRABAJO/secuencias_antes.json" >&2
 
 if [[ -n "${RESTORE_INFORME_DIR:-}" ]]; then

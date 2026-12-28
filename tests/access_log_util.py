@@ -8,6 +8,8 @@ from contextlib import contextmanager
 
 from sqlalchemy import text
 
+from tests.owner_db import owner_session
+
 
 @contextmanager
 def without_guards(db) -> Iterator[None]:
@@ -43,8 +45,8 @@ def rechain(db) -> None:
     )
 
 
-def delete_organization_logs(db, organization_id: int) -> None:
+def delete_organization_logs(organization_id: int) -> None:
     """Deletes the log of a fictitious organization, so the test can delete the organization too."""
-    with without_guards(db):
+    with owner_session() as db, without_guards(db):
         db.execute(text("DELETE FROM access_logs WHERE organization_id = :o"), {"o": organization_id})
         rechain(db)

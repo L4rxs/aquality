@@ -830,7 +830,7 @@ Comparación con `R-ETA-07`: el roadmap estima "4–6 de código, más el tiempo
   - las vistas materializadas de BI chocan con el invariante de F13, que exige `security_invoker` en toda vista, materializadas incluidas [AQUALITY] tests/test_f13_organizaciones.py:344-353. En el spike se ajustó la prueba a "ninguna vista materializada legible por `aquality_rls`".
 
   Las dos necesitan el visto bueno del coordinador y del usuario.
-- **`G-E0-45` · La API y Martin conectan como `aquality_app`, que en el contenedor es superusuario con BYPASSRLS** (entorno de `docker-compose*.yml`). La RLS depende de que cada transacción haga `set_config('role')`. El roadmap describe `R-EST-03.04` solo para Martin. Martin además publica `127.0.0.1:3100` [AQUALITY] docker-compose.prod.yml:450, contra lo que dice ADR 0016 [AQUALITY] docs/adr/0016-organizaciones-y-rls.md:79.
+- **`G-E0-45` · La API y Martin conectan como `aquality_app`, que en el contenedor es superusuario con BYPASSRLS** (entorno de `docker-compose*.yml`). La RLS depende de que cada transacción haga `set_config('role')`. El roadmap describe `R-EST-03.04` solo para Martin. Martin además publica `127.0.0.1:3100` [AQUALITY] docker-compose.prod.yml:450, contra lo que dice ADR 0016 [AQUALITY] docs/adr/0016-organizaciones-y-rls.md:79. **Resuelto:** Martin salió en `E0b`, y en `E0c2` la aplicación entra con `aquality_app_login`, sin permisos propios ([ADR 0020](../../adr/0020-usuario-de-la-aplicacion.md)).
 - **`G-E0-44` · El BI estaba roto por más motivos de los que dice `R-EST-02.16`:**
   - `010` usa columnas que no existen (`riesgo_score`, `creada_en`);
   - llama "IRCA" a un porcentaje de muestras que no cumplen;

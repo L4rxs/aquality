@@ -25,6 +25,7 @@ from sqlalchemy.exc import DBAPIError
 
 from api.services import signature
 from tests.f27_signature_util import ENG_PASSWORD, auth, create_user, pdf_text, token
+from tests.owner_db import without_triggers
 from tests.test_audit import _audit, isolated_audit  # noqa: F401
 from tests.test_f27_endorsement import ENDORSEMENT, _endorse, without_endorsements  # noqa: F401
 from tests.test_f27_signature import _sign, _validate, pending_opinion, signer  # noqa: F401
@@ -348,10 +349,8 @@ class TestRevokeEndorsement:
 
 def _clear_revocations(db) -> None:
     db.rollback()
-    db.execute(text("ALTER TABLE endorsement_revocations DISABLE TRIGGER tr_endorsement_revocations_immutable"))
-    db.execute(text("DELETE FROM endorsement_revocations"))
-    db.execute(text("ALTER TABLE endorsement_revocations ENABLE TRIGGER tr_endorsement_revocations_immutable"))
-    db.commit()
+    with without_triggers("endorsement_revocations") as owner:
+        owner.execute(text("DELETE FROM endorsement_revocations"))
 
 
 class TestReportSaysReport:

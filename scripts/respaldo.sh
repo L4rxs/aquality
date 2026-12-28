@@ -90,9 +90,9 @@ trap 'rm -rf "${DIR_TRABAJO:?}"' EXIT
 D="$DIR_TRABAJO/$NOMBRE"
 mkdir "$D"
 
-# ── 1. Manifiesto de la base (dentro de la imagen api) ────────
+# ── 1. Manifiesto de la base (con el dueño, en el servicio init) ──
 info "Manifiesto de dictámenes, reportes y conteos"
-en_api python -m scripts.backup manifiesto > "$D/manifiesto_bd.json"
+con_dueno python -m scripts.backup manifiesto > "$D/manifiesto_bd.json"
 
 # ── 2. Base de datos ──────────────────────────────────────────
 info "pg_dump de la base"

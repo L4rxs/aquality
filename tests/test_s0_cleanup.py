@@ -31,6 +31,7 @@ from api.services import overview, remote_control, simulations
 from core import tracked_task
 from core.celery_app import celery_app
 from tests.auth_util import token_for, tokens_for
+from tests.owner_db import owner_session, owner_sql
 from tests.test_f13_organizations import org_b  # noqa: F401 (fixture)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -175,11 +176,11 @@ def test_p202_inactive_organization_does_not_renew_the_session(client, org_b):  
     r = renew(tokens_for("f13_admin_b"))
     assert r.status_code == 200, r.text
     tokens = tokens_for("f13_admin_b")
-    _execute("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=org_b.org)
+    owner_sql("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=org_b.org)
     try:
         assert renew(tokens).status_code == 401
     finally:
-        _execute("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=org_b.org)
+        owner_sql("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=org_b.org)
         client.cookies.clear()
     # The session was revoked: reactivating the organization does not revive it
     assert client.get("/api/v1/auth/me", headers=_auth(tokens["access_token"])).status_code == 401
@@ -491,23 +492,24 @@ def test_p105_an_unexpected_failure_does_not_expose_the_exception(admin_token, m
 # ─── P1-06, P2-04 and P3-01: observability and deployment ────────────────────
 
 
-def test_p106_the_grafana_queries_are_valid_sql(db):
+def test_p106_the_grafana_queries_are_valid_sql():
     """
     Each query of the dashboards is analysed against the real schema (EXPLAIN), with the permissions Grafana has.
 
     Since E0c, also those of `bi/`: revision 0025 creates the materialized views they read.
     """
     reviewed = 0
-    db.execute(text("SET LOCAL ROLE grafana_bi"))
-    for file in sorted((ROOT / "grafana/provisioning/dashboards").glob("*/*.json")):
-        for sql in _sqls(json.loads(file.read_text(encoding="utf-8"))):
-            query = _without_macros(sql)
-            try:
-                with db.begin_nested():
-                    db.execute(text("EXPLAIN " + query.replace(":", "\\:")))
-            except DBAPIError as exc:
-                pytest.fail(f"{file.name}: {query}\n{exc}")
-            reviewed += 1
+    with owner_session() as db:  # the role of Grafana; the application cannot switch to it (E0c2)
+        db.execute(text("SET LOCAL ROLE grafana_bi"))
+        for file in sorted((ROOT / "grafana/provisioning/dashboards").glob("*/*.json")):
+            for sql in _sqls(json.loads(file.read_text(encoding="utf-8"))):
+                query = _without_macros(sql)
+                try:
+                    with db.begin_nested():
+                        db.execute(text("EXPLAIN " + query.replace(":", "\\:")))
+                except DBAPIError as exc:
+                    pytest.fail(f"{file.name}: {query}\n{exc}")
+                reviewed += 1
     assert reviewed >= 20
 
 

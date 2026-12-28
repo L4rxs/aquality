@@ -557,9 +557,8 @@ def persist_model(db: Session, network_id: int, model: NetworkModel, recreate: b
     )
     # Up-to-date statistics for the planner (F25): with a freshly loaded network it estimated 1 row and the alerts
     # query of a 3,300-node network went from 0.2 s to 21 s (nested loop). ANALYZE does count the rows this transaction
-    # has just inserted.
-    db.execute(text("ANALYZE nodes"))
-    db.execute(text("ANALYZE pipes"))
+    # has just inserted. E0c2: through a function, because PostgreSQL skips it with only a warning without permission.
+    db.execute(text("SELECT public.aq_analyze_network_model()"))
     logger.info(
         "Guardados: %s (omitidos al leer: %s)",
         count_value,

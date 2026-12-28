@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -333,7 +334,7 @@ class TestInitWithOldNames:
             def __exit__(self, *a):
                 return False
 
-        monkeypatch.setattr(init.engine, "connect", lambda: Failing())
+        monkeypatch.setattr(init, "build_engine", lambda url: SimpleNamespace(connect=Failing, dispose=lambda: None))
         monkeypatch.setattr(init.time, "sleep", lambda s: None)
         with pytest.raises(RuntimeError, match="compat_nombres.sh --aplicar"):
             init.wait_for_database(attempts=5, pause_s=0)
