@@ -291,6 +291,52 @@ class TestSimulation:
     always answers 202.
     """
 
+    def test_the_results_are_loaded_at_once_and_each_critical_node_counts_once(self, client, admin_token):
+        """E0e: one INSERT per node and hour took minutes; and the note counted hours as if they were nodes."""
+        from sqlalchemy import event, text
+
+        from api.core import rls
+        from api.core.database import engine
+        from api.tasks.scenarios import run_scenario_simulation
+
+        with rls.context(rls.SYSTEM), engine.connect() as conn:
+            pipe, network_id = conn.execute(
+                text("""SELECT p.id, n.id FROM pipes p JOIN networks n ON n.id = p.network_id
+                         WHERE n.code = 'cerete' ORDER BY p.diameter_mm DESC NULLS LAST, p.id LIMIT 1""")
+            ).one()
+        payload = _scenario_payload(name="Prueba E0e carga", network_code="cerete")
+        payload["changes"] = [{"type": "cerrar_valvula", "element_id": pipe}]
+        created = client.post("/api/v1/scenarios/", headers=_auth(admin_token), json=payload)
+        assert created.status_code == 201, created.text
+        scenario = created.json()["id"]
+        inserts = []
+
+        def count(_conn, _cursor, statement, *_):
+            if "INSERT INTO scenario_results" in statement:
+                inserts.append(statement)
+
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            result = run_scenario_simulation.apply(args=[scenario, network_id, "cerete", None]).get()
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        try:
+            assert result["estado"] == "completado", result
+            with rls.context(rls.SYSTEM), engine.connect() as conn:
+                rows, nodes, hours, critical, organizations = conn.execute(
+                    text("""SELECT count(*), count(DISTINCT node_id), count(DISTINCT simulation_hour),
+                                   count(DISTINCT node_id) FILTER (WHERE raised_alert), count(DISTINCT organization_id)
+                              FROM scenario_results WHERE scenario_id = :e"""),
+                    {"e": scenario},
+                ).one()
+            assert len(inserts) == 1
+            assert rows == nodes * hours == result["registros_insertados"] and hours >= 24
+            assert nodes == result["nodos_procesados"] and organizations == 1
+            assert result["nodos_criticos"] == critical <= nodes
+            assert critical > 0, "cerrar la tubería más gruesa debe bajar la presión de algún nodo"
+        finally:
+            assert client.delete(f"/api/v1/scenarios/{scenario}", headers=_auth(admin_token)).status_code in (200, 204)
+
     def test_simulate_without_token_401(self, client, created_scenario):
         """POST /scenarios/{id}/simulate without auth → 401."""
         resp = client.post(f"/api/v1/scenarios/{created_scenario}/simulate")
