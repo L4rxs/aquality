@@ -350,6 +350,66 @@ class TestSimulation:
             assert resp_re.json()["error_code"] == "SCENARIO_INVALID_STATE"
 
 
+class TestResults:
+    """What the map draws of a completed scenario."""
+
+    def test_each_node_once_at_its_worst_hour_with_its_own_data(self, client, admin_token, created_scenario, db):
+        nodes = db.execute(
+            text("""
+                SELECT n.id, ST_Y(n.geom), ST_X(n.geom), n.type, n.elevation, n.base_demand
+                FROM nodes n JOIN networks w ON w.id = n.network_id
+                WHERE w.code = 'cerete' AND n.geom IS NOT NULL ORDER BY n.id LIMIT 4
+            """)
+        ).fetchall()
+        rows = [
+            {"e": created_scenario, "n": n[0], "h": h, "d": -(i + 1) - (3 if h == 7 else 0)}
+            for i, n in enumerate(nodes)
+            for h in range(24)
+        ]
+        # A node the network no longer has: without data, never with made up data
+        rows.append({"e": created_scenario, "n": "NO-EXISTE", "h": 0, "d": -0.5})
+        # Rises at one hour, drops at another: it does not improve. The other one rises at every hour.
+        rows += [{"e": created_scenario, "n": "SUBE-Y-BAJA", "h": h, "d": d} for h, d in enumerate((0.4, -0.3))]
+        rows += [{"e": created_scenario, "n": "MEJORA", "h": h, "d": d} for h, d in enumerate((0, 0.6))]
+        db.execute(
+            text("""
+                INSERT INTO scenario_results (scenario_id, node_id, simulation_hour, base_pressure_mwc,
+                                              modified_pressure_mwc, pressure_delta_mwc, raised_alert)
+                VALUES (:e, :n, :h, 20, 20 + :d, :d, :d <= -6)
+            """),
+            rows,
+        )
+        db.execute(text("UPDATE scenarios SET status = 'completado' WHERE id = :e"), {"e": created_scenario})
+        db.commit()
+        try:
+            data = client.get(f"/api/v1/scenarios/{created_scenario}", headers=_auth(admin_token)).json()
+        finally:
+            db.execute(text("DELETE FROM scenario_results WHERE scenario_id = :e"), {"e": created_scenario})
+            db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :e"), {"e": created_scenario})
+            db.commit()
+
+        *real, missing, _, _ = data["results"]
+        assert [r["node_id"] for r in real] == [n[0] for n in reversed(nodes)]
+        assert {r["hour"] for r in real} == {7}
+        for r, n in zip(real, reversed(nodes), strict=True):
+            assert (r["lat"], r["lon"]) == pytest.approx((float(n[1]), float(n[2])))
+            assert r["node_type"] == n[3]
+            assert r["elevation"] == (None if n[4] is None else pytest.approx(float(n[4])))
+            assert r["base_demand"] == (None if n[5] is None else pytest.approx(float(n[5])))
+        assert missing["node_id"] == "NO-EXISTE"
+        assert [missing[k] for k in ("lat", "lon", "node_type", "elevation", "base_demand")] == [None] * 5
+
+        # Every node once: the three groups add up to the total (before, one node could be in two)
+        summary = data["results_summary"]
+        assert summary["total_nodes"] == 7
+        assert summary["improved_nodes_green"] == 1
+        assert summary["critical_nodes_red"] == 2
+        assert summary["mild_nodes_yellow"] == 4
+        assert summary["min_delta_mwc"] == -7
+        assert summary["max_delta_mwc"] == pytest.approx(0.6)
+        assert summary["mean_delta_mwc"] == pytest.approx(sum(r["d"] for r in rows) / len(rows), abs=0.005)
+
+
 # =============================================================================
 # TEST GROUP 5: deletion
 # =============================================================================

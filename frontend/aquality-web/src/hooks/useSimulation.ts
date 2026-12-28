@@ -56,6 +56,9 @@ export type ScenarioResultPoint = {
   pressure_delta_mwc: number;
   lat: number | null;
   lon: number | null;
+  node_type: string | null;
+  elevation: number | null;
+  base_demand: number | null;
 };
 
 export type ScenarioSummary = {
@@ -114,6 +117,9 @@ type ScenarioDto = {
     pressure_delta_mwc: number;
     lat?: number | null;
     lon?: number | null;
+    node_type?: string | null;
+    elevation?: number | null;
+    base_demand?: number | null;
   }>;
   results_summary?: {
     total_nodes: number;
@@ -142,6 +148,9 @@ function scenarioMap(data: ScenarioDto): Scenario {
       pressure_delta_mwc: x.pressure_delta_mwc,
       lat: x.lat ?? null,
       lon: x.lon ?? null,
+      node_type: x.node_type ?? null,
+      elevation: x.elevation ?? null,
+      base_demand: x.base_demand ?? null,
     })),
     summary: r
       ? {

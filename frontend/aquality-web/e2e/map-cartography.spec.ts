@@ -230,6 +230,9 @@ test.describe("19. cartografía de la red (F24a)", () => {
   });
 
   test("19c. leyenda automática de 8 líneas como máximo, con familias plegadas", async ({ page }) => {
+    // Fixed arrows from the start: on a slow machine the animation turns into arrows some seconds after
+    // loading, and the family of the flow leaves the legend in the middle of the test
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await prepareBaseMap(page);
     await login(page, "/map");
     const network = await demoNetwork(page);
@@ -240,14 +243,15 @@ test.describe("19. cartografía de la red (F24a)", () => {
     await expect(legend).toBeVisible({ timeout: 15_000 });
     const lines = legend.locator(":scope > ul > li");
     expect(await lines.count()).toBeLessThanOrEqual(8);
-    // A folded family unfolds and folds again
-    const group = legend.locator(":scope > ul > li > button[aria-expanded]").first();
-    if (await group.count()) {
-      await group.click();
-      await expect(group).toHaveAttribute("aria-expanded", "true");
-      await group.click();
-      await expect(group).toHaveAttribute("aria-expanded", "false");
-    }
+    // A folded family unfolds and folds again. By name, with the whole network on screen: "the first
+    // one" can be another after a recalculation.
+    await goToNetwork(page, network, 13);
+    const group = legend.locator(":scope > ul > li > button[aria-expanded]").filter({ hasText: "Fuentes y bombeo" });
+    await expect(group).toHaveAttribute("aria-expanded", "false", { timeout: 15_000 });
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "false");
     // The whole legend can be folded
     await legend.getByRole("button", { name: "Leyenda" }).click();
     await expect(lines).toHaveCount(0);

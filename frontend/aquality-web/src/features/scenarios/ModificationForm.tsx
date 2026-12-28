@@ -167,7 +167,7 @@ export default function ModificationForm({
           <div className="flex gap-2">
             <Input
               data-testid="element-id"
-              placeholder="Ej: VAL-01 o N-101 (o clic en mapa)"
+              placeholder="Escriba el ID o haga clic en el mapa"
               value={elementId}
               onChange={(e) => setElementId(e.target.value)}
               className="flex-1 bg-surface-base/40 border-fg/10 text-xs text-fg h-9 focus-visible:ring-status-info"
@@ -192,7 +192,7 @@ export default function ModificationForm({
           <div className="flex flex-col gap-1">
             <span className="text-xs font-bold text-fg-muted">Nodo Inicio</span>
             <Input
-              placeholder="N-101"
+              placeholder="ID del nodo"
               value={startNode}
               onChange={(e) => setStartNode(e.target.value)}
               className="bg-surface-base/40 border-fg/10 text-xs h-8 text-fg"

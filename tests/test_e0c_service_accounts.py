@@ -357,6 +357,31 @@ def test_false_expired_revoked_and_inactive_keys_are_401(client, orgs):
     assert ("vencida", expired.id) in reasons and ("revocada", revoked.id) in reasons
 
 
+def test_the_key_is_checked_outside_the_event_loop(monkeypatch):
+    """Writing down a rejection can wait 5 s for a lock: in the event loop it stopped the whole process."""
+    import asyncio
+    import threading
+
+    from api.core import service_accounts
+
+    seen: dict[str, int] = {}
+
+    def authenticate(request, key, scope):
+        seen["thread"] = threading.get_ident()
+        return {"id": 7, "organization_id": 3}
+
+    monkeypatch.setattr(service_accounts, "authenticate", authenticate)
+    request = SimpleNamespace(headers={"Authorization": "Bearer aqs_x"})
+
+    async def call():
+        await service_accounts.user_or_service_account(["admin"], service_accounts.WRITE_TELEMETRY)(request)
+        return rls.current()
+
+    context = asyncio.run(call())
+    assert seen["thread"] != threading.get_ident()
+    assert (context.mode, context.organization_id, context.service_account_id) == ("organizacion", 3, 7)
+
+
 def test_without_the_scope_it_is_403_and_does_not_lock_the_address(client, orgs):
     others = [s for s in SCOPES if s != WRITE]
     account = _account(client, orgs.a, scopes=others)
