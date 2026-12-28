@@ -643,6 +643,7 @@ class TestLink:
         assert set(data) == {
             "name",
             "network",
+            "is_demo",
             "visit_date",
             "local_hour",
             "notes",

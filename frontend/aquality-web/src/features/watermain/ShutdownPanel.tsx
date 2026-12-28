@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import DemoBadge from "@/components/DemoBadge";
 import type { TaskProgress } from "@/components/status/ProgressBar";
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
@@ -16,6 +17,8 @@ import { BusyInline } from "@/components/status/Busy";
 type ShutdownPanelProps = {
   /** Network being analysed (that of the top bar); null while loading */
   networkName: string | null;
+  /** Demonstration network: the panel and the printed draft say so (E0e). */
+  isDemo?: boolean;
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   phase: ShutdownPhase;
@@ -35,6 +38,7 @@ const escape = (s: string) =>
 
 export default function ShutdownPanel({
   networkName,
+  isDemo = false,
   selectedPipeId,
   onPipeChange,
   phase,
@@ -103,6 +107,7 @@ export default function ShutdownPanel({
 table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;text-align:left}.firmas{display:flex;justify-content:space-between;margin-top:48px}
 .firmas div{border-top:1px solid;width:200px;text-align:center;padding-top:6px}</style></head><body>
 <h1>Borrador de orden de trabajo ${escape(id)}</h1>
+${isDemo ? "<p><strong>RED DE DEMOSTRACIÓN: no es el modelo del operador. No use este borrador para operar.</strong></p>" : ""}
 <p>Red: ${escape(result.network.name)} · Tubería: <strong>${escape(selectedPipeId)}</strong> · ${escape(fmtFullDateTime(now))} (hora de Colombia)</p>
 <h2>Qué se cierra</h2><p>${escape(isolation.message)}</p><ul>${elements}</ul>
 <h2>Impacto simulado (${escape(result.simulation.engine)}, ${summary.total_nodes} de ${summary.nodes_in_model} nodos)</h2>
@@ -121,6 +126,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;tex
       <div className="flex flex-col h-full gap-3 overflow-hidden">
         <p className="text-xs text-fg-muted" data-testid="cierre-red">
           Red: <span className="font-bold text-fg">{networkName ?? "Sin red seleccionada"}</span>
+          {isDemo && <DemoBadge className="ml-2" />}
         </p>
         <ShutdownSelector
           selectedPipeId={selectedPipeId}

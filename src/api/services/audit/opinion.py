@@ -24,6 +24,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.core.local_time import fmt_colombia
+from api.services.demo_networks import DEMO_NOTICE
 from api.services.signature_pdf import no_endorsement_mark, signature_block
 
 VERDICT_TEXT = {
@@ -295,6 +296,9 @@ def generate_pdf(pdf_path: str, data: dict) -> None:
     el.append(Paragraph("AQUALITY · Gemelo digital hidráulico", peq))
     el.append(Paragraph("Dictamen Técnico de Auditoría e Interventoría Hidráulica", h1))
     el.append(Paragraph(_t(f"Auditoría {run.get('id_visible') or run['id']} · Generado {gen}"), peq))
+    if data.get("red_existente_demostracion"):
+        el.append(Spacer(1, 4))
+        el.append(Paragraph(f"<b>{_t(DEMO_NOTICE)}</b>", p))
     el.append(Spacer(1, 8))
     el.append(
         _table(

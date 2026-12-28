@@ -29,6 +29,7 @@ export default function WatermainPage() {
     <>
       <ShutdownPanel
         networkName={network?.name ?? null}
+        isDemo={network?.is_demo ?? false}
         selectedPipeId={selectedPipeId}
         onPipeChange={setSelectedPipeId}
         phase={analysis.phase}

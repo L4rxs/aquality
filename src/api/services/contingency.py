@@ -35,6 +35,7 @@ import os
 import time
 from typing import Any
 
+from api.services.demo_networks import DEMO_NOTICE
 from api.services.shutdown import AFFECTED, TOLERANCE_MWC, _r, classify_node, find_isolation
 
 ELEMENT_TYPES = ("pump", "reservoir", "tank", "pipe")
@@ -226,8 +227,11 @@ def restoration_order(sectors: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def public_notice(result: dict[str, Any]) -> str | None:
-    """Draft of the notice to users. ``None`` if nobody is left without service."""
+def public_notice(result: dict[str, Any], is_demo: bool = False) -> str | None:
+    """Draft of the notice to users. ``None`` if nobody is left without service.
+
+    On a demonstration network the first line says so, and it travels with the copied text (E0e).
+    """
     affected = sorted((s for s in result["sectors"] if s["nodes_without_service"]), key=lambda s: s["first_out_h"])
     if not affected:
         return None
@@ -239,6 +243,7 @@ def public_notice(result: dict[str, Any]) -> str | None:
         "pipe": "la reparación de una tubería",
     }[failure["element_type"]]
     lines = [
+        *([f"{DEMO_NOTICE} No publique este aviso.", ""] if is_demo else []),
         "AVISO DE INTERRUPCIÓN DEL SERVICIO DE ACUEDUCTO",
         "Fecha: [escriba la fecha]",
         "",

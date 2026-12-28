@@ -27,14 +27,12 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.services.audit.opinion import GREY, LINE_COLOR, _num, _t
+from api.services.demo_networks import DEMO_NOTICE
 from api.services.visits import NO_SIMULATION, TZ, group_reasons
 
 PAGE_SIZE = landscape(A4)
 PIPE = colors.HexColor("#7A828B")
 BLACK = colors.HexColor("#16181B")
-
-
-DEMO_NOTICE = "RED DE DEMOSTRACIÓN: no es el modelo del operador; los resultados son ilustrativos."
 
 
 def _date(iso: str) -> str:

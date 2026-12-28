@@ -1218,6 +1218,7 @@ def public_view(db: Session, plan_id: int, expires_at: datetime) -> dict:
     return {
         "name": d["name"],
         "network": d["network"]["name"],
+        "is_demo": bool(d["network"]["is_demo"]),
         "visit_date": d["visit_date"],
         "local_hour": d["local_hour"],
         "notes": d["notes"],

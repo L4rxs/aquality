@@ -79,6 +79,10 @@ def test_single_pump_drains_the_tank(tmp_path, controls):
     # Balance: what would be consumed in 12 h minus what the tank held
     assert r["summary"]["undelivered_m3"] == pytest.approx(54 * 12 - 157.08, abs=0.5)
     assert "Norte: desde las 02:55" in r["notice"]
+    # E0e: on a demonstration network the draft starts by saying so
+    assert "DEMOSTRACIÓN" not in r["notice"]
+    demo = svc.public_notice(r, is_demo=True)
+    assert demo.startswith("RED DE DEMOSTRACIÓN") and demo.endswith(r["notice"])
     order = r["restoration"]["order"]
     assert order[0]["name"] == "Norte" and order[0]["undelivered_m3"] == pytest.approx(327.3, abs=0.5)
     assert r["restoration"]["endorsed"] is False

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Crosshair, FileUp, Gauge } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
+import DemoBadge from "@/components/DemoBadge";
 import { useNetworks } from "@/hooks/useNetworks";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapStore } from "@/store/mapStore";
@@ -419,6 +420,7 @@ export default function FieldPage() {
         <AqualityLogo href="/overview" wordmark={false} size={28} label="AQUALITY: ir al centro de operaciones" />
         <h1 className="truncate text-[17px] font-bold tracking-[-0.01em]">Mediciones de campo</h1>
         <span className="hidden truncate text-fg-muted sm:inline">· {network?.name ?? "Red"}</span>
+        {network?.is_demo && <DemoBadge />}
         <Link href="/map" className="ml-auto flex h-10 items-center gap-1.5 rounded-md px-3 text-fg-muted hover:bg-surface-raised hover:text-fg">
           <ArrowLeft className="h-4 w-4" aria-hidden /> Mapa
         </Link>

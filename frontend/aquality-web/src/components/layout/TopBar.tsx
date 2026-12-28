@@ -150,20 +150,21 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         >
           {/* F24a (axe, WCAG 2.5.3): the accessible name contains the visible text */}
           <span className="sr-only">Seleccionar red hidráulica: </span>
-          <span className="max-w-[160px] truncate max-sm:max-w-[84px]">
-            {activeNetwork
-              ? activeNetwork.name
-              : networksError
-              ? "Redes no disponibles"
-              : requireNetwork
-              ? "Sin red"
-              : "Todas las redes"}
-          </span>
-          {activeNetwork?.is_demo && (
-            <span className="max-sm:hidden">
-              <DemoBadge />
+          {/* E0e: on a phone the mark goes under the name instead of being hidden */}
+          <span className="flex min-w-0 items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:leading-4">
+            <span className="max-w-[160px] truncate max-sm:max-w-[112px]">
+              {activeNetwork
+                ? activeNetwork.name
+                : networksError
+                ? "Redes no disponibles"
+                : requireNetwork
+                ? "Sin red"
+                : "Todas las redes"}
             </span>
-          )}
+            {activeNetwork?.is_demo && (
+              <DemoBadge className="max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:leading-3" />
+            )}
+          </span>
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">

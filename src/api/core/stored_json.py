@@ -529,6 +529,7 @@ _API_KEYS: dict[str, str] = {
     "red_antes": "network_before",
     "red_despues": "network_after",
     "red_existente": "existing_network",
+    "red_existente_demostracion": "existing_network_is_demo",
     "red_id": "network_id",
     "red_objetivo_id": "target_network_id",
     "redes": "networks",

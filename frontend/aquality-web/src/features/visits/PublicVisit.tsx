@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState } from "react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
+import DemoBadge from "@/components/DemoBadge";
 import { loadExecutionConfig } from "@/lib/config/runtime";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
@@ -28,6 +29,7 @@ type PublicPoint = {
 type PublicPlan = {
   name: string;
   network: string;
+  is_demo: boolean;
   visit_date: string;
   local_hour: number;
   notes: string | null;
@@ -120,6 +122,11 @@ function Plan({ plan }: { plan: PublicPlan }) {
     <>
       <section className="rounded-lg bg-surface-card p-4" data-testid="visita-publica">
         <h2 className="text-[17px] font-bold">{plan.name}</h2>
+        {plan.is_demo && (
+          <p className="my-1">
+            <DemoBadge />
+          </p>
+        )}
         <p className="text-fg-muted">
           Red {plan.network} · visita prevista {fmtDateTime(plan.visit_date)} · {plan.points.length} puntos
         </p>
