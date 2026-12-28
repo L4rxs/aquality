@@ -147,7 +147,7 @@ Los cuatro pendientes heredados tras M2 + los dos operativos de verificación de
 | 3 | Convertir el video de demostración (`aquality-demo-m2.webm`) a MP4 | En el PC con herramienta local de conversión, en cualquier momento; cierra **`M2c`** | Abierto |
 | 4 | Cambiar las contraseñas por defecto de `admin` y de Grafana en la instalación del PC | Acción manual del usuario en su PC (sin tocar el repositorio), **cuanto antes**; cierra **`M2c`** | Abierto |
 | 5 | Token clásico de GitHub del historial (`R-EST-03.05`, `E0.5`) | Confirmado por el usuario el 12-dic-2026 que ya no existe en su cuenta (`G-E0-24`) | **Cerrado** |
-| 6 | Leer QR de dictamen firmado desde teléfono (`R-EST-04.02`) y avalar regla `R-67d1dbf676d2` (`R-EST-04.05`) | QR: en **`E0e`** (servidor de ensayo con HTTPS). Aval: ingeniero con matrícula en **`E0d` (`M3`)** | Abierto |
+| 6 | Leer QR de dictamen firmado desde teléfono (`R-EST-04.02`) y avalar regla `R-67d1dbf676d2` (`R-EST-04.05`) | QR: en **`E0d`** (`E0e` se hizo sin dominio ni teléfono). Aval: ingeniero con matrícula en **`E0d` (`M3`)** | Abierto |
 | 7 | GitHub Actions no arrancaba ningún trabajo por pago o límite de gasto (`P0-01` de la auditoría) | Resuelto por el usuario en diciembre de 2026: el CI volvió a correr en el `PR #21` | **Cerrado** |
 
 ### 2.3 Tabla de estado de las fases nuevas (`S0` a `E6c`)
@@ -169,8 +169,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_immutable_access_log`, `0022_chained_access_log`, `0023_recorded_order` | `hecha` | `PR #30` |
 | `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `hecha` | `PR #32` |
 | `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `—` *(`R-DEC-10` cerrada: corregir)* | `0024_service_accounts`, `0025_bi_views` | `hecha` | `PR #33` |
-| `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md)) | `E0` | `E0c` | `—` *(`ADR 0020` aprobado: opción A)* | `0025a_app_role` | `en curso` | `PR #35` |
-| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
+| `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md)) | `E0` | `E0c` | `—` *(`ADR 0020` aprobado: opción A)* | `0025a_app_role` | `hecha` | `PR #35` |
+| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `en curso` | `PR #36` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; confirma `G-HAL-04` #6–8)* | `0026_e1_pronostico` | `pendiente` | `—` |
 | `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_e1_deteccion_mnf` | `pendiente` | `—` |
