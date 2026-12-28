@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExampleFigure } from '../ui/ExampleFigure';
+import { ProductCapture } from '../ui/ProductCapture';
 
 export const SimulationSection: React.FC = () => {
   return (
@@ -8,8 +8,8 @@ export const SimulationSection: React.FC = () => {
         <div className="order-2 lg:order-1 relative">
           <div className="absolute inset-0 bg-brand-blue/20 blur-[100px] rounded-full"></div>
           <div className="relative bg-brand-surface border border-border-subtle rounded-2xl p-2 shadow-2xl">
-            <div className="rounded-xl aspect-video border border-border-subtle overflow-hidden">
-              <ExampleFigure kind="scenario" />
+            <div className="rounded-xl aspect-[16/10] border border-border-subtle overflow-hidden">
+              <ProductCapture kind="scenario" />
             </div>
           </div>
         </div>

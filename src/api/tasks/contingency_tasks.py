@@ -36,7 +36,7 @@ def analyze_contingency(
         try:
             network = (
                 db.execute(
-                    text("SELECT id, code, name, population FROM networks WHERE id = :id"),
+                    text("SELECT id, code, name, population, is_demo FROM networks WHERE id = :id"),
                     {"id": network_id},
                 )
                 .mappings()
@@ -84,6 +84,8 @@ def analyze_contingency(
                 )
             except ValueError as exc:
                 return {"estado": "error", "mensaje": str(exc)}
+            if network["is_demo"]:
+                result["notice"] = svc.public_notice(result, is_demo=True)
             position = {n[0]: (n[2], n[3]) for n in nodes}
             for row in result["nodes"]:
                 row["lon"], row["lat"] = position.get(row["id"], (None, None))

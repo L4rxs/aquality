@@ -29,9 +29,12 @@ start. It is idempotent: it can run on every deployment.
    they are not read again; ``INIT_FORZAR_MIGRACION=1`` forces it.
 4. Imports the active networks that have a model and no nodes yet, and simulates them for
    24 h so the map and the confidence have real data from the model. An already imported
-   network is not touched. It never writes to the `.inp` files.
+   network is not touched. It never writes to the `.inp` files. E0e: the networks that come
+   with the program are marked as demonstration, because they are not an operator's model.
 5. E0c: refreshes the views of the reports, so Grafana has data without waiting for the
    hourly task.
+
+E0e: before anything else, it refuses the example keys of .env.example, which are public.
 
 Usage (inside the image):
     python -m scripts.initialize_platform                  # everything
@@ -62,6 +65,30 @@ from api.core.database import engine  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [init] %(message)s")
 log = logging.getLogger("inicializar_plataforma")
+
+
+# Text of the keys to fill in .env.example: it is published with the code
+EXAMPLE_PREFIX = "GENERAR_"
+SECRETS = ("SECRET_KEY", "ALMACEN_S3_ACCESS_KEY", "ALMACEN_S3_SECRET_KEY")
+
+# Networks whose model comes with the program
+SHIPPED_NETWORKS = ("cerete", "cienaga_de_oro", "sahagun", "san_carlos")
+
+
+def refuse_example_secrets() -> None:
+    """Stops the production start-up if a key still has the text of .env.example (E0e).
+
+    PostgreSQL, Valkey and the passwords of the database roles are checked by their own service or
+    step; the initial administrator's, when creating it.
+    """
+    if os.getenv("APP_ENV") != "production":
+        return
+    unset = [name for name in SECRETS if os.getenv(name, "").startswith(EXAMPLE_PREFIX)]
+    if unset:
+        raise SystemExit(
+            f"En el .env, {', '.join(unset)} todavía tiene el texto del ejemplo, que es público. "
+            "Genere cada valor con: openssl rand -hex 32"
+        )
 
 
 def apply_schema() -> str:
@@ -117,6 +144,11 @@ def create_initial_admin() -> bool:
         if exists:
             log.info("Admin inicial: '%s' ya existe; no se modifica", user)
             return False
+        if key.startswith(EXAMPLE_PREFIX):
+            raise SystemExit(
+                "ADMIN_INICIAL_PASSWORD todavía tiene el texto del ejemplo, que es público. "
+                "Escriba en el .env una contraseña propia de al menos 12 caracteres"
+            )
         conn.execute(
             text("""
                 INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -164,13 +196,16 @@ def seed_networks(simulate: bool = True) -> list[str]:
         ).fetchall()
 
     imported: list[str] = []
-    for _network_id, code in rows:
+    for network_id, code in rows:
         path = get_default_inp_path(code)
         if not path.exists():
             log.info("Red %s: sin .inp en %s; queda sin datos", code, path)
             continue
         fingerprint = hashlib.sha256(path.read_bytes()).hexdigest()
         import_network(str(path), code)
+        if code in SHIPPED_NETWORKS:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE networks SET is_demo = TRUE WHERE id = :id"), {"id": network_id})
         assert hashlib.sha256(path.read_bytes()).hexdigest() == fingerprint, "el .inp no debe cambiar"
         imported.append(code)
         log.info("Red %s: importada", code)
@@ -228,6 +263,12 @@ def _wait(owner: Engine, attempts: int | None, pause_s: float | None) -> None:
             return
         except (OperationalError, OSError) as exc:  # driver error wrapped by SQLAlchemy, or the socket
             last = exc
+            if "password authentication failed" in str(exc):
+                # PostgreSQL only reads POSTGRES_PASSWORD when it creates the volume: waiting does not help
+                raise RuntimeError(
+                    "La base rechaza POSTGRES_PASSWORD: el volumen de PostgreSQL se creó antes con otra contraseña. "
+                    "Ver docs/operacion/GUIA_INSTALACION.md, sección 11."
+                ) from exc
             if "does not exist" in str(exc) and "database" in str(exc):
                 # F10a: the server answers but the database does not exist. The typical case is an installation from
                 # before F10a (with the earlier database name) whose .env does not set POSTGRES_DB: the default became
@@ -260,6 +301,7 @@ def main() -> int:
     from api.core import rls
     from scripts.migrations import activate_app_login, activate_bi_role, owner_url
 
+    refuse_example_secrets()
     rls.use_defaults(rls.SYSTEM)
     wait_for_database()
     apply_schema()

@@ -5,6 +5,7 @@ env/
 # Variables sensibles
 .env
 .env.*
+/aquality-ca.crt
 *.pem
 *.key
 

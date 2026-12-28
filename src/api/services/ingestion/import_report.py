@@ -335,7 +335,12 @@ def _fidelity(parsed: ParsedModel, options: dict[str, Any], elements: dict[str, 
         )
     for section in DRAWING_ONLY_SECTIONS:
         if lines_of(parsed.sectioned, section):
-            ns(section, "Solo dibujo en EPANET (etiquetas, fondo o etiquetas de clasificación).", "No se usa.")
+            ns(
+                section,
+                "Solo dibujo en EPANET (etiquetas, fondo o etiquetas de clasificación).",
+                # E0e: the report listed the sectors read from [TAGS] and then said it was not used
+                "Solo se leen los sectores y el tipo de elemento." if section == "[TAGS]" else "No se usa.",
+            )
     if lines_of(parsed.sectioned, "[ENERGY]"):
         ns("[ENERGY]", "Precios y eficiencias de energía.", "Se simula, pero Aquality no informa costos de energía.")
     t = options["tiempos"]

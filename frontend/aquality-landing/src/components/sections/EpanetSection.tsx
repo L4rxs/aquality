@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProductCapture } from '../ui/ProductCapture';
 
 export const EpanetSection: React.FC = () => {
   return (
@@ -28,13 +29,8 @@ export const EpanetSection: React.FC = () => {
         <div className="relative">
           <div className="absolute inset-0 bg-brand-cyan/20 blur-[100px] rounded-full"></div>
           <div className="relative bg-brand-surface border border-border-subtle rounded-2xl p-2 shadow-2xl">
-            <div className="bg-[#0A0D14] rounded-xl aspect-video flex items-center justify-center border border-border-subtle overflow-hidden">
-              <div className="text-center">
-                <div className="w-16 h-16 bg-brand-blue/20 text-brand-blue rounded-full flex items-center justify-center mx-auto mb-4 border border-brand-blue/50">
-                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9 M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                </div>
-                <p className="font-sora font-semibold text-gray-400">Tu archivo .INP</p>
-              </div>
+            <div className="rounded-xl aspect-[16/10] border border-border-subtle overflow-hidden">
+              <ProductCapture kind="import" />
             </div>
           </div>
         </div>

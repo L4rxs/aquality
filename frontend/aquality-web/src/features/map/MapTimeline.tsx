@@ -90,7 +90,7 @@ export default function MapTimeline() {
       aria-label="Línea de tiempo"
       className="absolute inset-x-0 bottom-0 z-30 flex h-24 items-stretch border-t border-line bg-surface-card text-[15px] text-fg select-none"
     >
-      <div className="flex shrink-0 items-center gap-3 border-r border-line px-4">
+      <div className="flex shrink-0 items-center gap-3 border-r border-line px-4 max-sm:gap-2 max-sm:border-r-0 max-sm:px-3">
         <div className="flex gap-1">
           <button type="button" onClick={() => step(-60)} aria-label="Retroceder una hora" title="Retroceder una hora" className={ctrl}>
             <SkipBack className="h-4 w-4" aria-hidden />
@@ -123,7 +123,8 @@ export default function MapTimeline() {
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 px-5 pt-3">
+      {/* E0e: a phone leaves it no width (the hours overlapped); there the buttons move the hour */}
+      <div className="min-w-0 flex-1 px-5 pt-3 max-sm:hidden">
         <div className="relative h-11">
           {/* Track and elapsed stretch */}
           <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 bg-surface-raised">
@@ -190,13 +191,14 @@ export default function MapTimeline() {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center border-l border-line px-4">
+      <div className="ml-auto flex shrink-0 items-center border-l border-line px-4 max-sm:border-l-0 max-sm:pr-3 max-sm:pl-0">
         <button
           type="button"
           onClick={goNow}
-          className="h-11 rounded-md border border-line-strong px-4 font-semibold whitespace-nowrap transition-colors hover:border-fg-subtle"
+          className="h-11 rounded-md border border-line-strong px-4 font-semibold whitespace-nowrap transition-colors hover:border-fg-subtle max-sm:px-2.5"
         >
-          Ir a ahora
+          <span className="max-sm:sr-only">Ir a </span>
+          <span className="max-sm:first-letter:uppercase max-sm:inline-block">ahora</span>
         </button>
       </div>
     </footer>

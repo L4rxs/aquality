@@ -163,18 +163,18 @@ def execute_run(db: Session, run_id: int) -> dict:
     db.commit()
     try:
         rules = current_rules(db)
-        existing_path, existing_population, existing_name = None, None, None
+        existing_path, existing_population, existing_name, existing_demo = None, None, None, False
         if pr["type"] == "ampliacion":
             from epanet.simulator import get_default_inp_path
 
             m = db.execute(
-                text("SELECT code, name, population FROM networks WHERE id=:m"),
+                text("SELECT code, name, population, is_demo FROM networks WHERE id=:m"),
                 {"m": pr["target_network_id"]},
             ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
             existing_path = str(get_default_inp_path(m[0]))
-            existing_population, existing_name = m[2], m[1]
+            existing_population, existing_name, existing_demo = m[2], m[1], bool(m[3])
             if not os.path.exists(existing_path):
                 raise ValueError(f"No existe el modelo activo de la red '{m[0]}'")
 
@@ -255,6 +255,7 @@ def execute_run(db: Session, run_id: int) -> dict:
             "huella": fp,
             "url_verificacion": verification_url(fp),
             "red_existente": existing_name,
+            "red_existente_demostracion": existing_demo,
             "generado": datetime.now(UTC).isoformat(),
         }
         render_data = json.loads(json.dumps(render_data, default=str))

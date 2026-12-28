@@ -162,6 +162,12 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-18 >/dev/null
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
 
+      # E0e: sin pdftotext, las pruebas que leen el texto de los PDF de visitas se omitían en silencio
+      - name: pdftotext (texto de los PDF)
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pdftotext -v
+
       # F26: versiones exactas con huellas (requirements-dev.lock). WNTR 1.5.0 no
       # publica ruedas para Python 3.14 y se compila aquí (gcc del runner).
       - name: Install Python dependencies

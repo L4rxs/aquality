@@ -119,6 +119,15 @@ class TestClientIp:
         drill = (ROOT / "scripts" / "prueba_restauracion.sh").read_text(encoding="utf-8")
         assert re.search(r"EDGE_NETWORK_PREFIX=.*10\.213\.78", drill)
 
+    def test_the_restoration_drill_does_not_use_the_domain_of_the_real_install(self):
+        """E0e: with a DOMAIN in the .env, Caddy had no certificate for localhost and the drill always failed."""
+        drill = (ROOT / "scripts" / "prueba_restauracion.sh").read_text(encoding="utf-8")
+        before_restoring = drill.split('scripts/restore.sh" --si')[0]
+        assert "export DOMAIN=localhost" in before_restoring
+        assert 'export PUBLIC_URL="$BASE_PRUEBA"' in before_restoring
+        restore = (ROOT / "scripts" / "restore.sh").read_text(encoding="utf-8")
+        assert 'ORIGEN="${ORIGEN#local:}"' in restore.split('PAQUETE="${ORIGEN##*/}"')[0]
+
 
 class TestWithoutMartin:
     def test_no_service_port_or_variable_is_left(self):

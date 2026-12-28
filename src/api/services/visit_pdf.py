@@ -27,14 +27,12 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.services.audit.opinion import GREY, LINE_COLOR, _num, _t
+from api.services.demo_networks import DEMO_NOTICE
 from api.services.visits import NO_SIMULATION, TZ, group_reasons
 
 PAGE_SIZE = landscape(A4)
 PIPE = colors.HexColor("#7A828B")
 BLACK = colors.HexColor("#16181B")
-
-
-DEMO_NOTICE = "RED DE DEMOSTRACIÓN: no es el modelo del operador; los resultados son ilustrativos."
 
 
 def _date(iso: str) -> str:
@@ -44,7 +42,7 @@ def _date(iso: str) -> str:
 # Font size of the table: 8 pt is the smallest comfortable to read in print (F12 check: the "Por qué se mide" column
 # was at 6.5 pt).
 CELL_SIZE = 8.0
-CELL_PADDING = 6.0  # ReportLab's left + right padding (3 + 3 pt)
+CELL_PADDING = 6.0  # left + right padding, in pt; the table sets it (ReportLab's own is 6 + 6)
 
 
 MIN_NODE_SIZE = 5.5  # minimum font size of the node's cell if the id does not fit
@@ -311,6 +309,9 @@ def generate_plan_pdf(
                 ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE_COLOR),
                 ("BOX", (7, 1), (8, -1), 0.6, GREY),
                 ("INNERGRID", (7, 1), (8, -1), 0.4, GREY),
+                # E0e: without these two, a name that fit_identifier() measured as fitting was broken in the middle
+                ("LEFTPADDING", (0, 0), (-1, -1), CELL_PADDING / 2),
+                ("RIGHTPADDING", (0, 0), (-1, -1), CELL_PADDING / 2),
                 ("TOPPADDING", (0, 0), (-1, -1), 3),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
             ]

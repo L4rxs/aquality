@@ -20,6 +20,7 @@ confidence of the network is recomputed.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -642,6 +643,7 @@ class TestLink:
         assert set(data) == {
             "name",
             "network",
+            "is_demo",
             "visit_date",
             "local_hour",
             "notes",
@@ -724,6 +726,16 @@ class TestLink:
 # =============================================================================
 
 
+def _is_printed_whole(node_id: str, content: bytes) -> bool:
+    """The whole id is in its cell of the PDF, in one line or split after a separator (visit_pdf.split_identifier).
+
+    ``-raw`` gives the text cell by cell; ``-layout`` mixes the second line of a cell with the columns beside it.
+    """
+    txt = subprocess.run(["pdftotext", "-raw", "-", "-"], input=content, capture_output=True, check=True).stdout
+    pattern = re.sub(r"([_.]|\\-)", r"\1\\n?", re.escape(node_id))
+    return re.search(rf"(?<![\w.-]){pattern}(?![\w.-])", txt.decode()) is not None
+
+
 class TestPdf:
     def test_pdf_with_table_sketch_and_qr(self, client, tokens, network_id, clean):
         d = _create(client, tokens["ingeniero"], network_id, clean, limit=4)
@@ -768,9 +780,25 @@ class TestPdf:
                 "solo lectura",
             ):
                 assert expected in txt, expected
-            for p in d["points"]:
-                assert p["node_id"] in txt.replace("\n", "")
             assert "mca" in txt
+            for p in d["points"]:
+                assert _is_printed_whole(p["node_id"], r.content), p["node_id"]
+
+    @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="sin pdftotext")
+    @pytest.mark.parametrize("node_id", ["N_NUEVO_HORIZONTE", "BQ_URBANIZACION_NUEVO_HORIZONTE", "PTAP"])
+    def test_a_long_node_name_is_never_cut_in_the_middle(self, node_id):
+        """The suggested points change with the data: here the long names are always there (E0e)."""
+        from api.services.visit_pdf import generate_plan_pdf
+
+        point = {"number": 1, "node_id": node_id, "lat": 8.8, "lon": -75.7, "access": None, "instrument": "Manómetro",
+                 "expected_pressure_mwc": 9.9, "band_min_mwc": 7.3, "band_max_mwc": 11.4, "reasons": []}  # fmt: skip
+        plan = {"id": 1, "name": "Prueba", "notes": None, "visit_date": "2026-11-25T14:00:00+00:00",
+                "network": {"id": 1, "name": "Red de prueba"}, "points": [point],
+                "simulation": {"is_current": True, "hour": 9, "reason": None}}  # fmt: skip
+        link = {"url": "https://ejemplo/visit#t=x", "expires_at": "2026-12-01T00:00:00+00:00"}
+        content = generate_plan_pdf(plan, [], link, "prueba")
+        assert _is_printed_whole(node_id, content)
+        assert not _is_printed_whole(node_id + "X", content) and not _is_printed_whole(node_id[:-1], content)
 
     def test_pdf_without_simulation_says_so(self, client, tokens, network_id, clean):
         d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)

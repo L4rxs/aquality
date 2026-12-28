@@ -9,6 +9,7 @@ red_activa.inp (besides the session guard of conftest.py).
 
 import hashlib
 import json
+import subprocess
 import sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -351,6 +352,12 @@ class TestRegulatoryEngine:
         assert rules_engine.verdict([{"severidad": "incumple"}], rules, {}, scenario) == "RECHAZADO"
 
 
+def _printed(client, token, pid) -> str:
+    """Text of the opinion as it is printed."""
+    pdf = client.get(f"/api/v1/audits/projects/{pid}/opinion.pdf", headers=_auth(token)).content
+    return subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+
+
 # ───────────────────────────── Extension and tie-in ────────────────────────
 
 
@@ -394,6 +401,9 @@ class TestExtension:
         assert e["max_drop_mwc"] > 0, "Conectar consumo nuevo debe bajar presión en la red existente"
         assert any("Empalme J0" in s for s in res["summary"]["assumptions"])
         assert _models_hash() == before, "La ampliación no debe modificar red_activa.inp"
+        # E0e: Cereté is a demonstration network, and the opinion says so
+        assert db.execute(text("SELECT is_demo FROM networks WHERE id=:m"), {"m": cer}).scalar() is True
+        assert "RED DE DEMOSTRACIÓN" in _printed(client, admin_token, pid)
 
     def test_unknown_connection_422(self, client, admin_token, isolated_audit):
         pid = _create(client, admin_token, network_9377(), type="diseno_nuevo").json()["id"]
@@ -418,6 +428,8 @@ class TestOpinion:
         sha = hashlib.sha256(pdf.content).hexdigest()
         assert pdf.headers["x-content-sha256"] == sha == res["pdf_sha256"]
         assert pdf.headers["x-fingerprint-sha256"] == res["fingerprint_sha256"]
+
+        assert "DEMOSTRACIÓN" not in _printed(client, admin_token, pid)  # a new design has no existing network
 
         client.cookies.clear()
         v = client.get(f"/api/v1/audits/verify/{res['fingerprint_sha256']}")  # no session

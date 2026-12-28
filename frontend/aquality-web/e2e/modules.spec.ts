@@ -147,7 +147,7 @@ test.describe("Telemetría (F24b)", () => {
     const cerete = networks.find((r) => r.code === "cerete");
     test.skip(!cerete, "El backend no tiene la red de Cereté");
     const data = await (await page.request.get(`${API}/api/v1/telemetry/sensors?network_id=${cerete!.id}`)).json();
-    expect(data.no_data, "Siembre la telemetría de prueba: python -m scripts.sembrar_telemetria_prueba --red " + cerete!.id).toBe(false);
+    expect(data.no_data, "Siembre la telemetría de prueba: python -m scripts.seed_test_telemetry --red " + cerete!.id).toBe(false);
 
     await page.evaluate((id) => sessionStorage.setItem("aq-map-store", JSON.stringify({ state: { selectedNetworkId: id }, version: 0 })), cerete!.id);
     await page.goto("/telemetry");

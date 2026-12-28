@@ -80,6 +80,7 @@ export DIR_TRABAJO
 trap 'rm -rf "${DIR_TRABAJO:?}"' EXIT
 
 # ── 1. Traer, comprobar y descifrar ───────────────────────────
+ORIGEN="${ORIGEN#local:}"   # E0e: la misma forma que RESPALDO_DESTINO=local:/ruta
 PAQUETE="${ORIGEN##*/}"
 [[ "$PAQUETE" =~ ^aquality_[0-9]{8}T[0-9]{6}Z\.tar(\.age)?$ ]] \
   || falla "nombre de respaldo inesperado: $PAQUETE (aquality_AAAAMMDDTHHMMSSZ.tar[.age])"

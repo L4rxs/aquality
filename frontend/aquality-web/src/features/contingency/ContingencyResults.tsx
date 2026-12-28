@@ -105,7 +105,7 @@ export default function ContingencyResults({ result }: { result: ContingencyResu
         ) : (
           summary.low_pressure > 0 && (
             <p className="mt-1 text-xs font-semibold text-status-warning">
-              ▲ {fmtInt(summary.low_pressure)} nudos más quedan con presión baja (mínima: {fmtNum(result.min_pressure_mwc, 0)} mca)
+              ▲ {fmtInt(summary.low_pressure)} {summary.low_pressure === 1 ? "nudo más queda" : "nudos más quedan"} con presión baja (mínima: {fmtNum(result.min_pressure_mwc, 0)} mca)
             </p>
           )
         )}

@@ -29,9 +29,11 @@ import shutil
 import tempfile
 from typing import Any
 
+import numpy as np
 from celery import shared_task
 from sqlalchemy import text
 
+from api.core.bulk_copy import copy_rows, create_temp_table
 from api.core.database import task_session
 from api.services.regulatory import RegulatoryService
 
@@ -40,6 +42,16 @@ logger = logging.getLogger(__name__)
 # ─── Model paths from the environment (pattern inherited from calibration.py) ───
 # Margin of the shutdown zone around the pipes of the isolated segment (m; F27 step 0A)
 SHUTDOWN_ZONE_MARGIN_M = 15.0
+
+# Columns of the bulk load of a scenario's results
+_RESULT_COLUMNS = (
+    ("node_id", "text"),
+    ("simulation_hour", "integer"),
+    ("base_pressure_mwc", "float8"),
+    ("modified_pressure_mwc", "float8"),
+    ("pressure_delta_mwc", "float8"),
+    ("raised_alert", "boolean"),
+)
 
 
 # ─── Celery entry point ──────────────────────────────────────────────────────
@@ -207,60 +219,55 @@ def run_scenario_simulation(
                 {"id": scenario_id},
             )
 
-            processed_nodes = 0
-            critical_nodes = 0
-            inserted_records = 0
-
             # Critical drop (RED light) from audit_rules (F5): without an active rule with a value no alert is marked.
             drop = RegulatoryService(db).critical_drop()
             critical_drop = drop["valor"]
             if critical_drop is None:
                 logger.warning("[ESC %d] %s", scenario_id, drop["nota"])
 
-            # Determine the available hours (timesteps of the simulation)
+            node_ids = [n for n in mod_pressures.columns if n in base_pressures.columns]
+            # Hours that both simulations have
             num_timesteps = min(len(base_pressures), len(mod_pressures))
+            before = base_pressures[node_ids].to_numpy(dtype=float)[:num_timesteps]
+            after = mod_pressures[node_ids].to_numpy(dtype=float)[:num_timesteps]
+            delta = after - before
+            alerts = delta <= -critical_drop if critical_drop is not None else np.zeros(delta.shape, dtype=bool)
 
-            for node_id in mod_pressures.columns:
-                if node_id not in base_pressures.columns:
-                    continue
-
-                for hour_idx in range(num_timesteps):
-                    try:
-                        pres_base = float(base_pressures.iloc[hour_idx][node_id])
-                        pres_mod = float(mod_pressures.iloc[hour_idx][node_id])
-                    except KeyError, IndexError, ValueError:
-                        continue
-
-                    delta = pres_mod - pres_base
-                    alert = critical_drop is not None and delta <= -critical_drop
-
-                    if alert:
-                        critical_nodes += 1
-
-                    db.execute(
-                        text("""
-                            INSERT INTO scenario_results
-                                (scenario_id, node_id, simulation_hour,
-                                 base_pressure_mwc, modified_pressure_mwc,
-                                 pressure_delta_mwc, raised_alert)
-                            VALUES
-                                (:esc_id, :node, :hour,
-                                 :pres_base, :pres_mod,
-                                 :delta, :alert)
-                        """),
-                        {
-                            "esc_id": scenario_id,
-                            "node": str(node_id),
-                            "hour": hour_idx,
-                            "pres_base": round(pres_base, 4),
-                            "pres_mod": round(pres_mod, 4),
-                            "delta": round(delta, 4),
-                            "alert": alert,
-                        },
+            processed_nodes = len(node_ids)
+            # Nodes, not hours: a node that drops all day counts once
+            critical_nodes = int(alerts.any(axis=0).sum())
+            # COPY to a temporary table (E0e): with one INSERT per node and hour, a network of 1,592 nodes and
+            # 49 hours kept the user waiting for minutes after a simulation of half a second.
+            create_temp_table(db, "_carga_escenario", _RESULT_COLUMNS)
+            inserted_records = copy_rows(
+                db,
+                "_carga_escenario",
+                _RESULT_COLUMNS,
+                (
+                    (
+                        str(node_id),
+                        hour,
+                        round(float(before[hour, k]), 4),
+                        round(float(after[hour, k]), 4),
+                        round(float(delta[hour, k]), 4),
+                        bool(alerts[hour, k]),
                     )
-                    inserted_records += 1
-
-                processed_nodes += 1
+                    for k, node_id in enumerate(node_ids)
+                    for hour in range(num_timesteps)
+                ),
+            )
+            db.execute(
+                text("""
+                    INSERT INTO scenario_results
+                        (scenario_id, node_id, simulation_hour,
+                         base_pressure_mwc, modified_pressure_mwc,
+                         pressure_delta_mwc, raised_alert)
+                    SELECT :esc_id, node_id, simulation_hour, base_pressure_mwc, modified_pressure_mwc,
+                           pressure_delta_mwc, raised_alert
+                      FROM _carga_escenario
+                """),
+                {"esc_id": scenario_id},
+            )
 
             logger.info(
                 "[ESC %d] Deltas calculados: %d nodos, %d registros, %d alertas",
@@ -275,10 +282,10 @@ def run_scenario_simulation(
             # =============================================================================
             logger.info("[ESC %d] Paso 7: Finalizando...", scenario_id)
 
-            notes = (
-                f"Nodos procesados: {processed_nodes}, "
-                f"Registros: {inserted_records}, "
-                f"Nodos críticos (delta <= -5mca): {critical_nodes}"
+            notes = f"Nodos procesados: {processed_nodes}, Registros: {inserted_records}, " + (
+                f"Nodos con caída crítica (de {critical_drop:g} mca o más): {critical_nodes}"
+                if critical_drop is not None
+                else "Caída crítica: sin regla vigente"
             )
 
             db.execute(

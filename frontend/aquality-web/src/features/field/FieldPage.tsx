@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Crosshair, FileUp, Gauge } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
+import DemoBadge from "@/components/DemoBadge";
 import { useNetworks } from "@/hooks/useNetworks";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapStore } from "@/store/mapStore";
@@ -417,8 +418,13 @@ export default function FieldPage() {
     <div data-testid="campo-scroll" className="h-screen overflow-y-auto bg-surface-base text-[15px] text-fg">
       <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-line bg-surface-card px-4">
         <AqualityLogo href="/overview" wordmark={false} size={28} label="AQUALITY: ir al centro de operaciones" />
-        <h1 className="truncate text-[17px] font-bold tracking-[-0.01em]">Mediciones de campo</h1>
-        <span className="hidden truncate text-fg-muted sm:inline">· {network?.name ?? "Red"}</span>
+        <div className="flex min-w-0 items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-0">
+          <h1 className="max-w-full truncate text-[17px] font-bold tracking-[-0.01em]">Mediciones de campo</h1>
+          <span className="hidden truncate text-fg-muted sm:inline">· {network?.name ?? "Red"}</span>
+          {network?.is_demo && (
+            <DemoBadge className="max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:leading-3" />
+          )}
+        </div>
         <Link href="/map" className="ml-auto flex h-10 items-center gap-1.5 rounded-md px-3 text-fg-muted hover:bg-surface-raised hover:text-fg">
           <ArrowLeft className="h-4 w-4" aria-hidden /> Mapa
         </Link>

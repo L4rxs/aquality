@@ -124,7 +124,7 @@ export default function ReportsPanel() {
     <ModulePanel title="Reportes regulatorios" width={480}>
       <div className="flex flex-col gap-4 text-[15px]">
         <p className="text-[13px] text-fg-muted">
-          Reporte semanal de IANC y calidad del agua en PDF, generado en el servidor solo con registros reales. Cada
+          Reporte semanal de IANC y calidad del agua en PDF, generado en el servidor solo con registros guardados; el IANC sale de la simulación del modelo, no de macromedidores. Cada
           reporte queda bloqueado con su huella SHA-256.
         </p>
 

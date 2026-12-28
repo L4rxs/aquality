@@ -117,7 +117,7 @@ export default function AlarmQueue({ anomalies, networkId }: Props) {
               {otherCurrent > 0 ? (
                 <p className="mt-1" data-testid="alarmas-fuera-de-cola">
                   El contador de la barra suma {otherCurrent} {otherCurrent === 1 ? "alarma vigente" : "alarmas vigentes"} que no
-                  {otherCurrent === 1 ? " está" : " están"} pendientes aquí (ya reconocidas o alertas de presión de la última
+                  {otherCurrent === 1 ? " está pendiente" : " están pendientes"} aquí (ya reconocidas o alertas de presión de la última
                   simulación): véalas en el mapa.
                 </p>
               ) : (
