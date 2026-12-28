@@ -33,15 +33,15 @@ También se cerró algo que no se buscaba: cualquier conexión podía ejecutar c
 | Comprobación | Resultado |
 | --- | --- |
 | `ruff check`, `ruff format --check`, `mypy` (189 archivos), `guardrails.py` | Sin errores |
-| Pruebas del servidor, con un worker real, entrando como `aquality_app_login` | @SUITE@ |
+| Pruebas del servidor, con un worker real, entrando como `aquality_app_login` | 1.792 correctas y 2 omitidas (antes de E0c2: 1.622 y las mismas omitidas) |
 | `npm run lint`, `npm run build`, Vitest | Sin errores; 193 de 193 |
-| Pruebas en navegador, `e2e/contenedor.sh --trace off`, dos veces seguidas sobre la misma base | @E2E@ |
+| Pruebas en navegador, `e2e/contenedor.sh --trace off`, dos veces seguidas sobre la misma base | 51 de 51 en cada una, sin regenerar capturas |
 | Compose de producción: instalación nueva, actualización, respaldo, restauración, rotación y vuelta atrás | Correcto |
 | `red_activa.inp`, `sql/legacy/` y `0001_esquema_base.sql` | Sin cambios |
 
 **La suite corrió en tres grupos a la vez,** cada uno con su base, su Valkey y su worker. El CI la corre junta.
 
-**Las pruebas omitidas** son las mismas de antes: `test_voided_opinion_is_not_a_reason` (necesita un perfil profesional que no hay) y la de `gitleaks`, que no está instalado en este entorno y sí en el CI.
+**Las pruebas omitidas** son las mismas de antes: `test_voided_opinion_is_not_a_reason` (necesita un perfil profesional que no hay) y la de `gitleaks`, que no estaba instalado; se corrió después aparte y pasa.
 
 ## Las 11 pruebas del ADR
 

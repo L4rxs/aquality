@@ -384,8 +384,31 @@ def _beat_tasks() -> list[str]:
     return sorted({entry["task"] for entry in celery_app.conf.beat_schedule.values()})
 
 
+@pytest.fixture
+def without_leftovers(monkeypatch):
+    """The scheduled tasks calculate for real: what they add is deleted, or other tests find data they do not expect.
+
+    The simulation of each network runs here and not in the worker, which would write after the clean-up.
+    """
+    from api.tasks.simulation_tasks import simulate_network_task
+
+    def inline(args):
+        result = simulate_network_task.apply(args=args)
+        assert result.successful(), result.result
+        return result
+
+    monkeypatch.setattr(simulate_network_task, "apply_async", inline)
+    tables = ("alerts", "quality_results", "water_balance", "simulations")
+    with owner_session() as db:
+        last = {t: db.execute(text(f"SELECT coalesce(max(id), 0) FROM {t}")).scalar() for t in tables}
+    yield
+    with owner_session() as db:
+        for table in tables:
+            db.execute(text(f"DELETE FROM {table} WHERE id > :i"), {"i": last[table]})
+
+
 @pytest.mark.parametrize("name", _beat_tasks())
-def test_every_scheduled_task_runs_without_the_owner(name):
+def test_every_scheduled_task_runs_without_the_owner(name, without_leftovers):
     from core.celery_app import celery_app
 
     celery_app.loader.import_default_modules()
