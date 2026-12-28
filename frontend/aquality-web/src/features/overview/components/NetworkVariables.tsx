@@ -48,8 +48,9 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
         bandTo={NRW_LIMIT_PCT}
         outOfBand="alarm"
         outLabel="sobre el límite"
-        caption={`simulación del modelo, no macromedición · banda hasta ${NRW_LIMIT_PCT} % (SSPD)`}
+        caption={`banda hasta ${NRW_LIMIT_PCT} % (SSPD)`}
       />
+      <p className="mt-1.5 mb-2 text-xs text-fg-muted">Sale de la simulación del modelo, no de macromedición.</p>
 
       <RangeIndicator
         label="Presión media"
