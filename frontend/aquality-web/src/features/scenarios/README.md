@@ -7,6 +7,7 @@ Este módulo permite la planificación operacional mediante la creación, ejecuc
 - `ScenarioBuilder.tsx`: Formulario principal para la edición y creación de escenarios y sus modificaciones.
 - `ModificationForm.tsx`: Componente interactivo para añadir modificaciones físicas y operacionales (8 tipos admitidos como cambio de estado de válvulas, diámetros de tuberías, demandas base, velocidades de bomba, etc.).
 - `ComparisonView.tsx`: Panel que compara las presiones y caudales resultantes del escenario simulado contra el estado base de la red, usando gráficos de barras de ECharts.
+- `useNetworkScenario.ts`: El escenario abierto, solo si es de la red activa. El panel, la capa y el formulario lo leen de aquí.
 - `DeltaLayer.tsx`: Capa espacial para MapLibre GL JS que representa visualmente las deltas de presión en el mapa mediante una rampa de 5 colores.
 
 ## Endpoints Consumidos

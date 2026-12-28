@@ -4,11 +4,11 @@
 import { useThemeColors } from "@/lib/themeColors";
 import React, { useMemo } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
-import { useScenarioStatus, useScenarioComparison } from "@/hooks/useSimulation";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { located } from "./deltaFeatures";
+import { useNetworkScenario } from "./useNetworkScenario";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";
 import { BarChart } from "echarts/charts";
@@ -26,9 +26,8 @@ echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 
 export default function ComparisonView() {
   const c = useThemeColors();
-  const { activeScenarioId } = useScenarioStore();
-  const { data: scenario } = useScenarioStatus(activeScenarioId);
-  const { data: comparison } = useScenarioComparison(activeScenarioId);
+  const { scenario } = useNetworkScenario();
+  const comparison = scenario?.summary ?? null;
 
   // Zustand map stores
   const { setDeltaActive, isDeltaActive } = useScenarioStore();

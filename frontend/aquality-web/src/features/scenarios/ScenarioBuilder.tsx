@@ -4,10 +4,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import ModificationForm from "./ModificationForm";
-import { useSimulation, useScenarioStatus, Modification } from "@/hooks/useSimulation";
+import { useSimulation, Modification } from "@/hooks/useSimulation";
 import { useScenarioStore } from "@/store/scenarioStore";
-import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
-import { useNetworks } from "@/hooks/useNetworks";
+import { useNetworkScenario } from "./useNetworkScenario";
 import { describeApiError } from "@/lib/api/errors";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -22,16 +21,12 @@ export default function ScenarioBuilder() {
   const [changes, setModifications] = useState<Modification[]>([]);
   const previousStatusRef = useRef<string | null>(null);
 
-  // Real active network
-  const activeNetworkId = useActiveNetworkId();
-  const { data: networks } = useNetworks();
-  const network = networks?.find((r) => r.id === activeNetworkId) ?? null;
+  // Real active network and its open scenario (with one of another network, the form is empty)
+  const { network, scenario, scenarioId: activeScenarioId } = useNetworkScenario();
 
   // Simulation hooks and global store
   const { createScenario, isCreating, simulateScenario, isSimulating } = useSimulation();
-  const { activeScenarioId, setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { data: scenario, isLoading: isLoadingStatus } = useScenarioStatus(activeScenarioId);
+  const { setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
 
   // Deterministic default name (local date/time), without random parts
   const defaultName = () =>
@@ -114,6 +109,7 @@ export default function ScenarioBuilder() {
 
       const result = await createScenario(payload);
       setActiveScenarioId(result.id);
+      setActiveScenarioResults(null); // those of the previous scenario
       previousStatusRef.current = "borrador";
       
       toast.success(`Escenario "${result.name}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
