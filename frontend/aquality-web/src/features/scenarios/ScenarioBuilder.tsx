@@ -112,7 +112,7 @@ export default function ScenarioBuilder() {
       setActiveScenarioResults(null); // those of the previous scenario
       previousStatusRef.current = "borrador";
       
-      toast.success(`Escenario "${result.name}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
+      toast.success(`Escenario "${result.name}" creado en estado borrador (ID: ${result.id}). Listo para simular.`);
     } catch (error) {
       toast.error("Error al registrar el escenario.", { description: describeApiError(error) });
     }

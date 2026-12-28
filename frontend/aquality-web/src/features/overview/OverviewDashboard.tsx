@@ -82,7 +82,7 @@ export default function OverviewDashboard() {
           {data.no_data && (
             <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
               <span aria-hidden>▲ </span>
-              Esta red aún no tiene resultados. Importa mediciones o ejecuta una simulación para poblar el tablero.
+              Esta red aún no tiene balance hídrico: el IANC y las pérdidas por sector dicen «Sin datos».
             </p>
           )}
 
