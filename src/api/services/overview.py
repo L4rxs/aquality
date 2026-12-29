@@ -8,17 +8,12 @@ without data it is ``None``, never 0).
 
 from __future__ import annotations
 
-import json
-import logging
-import os
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.services import ai_telemetry
-
-logger = logging.getLogger(__name__)
 
 
 def _number(value: Any, decimals: int | None = None) -> float | None:
@@ -197,36 +192,23 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
         "last_inp_load": last_upload.isoformat() if last_upload else None,
     }
 
-    # 5. Artificial intelligence (N-HiTS and STUMPY), F5: only on real telemetry. Without metadata or data: None ("Sin
-    #    datos"), never 0.
-    ai_precision_mape = None
-    nhits_version = None
-    nhits_mape = None
-
-    meta_path = "/app/ia/modelos/global_nhits/metadatos.json"
-    meta = {}
-    if os.path.exists(meta_path):
-        try:
-            with open(meta_path) as f:
-                meta = json.load(f)
-                if "mape_val" in meta:
-                    nhits_mape = round(float(meta["mape_val"]), 2)
-                    ai_precision_mape = round(100.0 - nhits_mape, 1)
-                if "version" in meta:
-                    nhits_version = meta["version"]
-        except OSError, ValueError, TypeError:
-            # Unreadable model metadata: "Sin datos" is reported, not an assumed value
-            logger.warning("Metadatos de N-HiTS ilegibles en %s", meta_path, exc_info=True)
-
+    # 5. Artificial intelligence, F5: only on real telemetry. Without data: None ("Sin datos"), never 0. E1a: the
+    #    forecast and its error come from the stored runs, only while one of them is still valid.
     ai_status = ai_telemetry.telemetry_status(db, m_id)
-    last_forecast = db.execute(
+    current_forecast = db.execute(
         text("""
-        SELECT MAX(timestamp) FROM demand_forecasts WHERE network_id = :m
+        SELECT MAX(created_at) AS created_at, AVG(100 * (metrics -> model ->> 'wape')::float8) AS error_pct,
+               COUNT(DISTINCT model) AS models, MIN(model) AS model
+          FROM (SELECT DISTINCT ON (node_id) id, model, metrics, created_at
+                  FROM forecast_runs WHERE network_id = :m
+                 ORDER BY node_id, created_at DESC, id DESC) r
+         WHERE EXISTS (SELECT 1 FROM demand_forecasts f
+                        WHERE f.run_id = r.id AND f."timestamp" > NOW() - INTERVAL '1 hour')
     """),
         {"m": m_id},
-    ).scalar()
-    if not ai_status["forecast"]["is_available"]:
-        last_forecast = None  # without telemetry there is no current forecast
+    ).one()
+    last_forecast = current_forecast.created_at
+    forecast_error = _number(current_forecast.error_pct, 2)
 
     # AI anomalies on real telemetry, by severity (the breakdown used to be fixed fractions of the total).
     by_severity = {
@@ -259,10 +241,10 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     total_anomalies_7d = sum(by_severity.values()) if detection_ok else None
 
     ai_data = {
-        "nhits_version": nhits_version,
-        "nhits_mape_7d": nhits_mape,
+        "forecast_model": current_forecast.model if current_forecast.models == 1 else None,
+        "forecast_error_pct": forecast_error,
         "last_forecast": last_forecast.isoformat() if last_forecast else None,
-        "ai_without_data": last_forecast is None and "mape_val" not in meta,
+        "ai_without_data": last_forecast is None,
         "detection_available": detection_ok,
         "forecast_available": ai_status["forecast"]["is_available"],
         "no_sensors_message": ai_status["detection"]["message"],
@@ -287,7 +269,7 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
         "nrw_delta": nrw_delta,
         "current_demand_lps": current_demand_lps,
         "demand_trend": trend_demand,
-        "ai_mape": ai_precision_mape,
+        "ai_mape": forecast_error,
         "epanet_model": epanet_data,
         "ai": ai_data,
         "balance": balance_data,
@@ -336,25 +318,25 @@ def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
             }
         )
 
-    # 3. N-HiTS forecasts (grouped by hour)
+    # 3. Forecast runs (E1a), one event per task
     preds = db.execute(
         text("""
-        SELECT MAX(timestamp) as ts, COUNT(DISTINCT node_id) as nodes
-        FROM demand_forecasts
-        WHERE network_id = :m
-        GROUP BY DATE_TRUNC('hour', timestamp)
-        ORDER BY ts DESC LIMIT 3
+        SELECT MAX(id) AS id, MAX(created_at) AS ts, COUNT(*) AS nodes
+          FROM forecast_runs
+         WHERE network_id = :m
+         GROUP BY task_id
+         ORDER BY ts DESC LIMIT 3
     """),
         {"m": m_id},
     ).fetchall()
-    for i, p in enumerate(preds):
+    for p in preds:
         events.append(
             {
-                "id": f"pred_{i}",
-                "type": "nhits",
-                "message": "Predicción de demanda N-HiTS generada",
+                "id": f"pred_{p.id}",
+                "type": "forecast",
+                "message": "Pronóstico de demanda generado",
                 "timestamp": p.ts.isoformat(),
-                "metadata": f"Para {p.nodes} nodos",
+                "metadata": f"Para {p.nodes} {'sensor' if p.nodes == 1 else 'sensores'}",
             }
         )
 

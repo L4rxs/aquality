@@ -48,7 +48,7 @@ from api.services.regulatory import RegulatoryService
 logger = logging.getLogger(__name__)
 
 # Constantes
-MIN_RECORDS_PER_NODE = ai_telemetry.MIN_FORECAST_HOURS  # 14 days × 24 hours
+MIN_RECORDS_PER_NODE = 336  # 14 days × 24 hours
 DATASET_PATH = "/app/ia/datasets/dataset_global.parquet"
 SCALER_PATH = "/app/ia/modelos/scaler_global.pkl"
 AI_DIRECTORY = "/app/ia"
@@ -161,6 +161,9 @@ def train_nhits() -> str:
     Trains a global N-HiTS model with the measured flow of every network.
     Without enough telemetry it does not train (simulation_results is not used).
     Each sensor's series is identified as "network id:node id".
+
+    E1a: it is no longer scheduled. The forecast of the platform is `api.tasks.analytics_tasks`; nothing
+    reads this model, which is trained only if someone sends the task by hand with the `ml` profile.
 
     Returns:
         str with a summary of the training

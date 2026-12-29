@@ -56,6 +56,8 @@ x-entorno-backend: &entorno-backend
   TZ: America/Bogota
   REDES: ${REDES:-${MUNICIPIOS:-cerete}}
   ML_HABILITADO: ${ML_HABILITADO:-false}
+  # E1a: pronóstico de demanda sobre telemetría. Apagado hasta que R-COMP-01 lo permita
+  ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-false}
   # F8: particiones mensuales que se crean por adelantado y retención en meses
   # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.
   PARTICIONES_MESES_ADELANTE: ${PARTICIONES_MESES_ADELANTE:-3}

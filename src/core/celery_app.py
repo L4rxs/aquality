@@ -57,6 +57,9 @@ LIMITS = {
     "api.tasks.network_tasks.analyze_import": (270, 300),
     # Project audit (72 h EPS + fire)
     "api.tasks.audit_tasks.run_audit_task": (1700, 1800),
+    # E1a: about 5 s per flow sensor (some 100 per run); what was saved before the limit stays
+    "api.tasks.analytics_tasks.schedule_forecasts": (100, 120),  # only enqueues
+    "api.tasks.analytics_tasks.forecast_network": (570, 600),
     # Default
     "api.tasks.report_tasks.generate_weekly_pdf": (270, 300),
     "api.tasks.balance_tasks.compute_water_balance": (270, 300),
@@ -86,6 +89,8 @@ TASK_ROUTES = {
     "tasks.simulation_tasks.simulate_all_networks_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.confidence_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    # E1a: never in `ml`, whose worker is optional
+    "api.tasks.analytics_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.audit_tasks.*": {"queue": QUEUE_AUDIT},
     # WNTR — interactive (started by a user)
     "tasks.simulation_tasks.simulate_network_interactive": {"queue": QUEUE_SIM_INTERACTIVE},
@@ -119,6 +124,7 @@ celery_app = Celery(
         "api.tasks.scenarios",
         "api.tasks.contingency_tasks",
         "api.tasks.ai_tasks",
+        "api.tasks.analytics_tasks",
         "api.tasks.balance_tasks",
         "api.tasks.quality_tasks",
         "api.tasks.report_tasks",
@@ -214,11 +220,8 @@ celery_app.conf.beat_schedule = {
 
 # AI tasks (queue `ml`): only if an ML worker is deployed. In production the ML worker is in the `ml` profile of
 # docker-compose.prod.yml; without it, scheduling them would only pile up messages in Redis that nobody consumes.
+# E1a: N-HiTS is no longer trained on a schedule; the forecast is ANALYTICS_BEAT_TASKS.
 ML_BEAT_TASKS = {
-    "train-nhits": {
-        "task": "api.tasks.ai_tasks.train_nhits",
-        "schedule": crontab(minute=0, hour="*/6"),  # Every 6 hours
-    },
     "detect-stumpy-anomalies": {
         "task": "api.tasks.ai_tasks.detect_stumpy_anomalies",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
@@ -228,9 +231,23 @@ ML_BEAT_TASKS = {
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(ML_BEAT_TASKS)
 
+# E1a: demand forecast of every network with enough telemetry, off by default (ANALYTICS_ENABLED).
+ANALYTICS_BEAT_TASKS = {
+    "schedule-forecasts": {
+        "task": "api.tasks.analytics_tasks.schedule_forecasts",
+        "schedule": crontab(minute=40, hour=5),  # Daily at 5:40, before the working day
+    },
+}
+
+if settings.analytics_enabled:
+    celery_app.conf.beat_schedule.update(ANALYTICS_BEAT_TASKS)
+
 # F13: beat tasks go through every organization and run in system mode (no RLS) when they arrive without a context; the
 # others run in the context of whoever enqueued them.
-SYSTEM_TASKS = frozenset(t["task"] for t in (*celery_app.conf.beat_schedule.values(), *ML_BEAT_TASKS.values()))
+SYSTEM_TASKS = frozenset(
+    t["task"]
+    for t in (*celery_app.conf.beat_schedule.values(), *ML_BEAT_TASKS.values(), *ANALYTICS_BEAT_TASKS.values())
+)
 
 
 def warm_up() -> dict[str, float]:
