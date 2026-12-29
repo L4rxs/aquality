@@ -232,6 +232,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | curva | curve |
 | datos | data |
 | debe | must |
+| decada | decade |
 | decidir | decide |
 | decimales | decimals |
 | declaracion | declaration |
@@ -437,6 +438,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | huella | fingerprint |
 | ianc | nrw |
 | icono | icon |
+| identificable | identifiable |
 | identificador | identifier |
 | imagen | image |
 | impacto | impact |
@@ -728,6 +730,10 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | requeridas | required |
 | requerido | required |
 | requiere | requires |
+| reservada | holdout |
+| reservadas | holdout |
+| reservado | holdout |
+| reservados | holdout |
 | residuo | residual |
 | residuos | residuals |
 | respaldo | backup |
@@ -777,6 +783,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | semana | week |
 | semanal | weekly |
 | semilla | seed |
+| sensibilidad | sensitivity |
 | sensores | sensors |
 | sentido | direction |
 | separacion | spacing |

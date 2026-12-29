@@ -230,10 +230,14 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
     assert mig.migrate_schema(restored) == "versionada"
     engine = build_engine(restored)
     with engine.begin() as conn:
-        # Later revisions add tables of their own, and 0027 six rules: without exactly those, every row is the same
+        # Later revisions add tables of their own, 0027 six rules and 0028 three: without exactly those, every row is the same
         added = conn.begin_nested()
-        seeded = "'CUSUM_K', 'CUSUM_H', 'CUSUM_H_RESIDUO', 'MNF_VENTANA', 'MNF_HORAS_MIN', 'DESVIACION_TELEMETRIA_PCT'"
-        assert conn.execute(text(f"DELETE FROM audit_rules WHERE code IN ({seeded})")).rowcount == 6
+        seeded = (
+            *("CUSUM_K", "CUSUM_H", "CUSUM_H_RESIDUO", "MNF_VENTANA", "MNF_HORAS_MIN", "DESVIACION_TELEMETRIA_PCT"),
+            *("RUGOSIDAD_FACTOR", "RUGOSIDAD_C_HW", "RUIDO_MANOMETRO"),
+        )
+        deleted = conn.execute(text("DELETE FROM audit_rules WHERE code = ANY(:codes)"), {"codes": list(seeded)})
+        assert deleted.rowcount == len(seeded) == 9
         found = _contents(conn)
         added.rollback()
         assert {table: found.get(table) for table in rows} == rows

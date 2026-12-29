@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Rules of the leak detection (E1b), read from `audit_rules` through `RegulatoryService`.
+Rules of the leak detection (E1b) and of the roughness calibration (E1c), read from `audit_rules` through `RegulatoryService`.
 
 No threshold lives in the code: a rule that does not exist, is inactive or has no usable value leaves its
 method **without evaluating**, and `RuleUnavailable` carries the reason in Spanish.
@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.services.analytics.roughness import Limits
 from api.services.regulatory import RegulatoryService
 
 CUSUM_SLACK = "CUSUM_K"
@@ -20,6 +21,9 @@ CUSUM_LIMIT = "CUSUM_H"  # minimum night flow
 CUSUM_RESIDUAL_LIMIT = "CUSUM_H_RESIDUO"  # difference with the model
 NIGHT_WINDOW = "MNF_VENTANA"
 NIGHT_HOURS = "MNF_HORAS_MIN"
+ROUGHNESS_FACTOR = "RUGOSIDAD_FACTOR"
+ROUGHNESS_C = "RUGOSIDAD_C_HW"
+GAUGE_NOISE = "RUIDO_MANOMETRO"
 
 
 class RuleUnavailable(ValueError):
@@ -56,6 +60,13 @@ class NightRules:
     used: list[dict[str, Any]]
 
 
+@dataclass(frozen=True)
+class RoughnessRules:
+    limits: Limits
+    noise_mwc: float
+    used: list[dict[str, Any]]
+
+
 def cusum_rules(db: Session, limit_code: str) -> CusumRules:
     """The slack is shared; each method has its own limit (`CUSUM_LIMIT` or `CUSUM_RESIDUAL_LIMIT`)."""
     regulatory = RegulatoryService(db)
@@ -79,3 +90,18 @@ def night_rules(db: Session) -> NightRules:
     if minimum % 1 or not 1 <= minimum <= end - start:
         raise RuleUnavailable(f"Sin evaluar: la regla {NIGHT_HOURS} no cabe en la ventana de {NIGHT_WINDOW}")
     return NightRules(int(start), int(end), int(minimum), _used(window, hours))
+
+
+def roughness_rules(db: Session) -> RoughnessRules:
+    regulatory = RegulatoryService(db)
+    factor = _rule(regulatory, ROUGHNESS_FACTOR, "valor_min", "valor_max")
+    c = _rule(regulatory, ROUGHNESS_C, "valor_min", "valor_max")
+    noise = _rule(regulatory, GAUGE_NOISE, "valor_max")
+    if not 0 < factor["valor_min"] <= 1 <= factor["valor_max"]:
+        raise RuleUnavailable(f"Sin evaluar: la regla {ROUGHNESS_FACTOR} debe ser positiva e incluir el factor 1")
+    if not 0 < c["valor_min"] < c["valor_max"]:
+        raise RuleUnavailable(f"Sin evaluar: la regla {ROUGHNESS_C} debe ser positiva y de menor a mayor")
+    if noise["valor_max"] <= 0:
+        raise RuleUnavailable(f"Sin evaluar: la regla {GAUGE_NOISE} debe ser mayor que cero")
+    limits = Limits(factor["valor_min"], factor["valor_max"], c["valor_min"], c["valor_max"])
+    return RoughnessRules(limits, noise["valor_max"], _used(factor, c, noise))

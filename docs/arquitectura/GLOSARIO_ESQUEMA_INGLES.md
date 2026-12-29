@@ -59,6 +59,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `mvt_nodos` | `mvt_nodes` |
 | `mvt_tuberias` | `mvt_pipes` |
 | `night_flows` | sin cambio |
+| `calibration_roughness_groups` | sin cambio |
 | `nodos` | `nodes` |
 | `nodos_ajustados` | `adjusted_nodes` |
 | `ordenes` | `field_orders` |
@@ -456,7 +457,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evidence`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `maximum_pressure_mwc`, `measured_hours`, `method`, `metrics`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `observation_count`, `observed_max`, `observed_min`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `base_calibration_id`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decade`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evaluation`, `evidence`, `factor`, `geom`, `hashed_password`, `holdout_mae`, `holdout_pairs`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_at_limit`, `is_head`, `is_identifiable`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `max_diameter_mm`, `max_factor`, `maximum_pressure_mwc`, `measured_hours`, `method`, `metrics`, `min_diameter_mm`, `min_factor`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `observation_count`, `observed_max`, `observed_min`, `pdf_sha256`, `permissions`, `pipe_count`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sensitivity_mwc`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
 
 ## Funciones
 
@@ -564,6 +565,11 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 | `detecciones_anomalias` (`metodo`, `parametros`, `evidencia`) | `anomaly_detections` (`method`, `parameters`, `evidence`) |
 | `analitica/deteccion.py`, `analitica/reglas.py`, `detectar_red` | `analytics/detection.py`, `analytics/rules.py`, `detect_network` |
 | `/analitica/caudal-nocturno`, `/analitica/detecciones` | `/analytics/night-flow`, `/analytics/detections` |
+| `0028_e1_rugosidad` | `0028_roughness_calibration` |
+| `calibraciones` (`tipo`, `calibracion_base_id`, `mae_reservados`, `pares_reservados`) | `calibrations` (`type`, `base_calibration_id`, `holdout_mae`, `holdout_pairs`) |
+| `calibracion_grupos_rugosidad` (`n_tuberias`, `identificable`, `sensibilidad_m`) | `calibration_roughness_groups` (`pipe_count`, `is_identifiable`, `sensitivity_mwc`) |
+| `analitica/rugosidad.py`, `run_rugosidad_pipeline` | `analytics/roughness.py` y `analytics/roughness_runs.py`, `run_roughness_pipeline` |
+| `/calibracion/{id}/rugosidad`, `/calibracion/{id}/grupos` | `/calibrations/{id}/roughness`, `/calibrations/{id}/groups` |
 | `/teselas`, `/analitica`, `/herramientas`, `/asistente` | `tiles`, `analytics`, `tools`, `assistant` |
 | `/borradores`, `/normas`, `/ordenes-trabajo` | `drafts`, `regulations`, `work-orders` |
 

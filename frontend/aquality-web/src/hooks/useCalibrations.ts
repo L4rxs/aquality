@@ -17,6 +17,8 @@ import {
 //   GET  /calibrations/history?network_id=…   calibrations of the network
 //   GET  /calibrations/history/{id}           candidate against the active model
 //   POST /calibrations/{id}/approve           recorded human approval
+//   POST /calibrations/{id}/roughness         roughness on a demand calibration (E1c)
+//   GET  /calibrations/{id}/groups            groups of pipes and error of the three models (E1c)
 //   GET  /calibrations/versions?network_id=…  versions of the active model
 // Nothing is computed or assumed here: without MAE it shows "Sin datos".
 // ──────────────────────────────────────────────────────────────────────
@@ -30,8 +32,13 @@ export type CalibrationStatus =
   | "error"
   | string;
 
+/** E1c: demanda scales the demands with the billing; rugosidad starts from one of those. */
+export type CalibrationType = "demanda" | "rugosidad";
+
 export type CalibrationSummary = {
   id: number;
+  type: CalibrationType;
+  base_calibration_id: number | null;
   period: string;
   adjusted_nodes: number | null;
   mae_before: number | null;
@@ -62,6 +69,9 @@ export type AdjustedNode = {
 
 export type CalibrationDetail = {
   id: number;
+  type: CalibrationType;
+  base_calibration_id: number | null;
+  task_id: string | null;
   network: { id: number; code: string; name: string };
   period: string;
   status: CalibrationStatus;
@@ -95,6 +105,8 @@ export type CalibrationDetail = {
     is_obsolete: boolean;
   };
   can_approve: boolean;
+  can_calibrate_roughness: boolean;
+  roughness_message: string | null;
   requires_phrase: boolean;
   confirmation_phrase: string | null;
   executed_by_user: string | null;
@@ -103,8 +115,49 @@ export type CalibrationDetail = {
   executed_at: string | null;
 };
 
+export type RoughnessErrors = {
+  points: number;
+  pairs: number | null;
+  active_mae_mwc: number;
+  demand_mae_mwc: number;
+  roughness_mae_mwc: number;
+};
+
+export type RoughnessGroup = {
+  name: string;
+  material: string | null;
+  decade: number | null;
+  min_diameter_mm: number;
+  max_diameter_mm: number;
+  pipe_count: number;
+  length_m: number;
+  min_factor: number;
+  max_factor: number;
+  factor: number;
+  sensitivity_mwc: number | null;
+  is_identifiable: boolean;
+  is_at_limit: boolean;
+  note: string | null;
+};
+
+export type RoughnessGroups = {
+  calibration_id: number;
+  base_calibration_id: number;
+  status: CalibrationStatus;
+  message: string | null;
+  warning: string | null;
+  fit: RoughnessErrors | null;
+  holdout: RoughnessErrors | null;
+  holdout_points: string[];
+  seed: number | null;
+  noise_mwc: number | null;
+  required_improvement_mwc: number | null;
+  groups: RoughnessGroup[];
+};
+
 export type ModelVersion = {
   calibration_id: number;
+  type: CalibrationType;
   approved_at: string | null;
   approved_by: string | null;
   period: string;
@@ -157,6 +210,23 @@ export function useCalibrationDetail(id: number | null) {
   });
 }
 
+export function useRoughnessGroups(id: number | null) {
+  return useQuery<RoughnessGroups>({
+    queryKey: ["roughness-groups", id],
+    enabled: id != null,
+    queryFn: async () => (await apiClient.get(`/calibrations/${id}/groups`)).data,
+  });
+}
+
+/** Creates a roughness calibration on the demand one with that id. */
+export function useRequestRoughness(networkId: number | null) {
+  const qc = useQueryClient();
+  return useMutation<{ task_id: string; calibration_id: number; message: string }, unknown, number>({
+    mutationFn: async (id) => (await apiClient.post(`/calibrations/${id}/roughness`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["calibration-history", networkId] }),
+  });
+}
+
 export function useModelVersions(networkId: number | null) {
   return useQuery<Versions>({
     queryKey: ["calibration-versions", networkId],
@@ -186,8 +256,8 @@ export function useUploadCalibration(networkId: number | null) {
  * transient errors, stops on an error, has a timeout and exposes `waitError` and `retry` so the
  * screen is never left waiting.
  */
-export function useCalibrationTask(taskId: string | null) {
-  const timeout = useElapsedTimeout(taskId, TIMEOUTS_MS.calibration);
+export function useCalibrationTask(taskId: string | null, timeoutMs: number = TIMEOUTS_MS.calibration) {
+  const timeout = useElapsedTimeout(taskId, timeoutMs);
   const query = useQuery<CalibrationTask>({
     queryKey: ["calibration-task", taskId],
     enabled: !!taskId,

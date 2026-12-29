@@ -43,6 +43,24 @@ STATUS_MESSAGE = {
     "aprobado": "Candidato aprobado: es (o fue) el modelo activo.",
     "error": "La calibración terminó con error. El modelo activo no cambió.",
 }
+# E1c: a roughness calibration is judged with the measurements that were not used to adjust it
+ROUGHNESS_STATUS_MESSAGE = STATUS_MESSAGE | {
+    "pendiente_aprobacion": "Mejora en las mediciones reservadas; pendiente de aprobación.",
+    "pechoso": "No se puede aprobar: no mejora lo suficiente en las mediciones reservadas. El modelo activo no cambió.",
+}
+
+
+def status_message(calibration_type: str, status: str | None) -> str | None:
+    messages = ROUGHNESS_STATUS_MESSAGE if calibration_type == "rugosidad" else STATUS_MESSAGE
+    return messages.get(status or "")
+
+
+def _judged_by(row: Any) -> tuple[float | None, float | None, int | None]:
+    """Error of the active model and of the candidate, and pairs: at the holdout points in a roughness one (E1c)."""
+    if row["type"] == "rugosidad":
+        active = ((row["evaluation"] or {}).get("errors") or {}).get("active", {}).get("holdout")
+        return active, _f(row["holdout_mae"]), row["holdout_pairs"]
+    return _f(row["mae_before"]), _f(row["mae_after"]), row["validated_pairs"]
 
 
 @dataclass(frozen=True)
@@ -199,7 +217,8 @@ def history(db: Session, network_id: int | None, code: str | None, limit: int) -
                    c.mae_before, c.mae_after, c.status,
                    c.executed_by, c.created_at,
                    c.completed_at, c.task_id, c.validated_pairs,
-                   c.warning,
+                   c.warning, c.type, c.base_calibration_id, c.holdout_mae, c.holdout_pairs,
+                   c.evaluation,
                    c.approved_by, c.approved_at,
                    ue.username AS executed_by_user, ua.username AS approved_by_user
             FROM calibrations c
@@ -216,7 +235,7 @@ def history(db: Session, network_id: int | None, code: str | None, limit: int) -
     )
     calibrations = []
     for row in rows:
-        mae_before, mae_after = _f(row["mae_before"]), _f(row["mae_after"])
+        mae_before, mae_after, pairs = _judged_by(row)
         improvement = None
         if mae_before and mae_after is not None and mae_before > 0:
             improvement = f"{((mae_before - mae_after) / mae_before * 100):.1f}%"
@@ -225,13 +244,15 @@ def history(db: Session, network_id: int | None, code: str | None, limit: int) -
                 "id": row["id"],
                 "network_id": row["network_id"],
                 "period": f"{row['period_month']}/{row['period_year']}",
+                "type": row["type"],
+                "base_calibration_id": row["base_calibration_id"],
                 "adjusted_nodes": row["adjusted_nodes"],
                 "mae_before": mae_before,
                 "mae_after": mae_after,
                 "mae_improvement": improvement,
-                "validated_pairs": row["validated_pairs"],
+                "validated_pairs": pairs,
                 "status": row["status"],
-                "message": STATUS_MESSAGE.get(row["status"]),
+                "message": status_message(row["type"], row["status"]),
                 "warning": row["warning"],
                 "executed_by": row["executed_by"],
                 "executed_by_user": row["executed_by_user"],
@@ -295,6 +316,7 @@ def _adjusted_nodes(db: Session, calibration_id: int, network_id: int) -> list[d
 
 def detail(db: Session, calibration_id: int) -> dict[str, Any]:
     """Candidate against the active model: metrics, factors, nodes, outdated and approvable (F6)."""
+    from api.services.analytics.roughness_runs import base_problem
     from api.tasks.calibration import (
         APPROVABLE_STATUSES,
         FACTOR_MAX,
@@ -337,15 +359,18 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
     stale = bool(base_sha and active and base_sha != active and cal["status"] != "aprobado")
     candidate_exists = documents.exists(candidate)
     approvable = cal["status"] in APPROVABLE_STATUSES and not stale and candidate_exists
-    mae_before, mae_after = _f(cal["mae_before"]), _f(cal["mae_after"])
+    mae_before, mae_after, pairs = _judged_by(cal)
     billing_only = cal["status"] == STATUS_BILLING_ONLY
+    roughness_problem = base_problem(cal, active)
 
     return {
         "id": cal["id"],
+        "type": cal["type"],
+        "base_calibration_id": cal["base_calibration_id"],
         "network": {"id": cal["network_id"], "code": cal["network_code"], "name": cal["network_name"]},
         "period": f"{cal.get('period_month')}/{cal.get('period_year')}",
         "status": cal["status"],
-        "message": STATUS_MESSAGE.get(cal["status"]),
+        "message": status_message(cal["type"], cal["status"]),
         "warning": cal.get("warning"),
         "metrics": {
             "mae_before_mwc": mae_before,
@@ -354,7 +379,7 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
             if mae_before is not None and mae_after is not None
             else None,
             "mae_criterion_mwc": MAE_THRESHOLD_MWC,
-            "validated_pairs": cal.get("validated_pairs"),
+            "validated_pairs": pairs,
             "adjusted_nodes": cal.get("adjusted_nodes"),
             "mean_factor": _f(cal.get("mean_factor")),
         },
@@ -379,6 +404,9 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
             "is_obsolete": stale,
         },
         "can_approve": approvable,
+        # E1c: whether a roughness calibration can start from this one, and why not
+        "can_calibrate_roughness": roughness_problem is None,
+        "roughness_message": roughness_problem,
         "requires_phrase": billing_only,
         "confirmation_phrase": NO_VALIDATION_PHRASE if billing_only else None,
         "backup_inp_file": cal.get("approval_backup_inp_file") or cal.get("previous_inp_file"),
@@ -412,10 +440,10 @@ def versions(db: Session, network_id: int) -> dict[str, Any]:
     rows = (
         db.execute(
             text("""
-        SELECT c.id, c.approved_at, ua.username AS approved_by, c.status,
+        SELECT c.id, c.type, c.approved_at, ua.username AS approved_by, c.status,
                c.inp_base_sha256, c.approved_model_sha256,
                c.approval_backup_inp_file,
-               c.mae_before, c.mae_after, c.validated_pairs,
+               c.mae_before, c.mae_after, c.validated_pairs, c.holdout_mae, c.holdout_pairs, c.evaluation,
                c.adjusted_nodes,
                c.confirmation_text, c.period_month, c.period_year
         FROM calibrations c
@@ -431,6 +459,7 @@ def versions(db: Session, network_id: int) -> dict[str, Any]:
     items = [
         {
             "calibration_id": f["id"],
+            "type": f["type"],
             "approved_at": iso_utc(f["approved_at"]),
             "approved_by": f["approved_by"],
             "period": f"{f['period_month']}/{f['period_year']}",
@@ -441,8 +470,8 @@ def versions(db: Session, network_id: int) -> dict[str, Any]:
             else None,
             "field_validated": bool(f["validated_pairs"]),
             "confirmed_without_validation": f["confirmation_text"],
-            "mae_before": _f(f["mae_before"]),
-            "mae_after": _f(f["mae_after"]),
+            "mae_before": _judged_by(f)[0],
+            "mae_after": _judged_by(f)[1],
             "adjusted_nodes": f["adjusted_nodes"],
             "is_active": bool(active_model and f["approved_model_sha256"] == active_model["sha256"]),
         }

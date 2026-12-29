@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""E1a and E1b: ``0026_forecast_runs`` and ``0027_leak_detection`` over data (fictitious rows, temporary database)."""
+"""E1a, E1b and E1c: ``0026_forecast_runs``, ``0027_leak_detection`` and ``0028_roughness_calibration`` over data (fictitious rows, temporary database)."""
 
 from __future__ import annotations
 
@@ -256,4 +256,153 @@ def test_the_permissions_of_the_nights_are_the_same_after_every_start(temporary_
     held = {(who, what) for kind, name, who, what in first if name == "night_flows" and kind == "table"}
     assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
         (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT", "UPDATE")
+    }
+
+
+# ─── E1c ────────────────────────────────────────────────────────────────────
+
+ROUGHNESS = "0028_roughness_calibration"
+ROUGHNESS_CODES = ("RUGOSIDAD_C_HW", "RUGOSIDAD_FACTOR", "RUIDO_MANOMETRO")
+ROUGHNESS_ABOUT = ("calibrations", "calibration_roughness_groups", "audit_rules", "aq_rls_permissions")
+
+DEMAND_ROWS = """
+    INSERT INTO calibrations (network_id, period_month, period_year, status, mae_before, mae_after, inp_base_sha256)
+        SELECT id, m, 2026, s, 4.5, 2.5, repeat('a', 64) FROM networks,
+               (VALUES (1, 'pendiente_aprobacion'), (2, 'calibrado_solo_facturacion'), (3, 'aprobado'), (4, 'error'))
+               v (m, s) WHERE code = 'sintetico_e1a'
+"""
+
+ROUGHNESS_ROWS = """
+    INSERT INTO calibrations (network_id, period_month, period_year, status, type, base_calibration_id, holdout_mae,
+                              holdout_pairs, evaluation)
+        SELECT network_id, 1, 2026, s, 'rugosidad', id, 0.8, 12, '{}'
+          FROM calibrations, (VALUES ('aprobado'), ('pechoso')) v (s) WHERE period_month = 1 AND type = 'demanda';
+    INSERT INTO calibration_roughness_groups (calibration_id, network_id, name, min_diameter_mm, max_diameter_mm,
+           pipe_count, length_m, min_factor, max_factor, factor, sensitivity_mwc, is_identifiable, is_at_limit, note)
+        SELECT id, network_id, g, 100, 150, 3, 900, 0.5, 1.3, f, 0.9, i, FALSE, 'SINTETICO'
+          FROM calibrations, (VALUES ('uno', 0.8, TRUE), ('dos', 1.0, FALSE)) v (g, f, i) WHERE type = 'rugosidad';
+    INSERT INTO model_versions (network_id, number, sha256, origin, object_key, size_bytes, calibration_id)
+        SELECT network_id, 1, repeat('b', 64), 'calibracion', 'modelos/sintetico.inp', 1, id
+          FROM calibrations WHERE type = 'rugosidad' AND status = 'aprobado';
+    UPDATE networks SET model_version_id = (SELECT max(id) FROM model_versions) WHERE code = 'sintetico_e1a'
+"""
+
+
+def test_the_roughness_goes_up_down_and_up_with_calibrations_stored(temporary_database):  # noqa: F811
+    url = temporary_database()
+    config = mig.configuration(url)
+    command.upgrade(config, LEAKS)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    bare = build_engine(url)
+    try:
+        with bare.begin() as conn:
+            conn.execute(text(DATA))
+            conn.execute(text(DEMAND_ROWS))
+            data_before = _rows(conn, ("networks",))
+            # `ROUGHNESS_ROWS` changes the active version of the network, and that leaves its date
+            networks = text("SELECT to_jsonb(n) - 'updated_at' FROM networks n ORDER BY id")
+            networks_before = conn.execute(networks).all()
+        photo_before = _photo(url)
+
+        command.upgrade(config, ROUGHNESS)
+        photo_after = _photo(url)
+        for part, lines in _changes(photo_before, photo_after).items():
+            assert all(any(name in line for name in ROUGHNESS_ABOUT) for line in lines), (part, lines)
+        with bare.begin() as conn:
+            assert _bad_policies(conn) == {}
+            untouched = {t: v for t, v in data_before.items() if t not in ROUGHNESS_ABOUT}
+            assert _rows(conn, ("networks", *ROUGHNESS_ABOUT)) == untouched
+            assert conn.execute(networks).all() == networks_before
+            assert conn.execute(
+                text("SELECT DISTINCT type, base_calibration_id, holdout_mae FROM calibrations")
+            ).all() == [("demanda", None, None)]
+            seeded = {
+                r.code: (r.min_value, r.max_value, r.confirmation_status, r.is_active)
+                for r in conn.execute(
+                    text(
+                        "SELECT code, min_value::float8, max_value::float8, confirmation_status, is_active "
+                        "FROM audit_rules WHERE code = ANY(:c)"
+                    ),
+                    {"c": list(ROUGHNESS_CODES)},
+                )
+            }
+            pending = ("pendiente_revision_ingeniero", True)
+            assert seeded == {
+                "RUGOSIDAD_FACTOR": (0.5, 1.3, *pending),
+                "RUGOSIDAD_C_HW": (40, 150, *pending),
+                "RUIDO_MANOMETRO": (None, 0.5, *pending),
+            }
+            conn.execute(text(ROUGHNESS_ROWS))
+            conn.execute(text("UPDATE audit_rules SET max_value = 1.2 WHERE code = 'RUGOSIDAD_FACTOR'"))
+
+        # What is lost is what the docstring says: the version that came from it is still the active model
+        command.downgrade(config, LEAKS)
+        with bare.begin() as conn:
+            active = (
+                "SELECT v.sha256, v.calibration_id FROM networks n JOIN model_versions v ON v.id = n.model_version_id"
+            )
+            (row,) = conn.execute(text(f"{active} WHERE n.code = 'sintetico_e1a'")).all()
+            assert (row.sha256.strip(), row.calibration_id) == ("b" * 64, None)
+            conn.execute(text("UPDATE networks SET model_version_id = NULL WHERE code = 'sintetico_e1a'"))
+            conn.execute(text("DELETE FROM model_versions WHERE sha256 = repeat('b', 64)"))
+            assert _rows(conn, ("networks",)) == data_before
+            assert conn.execute(networks).all() == networks_before
+        changes = _changes(photo_before, _photo(url))
+        assert set(changes) <= {"secuencias"}, changes
+        assert all(any(t in x for t in ("calibrations", "model_versions")) for x in changes.get("secuencias", ()))
+
+        command.upgrade(config, ROUGHNESS)
+        for part, lines in _changes(photo_after, _photo(url)).items():
+            assert part in ("secuencias", "columnas", "comentarios"), (part, lines)
+        with bare.begin() as conn:
+            conn.execute(text(ROUGHNESS_ROWS))
+            assert conn.execute(text("SELECT count(*) FROM calibration_roughness_groups")).scalar() == 4
+    finally:
+        bare.dispose()
+
+
+WRONG_ROWS = {
+    "ck_calibrations_type": "UPDATE calibrations SET type = 'otra' WHERE type = 'demanda'",
+    "ck_calibrations_base": "UPDATE calibrations SET holdout_mae = 1, holdout_pairs = 1 WHERE type = 'demanda'",
+    "ck_calibrations_holdout": "UPDATE calibrations SET holdout_mae = 'NaN' WHERE status = 'pechoso'",
+    "ck_calibrations_roughness_status": (
+        "UPDATE calibrations SET holdout_mae = NULL, holdout_pairs = NULL WHERE type = 'rugosidad' AND status = 'aprobado'"
+    ),
+    "ck_roughness_groups_identifiable": "UPDATE calibration_roughness_groups SET factor = 0.9 WHERE NOT is_identifiable",
+    "ck_roughness_groups_factor": "UPDATE calibration_roughness_groups SET factor = 1.31 WHERE is_identifiable",
+}
+
+
+def test_the_database_refuses_what_would_not_be_true(temporary_database):  # noqa: F811
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), ROUGHNESS)
+    bare = build_engine(url)
+    try:
+        with bare.begin() as conn:
+            for rows in (DATA, DEMAND_ROWS, ROUGHNESS_ROWS):
+                conn.execute(text(rows))
+            for constraint, change in WRONG_ROWS.items():
+                with pytest.raises(DBAPIError, match=constraint), conn.begin_nested():
+                    conn.execute(text(change))
+    finally:
+        bare.dispose()
+
+
+def test_the_permissions_of_the_groups_are_the_same_after_every_start(temporary_database):  # noqa: F811
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), LEAKS)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    command.upgrade(mig.configuration(url), ROUGHNESS)
+    first = _photo(url)["permisos"]
+    for _ in range(2):
+        mig.prepare_rls(url)
+        mig.prepare_bi(url)
+        assert _photo(url)["permisos"] == first
+    held = {
+        (who, what) for kind, name, who, what in first if name == "calibration_roughness_groups" and kind == "table"
+    }
+    assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
+        (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT")
     }

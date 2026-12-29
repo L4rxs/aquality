@@ -51,6 +51,8 @@ LIMITS = {
     # F12: model at the time of the visit + Monte Carlo (30 samples) at that time
     "api.tasks.visit_tasks.simulate_visit_plan": (170, 180),
     "api.tasks.calibration.run_calibration_pipeline": (270, 300),
+    # E1c: the search stops by itself at 400 s (ROUGHNESS_BUDGET_S) and keeps the best it found
+    "api.tasks.calibration.run_roughness_pipeline": (570, 600),
     "api.tasks.scada_tasks.simulate_before_operating": (120, 180),
     "api.tasks.network_tasks.run_network_upload_pipeline": (270, 300),
     # F27 step 0A: preliminary report of an import (reading, diagnosis and trial simulation)

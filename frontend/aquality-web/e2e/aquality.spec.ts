@@ -455,6 +455,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.getByTestId("calibracion-nodos").locator("tbody tr").first()).toBeVisible();
     const detail = await api<{
       status: string; nodes: unknown[]; can_approve: boolean; requires_phrase: boolean; confirmation_phrase: string | null;
+      can_calibrate_roughness: boolean; roughness_message: string | null;
       metrics: { mae_after_mwc: number | null; validated_pairs: number | null };
     }>(page, `/calibrations/history/${id}`);
     expect(detail.nodes.length).toBeGreaterThan(0);
@@ -465,6 +466,15 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       await expect(page.getByTestId("calibracion-mae")).not.toContainText("Sin datos");
     }
     test.info().annotations.push({ type: "estado de la calibración", description: detail.status });
+
+    // E1c: it says that the demand calibration does not touch the roughness, and offers it or gives the reason
+    const roughness = page.getByTestId("rugosidad-solicitud");
+    await expect(roughness).toContainText("no cambió la rugosidad de ninguna tubería");
+    if (detail.can_calibrate_roughness) {
+      await expect(page.getByTestId("rugosidad-calibrar")).toBeEnabled();
+    } else {
+      await expect(page.getByTestId("rugosidad-no-disponible")).toContainText(detail.roughness_message!);
+    }
 
     if (!detail.can_approve) {
       // Rejected by the criterion (MAE): approval is not offered
