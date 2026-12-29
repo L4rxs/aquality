@@ -10,22 +10,34 @@ Cómo actualizar: [`GUIA_ACTUALIZACION.md`](../operacion/GUIA_ACTUALIZACION.md),
 
 ## Qué tan bien detecta
 
-500 semillas (1 a 500), con el código del producto y los valores iniciales de las reglas (`k = 0,5`, `h = 5`). Serie de la guía: 40 L/s de media, ruido del 4 % en la medición y del 3 % en el modelo. Cada semilla se evalúa dos veces: 365 días sin fuga y con una fuga de 2 L/s que empieza 30 días después de la línea base.
+500 semillas (1 a 500), con el código del producto y los valores iniciales de las reglas (`k = 0,5`; `h = 5` en el caudal nocturno y `h = 10` en la diferencia con el modelo). Serie de la guía: 40 L/s de media, ruido del 4 % en la medición y del 3 % en el modelo. Cada semilla se evalúa dos veces: 365 días sin fuga y con una fuga de 2 L/s que empieza 30 días después de la línea base.
 
 | | Caudal nocturno | Diferencia con el modelo |
 | --- | --- | --- |
-| Fuga detectada dentro del plazo pedido | 95,4 % (477 de 500) en 25 días o menos | 92,0 % (460 de 500) en 5 días o menos |
-| Demora: mediana / percentil 95 | 9 / 23 días | 1 / 2 días |
-| Ya estaba en alarma antes de la fuga | — | 8,0 % (40 de 500) |
-| **Con alguna falsa alarma en 365 días sin fuga** | **0,2 % (1 de 500)** | **46,8 % (234 de 500)** |
+| Fuga detectada dentro del plazo pedido | 95,4 % (477 de 500) en 25 días o menos | 100 % (500 de 500) en 5 días o menos |
+| Demora: mediana / percentil 95 | 9 / 23 días | @@ |
+| Ya estaba en alarma antes de la fuga | — | — |
+| **Con alguna falsa alarma en 365 días sin fuga** | **0,2 % (1 de 500)** | **7,0 % (35 de 500)** |
 
-**El criterio «0 falsas alarmas en 365 noches» se cumple en el caudal nocturno en 499 de 500 semillas, y no se cumple en la diferencia con el modelo.** No se ajustaron los umbrales para que pasara. La causa: con `h = 5`, un CUSUM sobre datos sin fuga se dispara por azar cada varios cientos de días, y el error de la línea base lo adelanta.
+**El criterio «0 falsas alarmas en 365 noches» se cumple en el caudal nocturno en 499 de 500 semillas y en la diferencia con el modelo en 465 de 500: no se cumple del todo en ninguno.** Con un solo límite de 5 para los dos, la diferencia con el modelo daba falsas alarmas en el 46,8 % (234 de 500); en la revisión del PR se le dio el suyo, `CUSUM_H_RESIDUO = 10`. La causa: con `h = 5`, un CUSUM sobre datos sin fuga se dispara por azar cada varios cientos de días, y el error de la línea base lo adelanta.
 
 Las pruebas del repositorio usan la semilla 1, fijada antes de medir. El resto de semillas se corre con el mismo generador (`tests/detection_data.py`).
 
+### Si el error dura varios días, hay muchas más falsas alarmas
+
+Las series anteriores suponen que el error de un día no dice nada del siguiente. En una red real el error suele durar: cambia el clima, hay una temporada alta o el sensor se corre. Con 500 series sin fuga, la misma variación diaria y `h = 10`:
+
+| Parte del error que pasa al día siguiente | Series con alguna falsa alarma en 365 días |
+| --- | --- |
+| 0 (la tabla de arriba) | 7,0 % (35 de 500) |
+| 0,3 | 29,6 % (148 de 500) |
+| 0,6 | 59,0 % (295 de 500) |
+
+**No encienda la diferencia con el modelo en un piloto sin medir antes sus falsas alarmas con datos de ese operador.** Se puede dejar apagada sola, desactivando `CUSUM_H_RESIDUO`; el caudal nocturno sigue. Estas dos cifras no se midieron para el caudal nocturno.
+
 ### Por qué la línea base tiene 56 días y no 28
 
-La guía proponía 28. Con las mismas semillas:
+La guía proponía 28. Con las mismas semillas y `h = 5` en los dos métodos:
 
 | Línea base | Falsa alarma, noche | Detectada ≤ 25 días | Falsa alarma, modelo | Detectada ≤ 5 días |
 | --- | --- | --- | --- | --- |
@@ -34,17 +46,17 @@ La guía proponía 28. Con las mismas semillas:
 
 El costo es esperar ocho semanas, en vez de cuatro, para la primera evaluación. La línea base son los primeros 56 días con dato y queda fija: nunca incluye los días que se evalúan ni aprende la fuga como normal.
 
-### Para el ingeniero: qué pasa si cambia `CUSUM_H`
+### Para el ingeniero: qué pasa si cambia el límite
 
 | `h` | Falsa alarma, noche | Detectada ≤ 25 días | Falsa alarma, modelo | Detectada ≤ 5 días |
 | --- | --- | --- | --- | --- |
-| 5 (inicial) | 0,2 % | 95,4 % | 46,8 % | 92,0 % |
+| 5 (inicial de `CUSUM_H`) | 0,2 % | 95,4 % | 46,8 % | 92,0 % |
 | 6 | 0 % | 88,6 % | 32,0 % | 95,6 % |
 | 8 | 0 % | 67,4 % | 13,4 % | 98,4 % |
-| 10 | 0 % | 43,8 % | 7,0 % | 100 % |
+| 10 (inicial de `CUSUM_H_RESIDUO`) | 0 % | 43,8 % | 7,0 % | 100 % |
 | 12 | 0 % | 22,6 % | 3,6 % | 100 % |
 
-**Un solo `CUSUM_H` no sirve bien a los dos métodos.** Recomendación: que la diferencia con el modelo tenga su propio límite, entre 10 y 12, y el caudal nocturno conserve 5. Exige una regla más y la decisión del ingeniero; por eso no se hizo aquí. Las series reales tendrán otro ruido: hay que repetir la medición con datos del piloto.
+**Un solo límite no sirve bien a los dos métodos,** y por eso cada uno tiene el suyo: `CUSUM_H = 5` para el caudal nocturno y `CUSUM_H_RESIDUO = 10` para la diferencia con el modelo. Los dos son iniciales y están pendientes de revisión del ingeniero. Las series reales tendrán otro ruido: hay que repetir la medición con datos del piloto.
 
 ## Decisiones
 
@@ -61,7 +73,7 @@ El costo es esperar ocho semanas, en vez de cuatro, para la primera evaluación.
 | Comprobación | Resultado |
 | --- | --- |
 | `ruff check`, `ruff format --check`, `mypy` (201 archivos), `guardrails.py` | Sin errores |
-| Pruebas del servidor, con un worker real, entrando como `aquality_app_login`, en tres partes paralelas con su propia base | 1.938 correctas y 2 omitidas, las mismas de antes (antes de E1b: 1.890). Una falló en la primera pasada: comparaba un respaldo antiguo fila por fila y no esperaba las cinco reglas nuevas. Se corrigió y ahora exige que sobren exactamente esas cinco |
+| Pruebas del servidor, con un worker real, entrando como `aquality_app_login`, en tres partes paralelas con su propia base | 1.938 correctas y 2 omitidas, las mismas de antes (antes de E1b: 1.890). Una falló en la primera pasada: comparaba un respaldo antiguo fila por fila y no esperaba las reglas nuevas. Se corrigió y ahora exige que sobren exactamente esas (seis desde la revisión del PR) |
 | Orden de las pruebas: la condición de `test_f09_step0.py` revisada después de cada archivo | Siempre se cumple |
 | Dos ejecuciones seguidas y dos simultáneas de la detección | Una sola noche y una sola alerta |
 | Migración: subir, bajar y subir con alertas y órdenes de campo ya creadas | Correcto; permisos iguales tras `aq_grant_rls()` |
@@ -75,7 +87,8 @@ El tamaño de la imagen `api` lo mide el CI en cada PR; esta fase no agrega libr
 ## Defectos encontrados
 
 - **`tests/test_f09_step0.py` dependía del orden.** `tests/test_e0c2_app_role.py` corre la simulación de la hora, que desactiva las alertas del arranque y reescribe sus resultados; al limpiar borraba las nuevas sin devolver las anteriores. Hasta que otra prueba volvía a simular no quedaba ninguna alerta activa. Ahora esa limpieza deja las alertas y los resultados como estaban. La prueba de `f09` no se tocó.
-- **La diferencia con el modelo da demasiadas falsas alarmas con `h = 5`** (arriba).
+- **La diferencia con el modelo daba demasiadas falsas alarmas con el límite del caudal nocturno** (arriba). Corregido con una regla propia.
+- **Borrar una red con caudales nocturnos guardados** se rechazaba con un error genérico. Ahora dice el motivo, como con los pronósticos.
 
 ## Lo que no se hizo ni se probó
 

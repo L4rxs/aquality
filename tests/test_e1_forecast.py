@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from api.core import rls
 from api.core.database import SessionLocal, task_session
 from api.core.errors import DomainError
-from api.core.problems import FORECAST_HISTORY_MESSAGE, handle_database
+from api.core.problems import NETWORK_HISTORY_MESSAGE, handle_database
 from api.services import ai_telemetry, overview
 from api.services.analytics import forecast
 from core.config import settings
@@ -242,7 +242,7 @@ def test_a_network_with_history_is_not_deleted_and_the_message_is_clear(network,
         db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network})
     response = asyncio.run(handle_database(None, failure.value))  # type: ignore[arg-type]
     assert response.status_code == 409
-    assert json.loads(response.body)["detail"] == FORECAST_HISTORY_MESSAGE
+    assert json.loads(response.body)["detail"] == NETWORK_HISTORY_MESSAGE
 
 
 def test_another_database_error_is_still_a_500(network):

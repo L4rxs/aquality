@@ -21,7 +21,7 @@ from api.core import rls
 from api.core.database import SessionLocal
 from api.core.errors import DomainError
 from api.services import overview, visits
-from api.services.analytics import cusum, detection
+from api.services.analytics import detection
 from api.services.analytics.cusum import BASELINE_DAYS, evaluate
 from api.tasks import analytics_tasks
 from core.config import settings
@@ -29,6 +29,7 @@ from tests.detection_data import (
     MODEL,
     clean,
     detection_network,
+    lasting_errors,
     local_midnight,
     night_points,
     residual_points,
@@ -40,6 +41,7 @@ from tests.detection_data import (
 SEED = 1
 SEEDS = range(1, 501)
 K, H = 0.5, 5.0  # the seeded values of CUSUM_K and CUSUM_H
+H_RESIDUAL = 10.0  # and of CUSUM_H_RESIDUO
 SOURCE, JUNCTION = "SYN-FUENTE", "SYN-NUDO"
 ANALYTICS = "/api/v1/analytics"
 FIRST = date(2025, 1, 6)
@@ -50,8 +52,8 @@ LEAK_HOUR = QUIET_DAYS * 24 + 14  # 14:00, as in the guide
 # ─── The method, without a database ─────────────────────────────────────────
 
 
-def _first_over(result: cusum.Evaluation) -> date | None:
-    return next((day for day, total in result.cusum.items() if total > H), None)
+def _first_over(points: list[tuple[date, float]], h: float) -> date | None:
+    return next((day for day, total in evaluate(points, K, h).cusum.items() if total > h), None)
 
 
 def test_the_published_rates_are_the_real_ones():
@@ -61,22 +63,24 @@ def test_the_published_rates_are_the_real_ones():
     (docs/verificaciones/2026-12-29-e1b-posibles-fugas.md) change with it.
 
     The criterion of the stage (leak of 2 L/s over 40: 5 days by the difference, 25 by the night flow; no false
-    alarm in 365 nights) holds for most seeds, not for all, and the difference alarms without a leak in almost
-    half of the years.
+    alarm in 365 nights) holds for most seeds, not for all. With the limit of the night flow (5), the difference
+    would alarm without a leak in almost half of the years: that is why it has its own.
     """
-    control = {"night": 0, "residual": 0}
+    control = {"night": 0, "residual": 0, "residual_with_5": 0}
     delays: dict[str, list[int | None]] = {"night": [], "residual": []}
     start = BASELINE_DAYS + 30
     for seed in SEEDS:
         measured, simulated = synthetic_hours(seed, BASELINE_DAYS + 365)
-        control["night"] += _first_over(evaluate(night_points(measured, FIRST), K, H)) is not None
-        control["residual"] += _first_over(evaluate(residual_points(measured, simulated, FIRST), K, H)) is not None
+        control["night"] += _first_over(night_points(measured, FIRST), H) is not None
+        difference = residual_points(measured, simulated, FIRST)
+        control["residual"] += _first_over(difference, H_RESIDUAL) is not None
+        control["residual_with_5"] += _first_over(difference, H) is not None
         measured, simulated = synthetic_hours(seed + 100_000, start + 61, leak_from_hour=start * 24 + 14)
-        for name, points in (
-            ("night", night_points(measured, FIRST)),
-            ("residual", residual_points(measured, simulated, FIRST)),
+        for name, points, h in (
+            ("night", night_points(measured, FIRST), H),
+            ("residual", residual_points(measured, simulated, FIRST), H_RESIDUAL),
         ):
-            found = _first_over(evaluate(points, K, H))
+            found = _first_over(points, h)
             delays[name].append((found - FIRST).days - start if found else None)
     on_time = {
         name: sum(d is not None and 0 <= d <= limit for d in delays[name])
@@ -84,10 +88,25 @@ def test_the_published_rates_are_the_real_ones():
     }
     before = {name: sum(d is not None and d < 0 for d in found) for name, found in delays.items()}
     assert (control, on_time, before) == (
-        {"night": 1, "residual": 234},
-        {"night": 477, "residual": 460},
-        {"night": 0, "residual": 40},
+        {"night": 1, "residual": 35, "residual_with_5": 234},
+        {"night": 477, "residual": 500},
+        {"night": 0, "residual": 0},
     )
+
+
+def test_errors_that_last_several_days_give_many_more_false_alarms():
+    """
+    Real result, not a goal: the other series suppose that the error of a day says nothing about the next one. With
+    errors that last, as those of a real network, the limit of 10 is not enough either. The report publishes these
+    figures so that nobody turns the method on without measuring it with the data of the operator.
+    """
+    alarms = {}
+    for memory in (0.3, 0.6):
+        alarms[memory] = sum(
+            _first_over(lasting_errors(seed, BASELINE_DAYS + 365, memory, FIRST), H_RESIDUAL) is not None
+            for seed in SEEDS
+        )
+    assert alarms == {0.3: 148, 0.6: 295}
 
 
 def test_the_baseline_does_not_include_the_evaluated_days():
@@ -230,8 +249,11 @@ def test_the_alert_carries_all_its_evidence_and_does_not_confirm_a_leak(leaking)
         parameters, evidence = detail["parametros"], detail["evidencia"]
         assert detail["tipo_sensor"] == "caudal"
         rules = {r["codigo"]: r for r in parameters["reglas"]}
-        assert {"CUSUM_K", "CUSUM_H"} <= rules.keys() and all(r["version"] >= 1 for r in rules.values())
-        assert (parameters["k"], parameters["h"]) == (K, H)
+        is_night = alert.type == "caudal_nocturno_alto"
+        limit, other = ("CUSUM_H", "CUSUM_H_RESIDUO")[:: 1 if is_night else -1]
+        assert {"CUSUM_K", limit} <= rules.keys() and all(r["version"] >= 1 for r in rules.values())
+        assert other not in rules
+        assert (parameters["k"], parameters["h"]) == (K, H if is_night else H_RESIDUAL)
         baseline = evidence["linea_base"]
         assert baseline["dias"] == BASELINE_DAYS and baseline["sigma"] > 0 and baseline["mediana"] is not None
         assert baseline["hasta"] < evidence["evaluacion"]["desde"] <= evidence["primera_fecha_sobre_limite"]
@@ -240,7 +262,7 @@ def test_the_alert_carries_all_its_evidence_and_does_not_confirm_a_leak(leaking)
         assert alert.severity == "warning"
         words = f"{alert.description} {alert.suggested_action}".lower()
         assert "posible fuga" in words and "confirmad" not in words
-        if alert.type == "caudal_nocturno_alto":
+        if is_night:
             assert detail["metodo"] == "cusum_mnf"
             assert parameters["ventana"] == {"hora_inicio": 2, "hora_fin": 5, "horas_min": 2}
             assert {"MNF_VENTANA", "MNF_HORAS_MIN"} <= rules.keys()
@@ -393,7 +415,8 @@ def _steady_leak(network: int, *, leak: float = 15.0) -> date:
     ("code", "methods"),
     [
         ("CUSUM_K", {"cusum_mnf", "cusum_residuo"}),
-        ("CUSUM_H", {"cusum_mnf", "cusum_residuo"}),
+        ("CUSUM_H", {"cusum_mnf"}),
+        ("CUSUM_H_RESIDUO", {"cusum_residuo"}),
         ("MNF_VENTANA", {"cusum_mnf"}),
         ("MNF_HORAS_MIN", {"cusum_mnf"}),
     ],
@@ -408,8 +431,13 @@ def test_without_a_rule_its_method_is_not_evaluated_and_says_why(code, methods):
                     read = detection.night_flow(db, network, now=_at(_today()))
             assert {s["method"] for s in result["not_evaluated"]} == methods
             assert all(code in s["reason"] for s in result["not_evaluated"])
-            assert {a.detail["metodo"] for a in _alerts(network)}.isdisjoint(methods)
-            assert all(s["baseline"] is None and code in s["message"] for s in read["sensors"])
+            # The other method goes on: each one can be turned off by its own rule
+            assert {a.detail["metodo"] for a in _alerts(network)} == set(detection.METHODS) - methods
+            if "cusum_mnf" in methods:
+                assert all(s["baseline"] is None and code in s["message"] for s in read["sensors"])
+            else:
+                (sensor,) = read["sensors"]
+                assert sensor["baseline"] is not None and sensor["message"] is None
             clean_alerts = "DELETE FROM alerts WHERE network_id = :r"
             with SessionLocal() as db:
                 db.execute(text(clean_alerts), {"r": network})
@@ -419,10 +447,14 @@ def test_without_a_rule_its_method_is_not_evaluated_and_says_why(code, methods):
 def test_the_values_come_from_the_rules():
     with detection_network("sintetico_e1b_valores", [SOURCE]) as network:
         _steady_leak(network)
-        with _rule("CUSUM_H", "max_value = 99999, version = version + 1"):
+        with (
+            _rule("CUSUM_H", "max_value = 99999, version = version + 1"),
+            _rule("CUSUM_H_RESIDUO", "max_value = 88888"),
+        ):
             assert _run(network, _at(_today()))["new_alerts"] == 0
-            rows = _rows("SELECT threshold, parameters FROM anomaly_detections WHERE network_id = :r", network)
-            assert {float(r.threshold) for r in rows} == {99999.0}
+            rows = _rows("SELECT method, threshold, parameters FROM anomaly_detections WHERE network_id = :r", network)
+            limits = {r.method: float(r.threshold) for r in rows}
+            assert limits == {"cusum_mnf": 99999.0, "cusum_residuo": 88888.0}
             version = {r["version"] for row in rows for r in row.parameters["reglas"] if r["codigo"] == "CUSUM_H"}
         with _rule("MNF_VENTANA", "min_value = 22, max_value = 24"):
             _run(network, _at(_today()))
@@ -433,7 +465,9 @@ def test_the_values_come_from_the_rules():
             with _rule("MNF_VENTANA", wrong):
                 assert "horas enteras" in _run(network, _at(_today()))["not_evaluated"][0]["reason"]
         _run(network, _at(_today()))
-        (row, *_) = _rows("SELECT parameters FROM anomaly_detections WHERE network_id = :r", network)
+        (row, *_) = _rows(
+            "SELECT parameters FROM anomaly_detections WHERE network_id = :r AND method = 'cusum_mnf'", network
+        )
         assert {r["version"] for r in row.parameters["reglas"] if r["codigo"] == "CUSUM_H"} == {min(version) - 1}
 
 
@@ -565,7 +599,8 @@ def test_the_api_reads_nights_and_detections(client, leaking, admin_token, opera
         body = r.json()
         assert len(body["detections"]) == 5 < body["total"]
         for item in body["detections"]:
-            assert {rule["code"] for rule in item["parameters"]["rules"]} >= {"CUSUM_K", "CUSUM_H"}
+            limit = "CUSUM_H" if item["method"] == "cusum_mnf" else "CUSUM_H_RESIDUO"
+            assert {rule["code"] for rule in item["parameters"]["rules"]} >= {"CUSUM_K", limit}
             assert item["evidence"]["baseline"]["days"] == BASELINE_DAYS
         only = client.get(
             f"{ANALYTICS}/detections",

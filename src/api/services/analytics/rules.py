@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from api.services.regulatory import RegulatoryService
 
 CUSUM_SLACK = "CUSUM_K"
-CUSUM_LIMIT = "CUSUM_H"
+CUSUM_LIMIT = "CUSUM_H"  # minimum night flow
+CUSUM_RESIDUAL_LIMIT = "CUSUM_H_RESIDUO"  # difference with the model
 NIGHT_WINDOW = "MNF_VENTANA"
 NIGHT_HOURS = "MNF_HORAS_MIN"
 
@@ -55,13 +56,14 @@ class NightRules:
     used: list[dict[str, Any]]
 
 
-def cusum_rules(db: Session) -> CusumRules:
+def cusum_rules(db: Session, limit_code: str) -> CusumRules:
+    """The slack is shared; each method has its own limit (`CUSUM_LIMIT` or `CUSUM_RESIDUAL_LIMIT`)."""
     regulatory = RegulatoryService(db)
-    slack, limit = _rule(regulatory, CUSUM_SLACK, "valor_max"), _rule(regulatory, CUSUM_LIMIT, "valor_max")
+    slack, limit = _rule(regulatory, CUSUM_SLACK, "valor_max"), _rule(regulatory, limit_code, "valor_max")
     if slack["valor_max"] < 0:
         raise RuleUnavailable(f"Sin evaluar: la regla {CUSUM_SLACK} no puede ser negativa")
     if limit["valor_max"] <= 0:
-        raise RuleUnavailable(f"Sin evaluar: la regla {CUSUM_LIMIT} debe ser mayor que cero")
+        raise RuleUnavailable(f"Sin evaluar: la regla {limit_code} debe ser mayor que cero")
     return CusumRules(slack["valor_max"], limit["valor_max"], _used(slack, limit))
 
 

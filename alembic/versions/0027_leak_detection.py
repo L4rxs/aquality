@@ -11,11 +11,11 @@
 - ``alerts`` accepts the origin ``analitica`` and the types ``caudal_nocturno_alto`` and
   ``residuo_persistente``. The database allows only one open alert (active and not attended) of that origin per
   network, node, type and kind of sensor, so two runs at the same time cannot leave two.
-- Five operational rules, pending the review of the engineer. A rule that already exists is not touched.
+- Six operational rules, pending the review of the engineer. A rule that already exists is not touched.
 
 ``downgrade()`` works with alerts and evaluations already stored, and this is what is lost: the ``analitica``
 alerts, attended or not, with their evidence (a field order that pointed to one stays, without the alert); the
-CUSUM evaluations and the nights, which are computed again from the telemetry; and the five rules, with any value
+CUSUM evaluations and the nights, which are computed again from the telemetry; and the six rules, with any value
 the engineer had changed. The rest of the alerts and detections stay as they were.
 """
 
@@ -144,7 +144,7 @@ RULES = [
     ),
     (
         "CUSUM_H",
-        "Límite del CUSUM (h)",
+        "Límite del CUSUM (h) del caudal nocturno",
         _SPC,
         "cusum_h",
         None,
@@ -152,7 +152,21 @@ RULES = [
         "sigma",
         "criterio_tecnico",
         f"Valor de uso común en control estadístico; {_NOT_IN_AUDIT}",
-        "Acumulado que abre una alerta de posible fuga. Más alto: menos falsas alarmas y detección más lenta.",
+        "Acumulado del caudal nocturno que abre una alerta de posible fuga. Más alto: menos falsas alarmas y detección "
+        "más lenta.",
+    ),
+    (
+        "CUSUM_H_RESIDUO",
+        "Límite del CUSUM (h) de la diferencia con el modelo",
+        _SPC,
+        "cusum_h_residuo",
+        None,
+        10,
+        "sigma",
+        "criterio_tecnico",
+        f"Con 5, casi la mitad de los sensores de ensayo sin fuga daba una falsa alarma al año; {_NOT_IN_AUDIT}",
+        "Acumulado de la diferencia entre lo medido y el modelo que abre una alerta de posible fuga. Mida las falsas "
+        "alarmas con datos del operador antes de encenderla.",
     ),
     (
         "MNF_VENTANA",

@@ -653,14 +653,14 @@ puede quedarse en el `.env`.
   `ANALYTICS_ENABLED`. **Si ya lo tiene en `true`, la detección empieza sola** a la mañana siguiente de actualizar.
 - **Mira dos cosas,** solo con lecturas reales de los sensores: si el caudal mínimo de la noche sube y se queda arriba, y si lo
   medido se aparta del modelo de forma persistente (más caudal en la fuente o menos presión en un punto).
-- **Abre alertas de tipo «Caudal nocturno alto» y «Diferencia persistente con el modelo».** Son avisos de una posible
+- **Abre alertas de tipo «Caudal nocturno alto» y «Posible fuga por diferencia con el modelo».** Son avisos de una posible
   fuga por verificar, no una confirmación. Se pueden escoger al planear una visita; ninguna crea visitas por su cuenta.
 - **Pide 56 días con datos por sensor** antes de evaluar el primero. Mientras tanto dice «Sin datos» con el motivo.
 - **La alerta por diferencia entre presión medida y simulada sigue igual: 15 %,** con `ANALYTICS_ENABLED` encendido o
   apagado. Lo nuevo es que el 15 % ya no está en el código: es la regla `DESVIACION_TELEMETRIA_PCT`. **Si alguien la desactiva,
   esa alerta deja de evaluarse.**
-- **Cinco reglas nuevas, pendientes de revisión del ingeniero:** `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA`, `MNF_HORAS_MIN` y
-  `DESVIACION_TELEMETRIA_PCT`. También cuentan para la compuerta del piloto, que pide todas las reglas avaladas.
+- **Seis reglas nuevas, pendientes de revisión del ingeniero:** `CUSUM_K`, `CUSUM_H`, `CUSUM_H_RESIDUO`, `MNF_VENTANA`,
+  `MNF_HORAS_MIN` y `DESVIACION_TELEMETRIA_PCT`. También cuentan para la compuerta del piloto, que pide todas las reglas avaladas.
 - **No hay pantallas nuevas** (llegan en E1c), ni claves nuevas en el `.env`, ni librerías nuevas.
 - **Migración:** `0027_leak_detection`. Crea la tabla `night_flows`, agrega tres columnas a `anomaly_detections` y admite el
   origen y los tipos nuevos en `alerts`. No cambia ninguna alerta ni detección anterior.
@@ -675,7 +675,7 @@ se detiene unos minutos. No hay que vaciar las colas.
 ```bash
 # Debe decir 0027_leak_detection
 $DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
-# Deben salir cinco reglas activas; DESVIACION_TELEMETRIA_PCT con 15
+# Deben salir seis reglas activas; DESVIACION_TELEMETRIA_PCT con 15
 $DC exec postgres psql -U aquality_app -d aquality -c "SELECT code, min_value, max_value, unit, is_active
   FROM audit_rules WHERE code LIKE 'CUSUM%' OR code LIKE 'MNF%' OR code = 'DESVIACION_TELEMETRIA_PCT'"
 # Dice si la detección está encendida (False en una instalación que no la ha activado)
@@ -684,14 +684,17 @@ $DC exec api python -c "from core.config import settings; print(settings.analyti
 
 ### 12.4 Encender la detección
 
-**En un piloto, solo después de la compuerta `R-COMP-01` y de que el ingeniero revise las cinco reglas.** Ponga
+**En un piloto, solo después de la compuerta `R-COMP-01` y de que el ingeniero revise las seis reglas.** Ponga
 `ANALYTICS_ENABLED=true` en el `.env` y corra `$DC up -d`: enciende a la vez el pronóstico y la detección. Se calcula cada
 día a las 5:20 a. m., en el `worker-sim`. Los resultados se leen en `GET /api/v1/analytics/night-flow` y
 `GET /api/v1/analytics/detections`.
 
 **Espere falsas alarmas en la diferencia con el modelo.** Con los valores iniciales y series de ensayo sin fuga, el caudal
-nocturno dio una falsa alarma en 1 de cada 500 años de sensor; la diferencia con el modelo, en casi la mitad. Subir `CUSUM_H` las
-reduce, pero el caudal nocturno detecta menos. Cifras: [informe de E1b](../verificaciones/2026-12-29-e1b-posibles-fugas.md).
+nocturno dio una falsa alarma en 1 de cada 500 años de sensor; la diferencia con el modelo, en 7 de cada 100. **Con sensores
+reales pueden ser muchas más:** si el error del modelo dura varios días, en los ensayos subieron a entre 30 y 59 de cada 100. No
+la encienda sin medirla antes con datos del operador. Cada método tiene su límite: `CUSUM_H` el caudal nocturno y
+`CUSUM_H_RESIDUO` la diferencia con el modelo. **Para apagar solo la diferencia con el modelo,** desactive `CUSUM_H_RESIDUO`.
+Cifras: [informe de E1b](../verificaciones/2026-12-29-e1b-posibles-fugas.md).
 
 - **Al atender una alerta,** la cuenta de ese sensor vuelve a cero. Si la causa sigue, se abre otra en unos días.
 - **Al cambiar el modelo de la red,** la diferencia con el modelo empieza de nuevo y tarda otros 56 días en evaluar. El caudal
@@ -708,7 +711,7 @@ $DC run --rm --no-deps init alembic downgrade 0026_forecast_runs
 git checkout <versión anterior> && $DC build && $DC up -d
 ```
 
-**Se pierden** las alertas de posible fuga (también las atendidas), los caudales nocturnos, las evaluaciones y las cinco
+**Se pierden** las alertas de posible fuga (también las atendidas), los caudales nocturnos, las evaluaciones y las seis
 reglas, con los valores que haya cambiado el ingeniero. Las órdenes de campo se conservan, pero sin el enlace a esas alertas. La
 telemetría, las simulaciones y las demás alertas no se tocan, y la alerta del 15 % vuelve a estar en el código. Si quiere
 conservar algo de esto, haga antes un respaldo.

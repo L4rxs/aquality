@@ -22,8 +22,8 @@ Rules it uses:
   layer and field summary). They used to be fixed at 2 and 5 mwc in the frontend.
 - `DESVIACION_TELEMETRIA_PCT` (scenario 'operacion', E1b): percentage between the measured and the
   simulated pressure that raises the alert of `api.tasks.telemetry_tasks`. It used to be fixed at 15 %.
-- `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA` and `MNF_HORAS_MIN` (scenario 'operacion', E1b): leak detection
-  (`api.services.analytics.rules`).
+- `CUSUM_K`, `CUSUM_H`, `CUSUM_H_RESIDUO`, `MNF_VENTANA` and `MNF_HORAS_MIN` (scenario 'operacion', E1b): leak
+  detection (`api.services.analytics.rules`).
 
 Without an applicable rule (no population recorded, inactive rule or no value) it returns
 `valor=None` with a note: a number is never assumed.

@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.core.errors import DomainError, is_network_with_forecasts, is_statement_timeout
+from api.core.errors import DomainError, is_network_with_history, is_statement_timeout
 from api.core.stored_json import to_api
 
 logger = logging.getLogger(__name__)
@@ -38,8 +38,9 @@ PROBLEM_TYPE = "application/problem+json"
 TIMEOUT_MESSAGE = (
     "La consulta tardó demasiado y se detuvo. Intente de nuevo o pida menos datos, por ejemplo un periodo más corto."
 )
-FORECAST_HISTORY_MESSAGE = (
-    "No se puede borrar la red porque tiene historial de pronósticos, que se conserva como evidencia. "
+NETWORK_HISTORY_MESSAGE = (
+    "No se puede borrar la red porque tiene historial de pronósticos o de caudales nocturnos, que se conserva como "
+    "evidencia. "
     "Desactívela en lugar de borrarla."
 )
 
@@ -174,9 +175,9 @@ async def handle_validation(request: Request, exc: RequestValidationError) -> JS
 
 
 async def handle_database(request: Request, exc: DBAPIError) -> JSONResponse:
-    """503 if the query passed its time limit (E0b), 409 if it deletes a network with forecasts; the rest is a 500."""
-    if is_network_with_forecasts(exc):
-        return problem(request, 409, FORECAST_HISTORY_MESSAGE)
+    """503 if the query passed its time limit (E0b), 409 if it deletes a network with history; the rest is a 500."""
+    if is_network_with_history(exc):
+        return problem(request, 409, NETWORK_HISTORY_MESSAGE)
     if not is_statement_timeout(exc):
         raise exc
     logger.warning("Consulta cortada por tiempo en %s %s", request.method, request.url.path, exc_info=exc)

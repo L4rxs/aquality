@@ -12,7 +12,8 @@ source rises above it. The model only keeps hourly flow for the sources, so the 
 not compared. Only days with their 24 hours count, because the difference changes along the day, and only since
 the model of the network last changed: a new model moves the difference without any leak.
 
-Both go through `cusum.evaluate`, with `CUSUM_K` and `CUSUM_H`. Every evaluation is stored in
+Both go through `cusum.evaluate`, with `CUSUM_K` and each with its own limit: `CUSUM_H` the night flow and
+`CUSUM_H_RESIDUO` the difference, which a single limit cannot serve. Every evaluation is stored in
 `anomaly_detections`. While the sum is over the limit there is **one** open alert per sensor and type; when a
 person attends it, the sum starts again the next day.
 
@@ -34,7 +35,15 @@ from api.core.errors import DomainError
 from api.core.local_time import COLOMBIA_TZ
 from api.core.stored_json import to_api
 from api.services.analytics.cusum import BASELINE_DAYS, Evaluation, evaluate
-from api.services.analytics.rules import CusumRules, NightRules, RuleUnavailable, cusum_rules, night_rules
+from api.services.analytics.rules import (
+    CUSUM_LIMIT,
+    CUSUM_RESIDUAL_LIMIT,
+    CusumRules,
+    NightRules,
+    RuleUnavailable,
+    cusum_rules,
+    night_rules,
+)
 from api.services.analytics.runs import enqueue_run, last_result, refuse_if_running
 from api.services.hydraulic_network import require_network
 from core.config import settings
@@ -48,6 +57,7 @@ NIGHT_METHOD = "cusum_mnf"
 RESIDUAL_METHOD = "cusum_residuo"
 METHODS = (NIGHT_METHOD, RESIDUAL_METHOD)
 ALERT_TYPE = {NIGHT_METHOD: "caudal_nocturno_alto", RESIDUAL_METHOD: "residuo_persistente"}
+LIMIT_RULE = {NIGHT_METHOD: CUSUM_LIMIT, RESIDUAL_METHOD: CUSUM_RESIDUAL_LIMIT}
 UNIT = {"caudal": "L/s", "presion": "mca"}
 
 # Amounts of data, not thresholds: the baseline plus one year of evaluated days, and how old the last day can be
@@ -419,16 +429,18 @@ def run_network(db: Session, network_id: int, now: datetime | None = None) -> di
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext('night_flows'), :network)"), {"network": network_id})
 
     reasons: dict[str, str] = {}
-    cusum = night = None
+    cusum: dict[str, CusumRules] = {}
+    night = None
     try:
         night = night_rules(db)
         stored = store_nights(db, network_id, night, now)
     except RuleUnavailable as exc:
         reasons[NIGHT_METHOD], stored = str(exc), 0
-    try:
-        cusum = cusum_rules(db)
-    except RuleUnavailable as exc:
-        reasons = {method: reasons.get(method, str(exc)) for method in METHODS}
+    for method in METHODS:
+        try:
+            cusum[method] = cusum_rules(db, LIMIT_RULE[method])
+        except RuleUnavailable as exc:
+            reasons.setdefault(method, str(exc))
 
     attended, today = _attended(db, network_id, now), _local_day(now)
     evaluated = new_alerts = 0
@@ -440,11 +452,11 @@ def run_network(db: Session, network_id: int, now: datetime | None = None) -> di
     for method, sensors in ((NIGHT_METHOD, nights), (RESIDUAL_METHOD, residuals)):
         for series in sensors:
             reason = reasons.get(method)
-            if reason is None and cusum is not None:
-                result = _evaluate(series, method, cusum, attended, today)
+            if reason is None:
+                result = _evaluate(series, method, cusum[method], attended, today)
                 reason = result.reason
                 if reason is None:
-                    documents = _documents(series, result, cusum, night if method == NIGHT_METHOD else None)
+                    documents = _documents(series, result, cusum[method], night if method == NIGHT_METHOD else None)
                     new_alerts += _store(db, network_id, series, method, result, documents)
                     evaluated += 1
             if reason:
@@ -499,7 +511,7 @@ def night_flow(
     now = now or datetime.now(UTC)
     cusum = night = reason = None
     try:
-        cusum = cusum_rules(db)
+        cusum = cusum_rules(db, CUSUM_LIMIT)
     except RuleUnavailable as exc:
         reason = str(exc)
     try:

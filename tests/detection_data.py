@@ -52,6 +52,17 @@ def residual_points(measured: np.ndarray, simulated: np.ndarray, first: date) ->
     return [(first + timedelta(days=i), float(v)) for i, v in enumerate(means)]
 
 
+def lasting_errors(seed: int, days: int, memory: float, first: date) -> list[tuple[date, float]]:
+    """Daily difference without a leak where each day keeps part (``memory``) of the error of the day before."""
+    rng = np.random.default_rng(seed)
+    # The same daily deviation that `synthetic_hours` leaves in the mean of its 24 hours
+    noise = rng.normal(0, 40 * np.hypot(0.04, 0.03) / np.sqrt(24), days)
+    values = [noise[0]]
+    for value in noise[1:]:
+        values.append(memory * values[-1] + np.sqrt(1 - memory**2) * value)
+    return [(first + timedelta(days=i), float(v)) for i, v in enumerate(values)]
+
+
 def local_midnight(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=UTC) + LOCAL_MIDNIGHT
 

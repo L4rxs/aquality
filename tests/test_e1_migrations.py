@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from alembic import command
 from api.core.connection import build_engine
+from api.core.errors import is_network_with_history
 from scripts import migrations as mig
 from tests.test_e0c2_app_role import _bad_policies, _changes, _photo
 from tests.test_f09_alembic import temporary_database  # noqa: F401  (fixture)
@@ -127,7 +130,7 @@ def test_the_permissions_are_the_same_after_every_start(temporary_database):  # 
 # ─── E1b ────────────────────────────────────────────────────────────────────
 
 LEAKS = "0027_leak_detection"
-CODES = ("CUSUM_H", "CUSUM_K", "DESVIACION_TELEMETRIA_PCT", "MNF_HORAS_MIN", "MNF_VENTANA")
+CODES = ("CUSUM_H", "CUSUM_H_RESIDUO", "CUSUM_K", "DESVIACION_TELEMETRIA_PCT", "MNF_HORAS_MIN", "MNF_VENTANA")
 LEAK_TABLES = ("night_flows", "anomaly_detections", "alerts", "audit_rules")
 
 OLD_ROWS = """
@@ -184,6 +187,13 @@ def test_the_leak_detection_goes_up_down_and_up_with_its_alerts(temporary_databa
             assert sorted(seeded) == sorted(CODES)
             assert all(r.is_active and r.confirmation_status == "pendiente_revision_ingeniero" for r in seeded.values())
             assert seeded["DESVIACION_TELEMETRIA_PCT"].max_value == 15
+            assert (seeded["CUSUM_H"].max_value, seeded["CUSUM_H_RESIDUO"].max_value) == (5, 10)
+            # E1b: a network with nights is not deleted, and the person reads why
+            with pytest.raises(DBAPIError) as refused, conn.begin_nested():
+                night = LEAK_ROWS.split(";")[0]
+                conn.execute(text(night))
+                conn.execute(text("DELETE FROM networks WHERE code = 'sintetico_e1a'"))
+            assert is_network_with_history(refused.value)
             assert conn.execute(text("SELECT anomaly_score, method FROM anomaly_detections")).all() == [(4.25, None)]
             conn.execute(text(LEAK_ROWS))
             conn.execute(text("UPDATE audit_rules SET max_value = 8 WHERE code = 'CUSUM_H'"))
