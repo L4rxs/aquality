@@ -164,7 +164,12 @@ def create(db: Session, alert: AlertCreate, user: dict[str, Any]) -> dict[str, A
 
 
 def attend(db: Session, alert_id: int, update: AlertUpdate, user: dict[str, Any]) -> dict[str, Any]:
-    """Marks the alert as handled; 404 if it does not exist and 400 if it already was."""
+    """
+    Marks the alert as handled; 404 if it does not exist and 400 if it already was.
+
+    An alert of the leak detection (E1b) also stops being current: if the leak goes on, the detection opens
+    another one. The other origins are deactivated by whoever creates them.
+    """
     # Check that it exists
     alert = db.execute(
         text("""
@@ -185,7 +190,8 @@ def attend(db: Session, alert_id: int, update: AlertUpdate, user: dict[str, Any]
         UPDATE alerts
         SET acknowledged_at = COALESCE(:atend, NOW()),
             acknowledged_by = :por,
-            suggested_action = :action
+            suggested_action = :action,
+            is_active = is_active AND origin <> 'analitica'
         WHERE id = :aid
     """),
         {

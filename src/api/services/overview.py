@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.services import ai_telemetry
+from api.services.analytics.detection import NIGHT_METHOD, RESIDUAL_METHOD
 
 
 def _number(value: Any, decimals: int | None = None) -> float | None:
@@ -277,6 +278,12 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     }
 
 
+LEAK_MESSAGE = {
+    NIGHT_METHOD: "Caudal nocturno alto en {}",
+    RESIDUAL_METHOD: "Posible fuga cerca de {}: diferencia con el modelo",
+}
+
+
 def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
     """Recent events (simulations, anomalies, forecasts and balances), most recent first."""
     events: list[dict[str, Any]] = []
@@ -299,11 +306,13 @@ def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
             }
         )
 
-    # 2. Detecciones STUMPY
+    # 2. Detections: matrix profile, and possible leaks (E1b) on the day they were computed
     anoms = db.execute(
         text("""
-        SELECT id, node_id, metric, timestamp FROM anomaly_detections
-        WHERE is_anomaly = TRUE AND network_id = :m ORDER BY timestamp DESC LIMIT :l
+        SELECT id, node_id, metric, method,
+               CASE WHEN method IN ('cusum_mnf', 'cusum_residuo') THEN created_at ELSE timestamp END AS timestamp
+          FROM anomaly_detections
+         WHERE is_anomaly = TRUE AND network_id = :m ORDER BY 5 DESC LIMIT :l
     """),
         {"m": m_id, "l": 5},
     ).fetchall()
@@ -312,7 +321,7 @@ def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
             {
                 "id": f"anom_{a.id}",
                 "type": "stumpy",
-                "message": f"Anomalía en {a.node_id} detectada",
+                "message": LEAK_MESSAGE.get(a.method, "Anomalía en {} detectada").format(a.node_id),
                 "timestamp": a.timestamp.isoformat(),
                 "metadata": f"Métrica: {a.metric}",
             }

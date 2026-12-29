@@ -1,12 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""E1a: migration ``0026_forecast_runs`` over a database with data (fictitious rows, temporary database)."""
+"""E1a and E1b: ``0026_forecast_runs`` and ``0027_leak_detection`` over data (fictitious rows, temporary database)."""
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from alembic import command
 from api.core.connection import build_engine
+from api.core.errors import is_network_with_history
 from scripts import migrations as mig
 from tests.test_e0c2_app_role import _bad_policies, _changes, _photo
 from tests.test_f09_alembic import temporary_database  # noqa: F401  (fixture)
@@ -121,4 +124,136 @@ def test_the_permissions_are_the_same_after_every_start(temporary_database):  # 
     held = {(who, what) for kind, name, who, what in first if name == "forecast_runs" and kind == "table"}
     assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
         (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT")
+    }
+
+
+# ─── E1b ────────────────────────────────────────────────────────────────────
+
+LEAKS = "0027_leak_detection"
+CODES = ("CUSUM_H", "CUSUM_H_RESIDUO", "CUSUM_K", "DESVIACION_TELEMETRIA_PCT", "MNF_HORAS_MIN", "MNF_VENTANA")
+LEAK_TABLES = ("night_flows", "anomaly_detections", "alerts", "audit_rules")
+
+OLD_ROWS = """
+    INSERT INTO alerts (network_id, node_id, type, severity, description, origin)
+        SELECT network_id, id, 'desviacion_telemetria', 'alta', 'SINTETICO', 'telemetria' FROM nodes WHERE id = 'SYN-N';
+    INSERT INTO anomaly_detections (network_id, node_id, anomaly_score, is_anomaly)
+        SELECT network_id, id, 4.25, TRUE FROM nodes WHERE id = 'SYN-N';
+"""
+
+LEAK_ROWS = """
+    INSERT INTO night_flows (network_id, node_id, night, min_flow, min_flow_at, measured_hours, required_hours,
+                             window_start_hour, window_end_hour, reason)
+        SELECT network_id, id, '2026-01-01'::date, 20, now(), 3, 2, 2, 5, NULL FROM nodes WHERE id = 'SYN-N'
+        UNION ALL
+        SELECT network_id, id, '2026-01-02'::date, NULL, NULL, 1, 2, 2, 5, 'Sin datos' FROM nodes WHERE id = 'SYN-N';
+    INSERT INTO anomaly_detections (network_id, node_id, anomaly_score, is_anomaly, threshold, method, parameters, evidence)
+        SELECT network_id, id, 123456789, TRUE, 5, 'cusum_mnf', '{}', '{}' FROM nodes WHERE id = 'SYN-N';
+    INSERT INTO alerts (network_id, node_id, type, severity, origin, detail, acknowledged_at, is_active)
+        SELECT network_id, id, t, 'warning', 'analitica', '{"tipo_sensor": "caudal", "metodo": "cusum_mnf"}', a, a IS NULL
+          FROM nodes, (VALUES ('caudal_nocturno_alto', NULL), ('residuo_persistente', NULL),
+                              ('caudal_nocturno_alto', now())) v (t, a) WHERE id = 'SYN-N';
+    INSERT INTO field_orders (network_id, alert_id, title, description)
+        SELECT network_id, max(id), 'SINTETICO', 'SINTETICO' FROM alerts WHERE origin = 'analitica' GROUP BY 1
+"""
+
+
+def test_the_leak_detection_goes_up_down_and_up_with_its_alerts(temporary_database):  # noqa: F811
+    url = temporary_database()
+    config = mig.configuration(url)
+    command.upgrade(config, AFTER)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    bare = build_engine(url)
+    rules = text(
+        "SELECT code, max_value, min_value, is_active, confirmation_status FROM audit_rules WHERE code = ANY(:c)"
+    )
+    try:
+        with bare.begin() as conn:
+            conn.execute(text(DATA))
+            conn.execute(text(OLD_ROWS))
+            data_before = _rows(conn)
+        photo_before = _photo(url)
+
+        command.upgrade(config, LEAKS)
+        photo_after = _photo(url)
+        about = (*LEAK_TABLES, "aq_rls_permissions")
+        for part, lines in _changes(photo_before, photo_after).items():
+            assert all(any(name in line for name in about) for line in lines), (part, lines)
+        with bare.begin() as conn:
+            assert _bad_policies(conn) == {}
+            untouched = {t: v for t, v in data_before.items() if t not in about}
+            assert _rows(conn, about) == untouched
+            seeded = {r.code: r for r in conn.execute(rules, {"c": list(CODES)})}
+            assert sorted(seeded) == sorted(CODES)
+            assert all(r.is_active and r.confirmation_status == "pendiente_revision_ingeniero" for r in seeded.values())
+            assert seeded["DESVIACION_TELEMETRIA_PCT"].max_value == 15
+            assert (seeded["CUSUM_H"].max_value, seeded["CUSUM_H_RESIDUO"].max_value) == (5, 10)
+            # E1b: a network with nights is not deleted, and the person reads why
+            with pytest.raises(DBAPIError) as refused, conn.begin_nested():
+                night = LEAK_ROWS.split(";")[0]
+                conn.execute(text(night))
+                conn.execute(text("DELETE FROM networks WHERE code = 'sintetico_e1a'"))
+            assert is_network_with_history(refused.value)
+            assert conn.execute(text("SELECT anomaly_score, method FROM anomaly_detections")).all() == [(4.25, None)]
+            conn.execute(text(LEAK_ROWS))
+            conn.execute(text("UPDATE audit_rules SET max_value = 8 WHERE code = 'CUSUM_H'"))
+
+        # Going back takes away what the docstring says, and nothing else: the field order stays without its alert
+        command.downgrade(config, AFTER)
+        with bare.begin() as conn:
+            assert conn.execute(text("SELECT alert_id, description FROM field_orders")).all() == [(None, "SINTETICO")]
+            conn.execute(text("DELETE FROM field_orders"))
+            assert _rows(conn) == data_before
+        changes = _changes(photo_before, _photo(url))
+        assert set(changes) <= {"secuencias"}, changes
+        assert all(
+            any(t in line for t in ("alerts", "anomaly_detections", "field_orders")) for line in changes["secuencias"]
+        )
+
+        command.upgrade(config, LEAKS)
+        for part, lines in _changes(photo_after, _photo(url)).items():
+            assert part in ("secuencias", "columnas", "comentarios"), (part, lines)
+        with bare.begin() as conn:
+            conn.execute(text(LEAK_ROWS))
+            assert conn.execute(text("SELECT count(*) FROM alerts WHERE origin = 'analitica'")).scalar() == 3
+    finally:
+        bare.dispose()
+
+
+def test_a_rule_that_already_exists_is_not_touched(temporary_database):  # noqa: F811
+    url = temporary_database()
+    config = mig.configuration(url)
+    command.upgrade(config, AFTER)
+    bare = build_engine(url)
+    try:
+        with bare.begin() as conn:
+            conn.execute(
+                text("""
+                INSERT INTO audit_rules (code, name, regulation_reference, parameter, scenario, max_value, unit,
+                                         confirmation_status, justification)
+                VALUES ('DESVIACION_TELEMETRIA_PCT', 'SINTETICO', 'SINTETICO', 'x', 'operacion', 22, '%', 'confirmado', 'x')
+            """)
+            )
+        command.upgrade(config, LEAKS)
+        with bare.connect() as conn:
+            row = text("SELECT max_value, name FROM audit_rules WHERE code = 'DESVIACION_TELEMETRIA_PCT'")
+            assert conn.execute(row).one() == (22, "SINTETICO")
+    finally:
+        bare.dispose()
+
+
+def test_the_permissions_of_the_nights_are_the_same_after_every_start(temporary_database):  # noqa: F811
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), AFTER)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    command.upgrade(mig.configuration(url), LEAKS)
+    first = _photo(url)["permisos"]
+    for _ in range(2):
+        mig.prepare_rls(url)
+        mig.prepare_bi(url)
+        assert _photo(url)["permisos"] == first
+    held = {(who, what) for kind, name, who, what in first if name == "night_flows" and kind == "table"}
+    assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
+        (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT", "UPDATE")
     }

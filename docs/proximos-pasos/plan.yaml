@@ -414,7 +414,7 @@ fases:
     confirmaciones_previas: ["G-HAL-04#6", "G-HAL-04#7", "G-HAL-04#8"]
     nota_orden: "No necesita operador; se fusiona con ANALYTICS_ENABLED=false y solo se activa tras R-COMP-01"
     migraciones: ["0026_forecast_runs"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 38
     r_ids: ["R-ETA-01", "R-SOB-01", "R-BRE-06", "R-PRI-01", "R-PRI-04", "R-PRI-05"]
     g_ids:
@@ -436,16 +436,16 @@ fases:
     depends_on: ["E1a"]
     bloqueada_por: []
     confirmaciones_previas: ["revision_ingeniero_parametros_cusum_mnf"]
-    migraciones: ["0027_e1_deteccion_mnf"]
-    estado: "pendiente"
-    pr: null
+    migraciones: ["0027_leak_detection"]
+    estado: "en curso"
+    pr: 39
     r_ids: ["R-ETA-01", "R-PRI-01", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-21"
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-05..13"
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-07..08"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_deteccion.py -q detecta fuga sintética sin umbrales quemados"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_detection.py -q detecta fuga sintética sin umbrales quemados"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_isolation.py tests/test_e1_migrations.py tests/test_f13_organizations.py -q pasa"
       - "ruff check . && mypy && pytest tests/ y alembic downgrade 0026_forecast_runs && upgrade head verdes en nube"
 

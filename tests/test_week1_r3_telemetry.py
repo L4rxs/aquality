@@ -151,3 +151,66 @@ class TestFusionTask:
         ).scalar()
         assert desc is not None, "No se generó alerta por desviación"
         assert "simulado:20.00" in desc
+
+
+class TestDeviationRule:
+    """E1b: the 15 % left the code for `audit_rules`, and an installation that updates keeps alerting the same."""
+
+    @pytest.fixture
+    def measure(self, db, cerete):
+        """Runs the task with one measured pressure against 20 mwc simulated; returns its new alerts and its result."""
+        hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+
+        def run(measured: float) -> tuple[list[str], dict]:
+            own = {"m": cerete, "n": NODE}
+            db.execute(text("DELETE FROM telemetry_raw WHERE network_id = :m AND node_id = :n"), own)
+            db.execute(text("DELETE FROM telemetry_averages WHERE network_id = :m AND node_id = :n"), own)
+            db.execute(text("DELETE FROM alerts WHERE node_id = :n AND type = 'desviacion_telemetria'"), {"n": NODE})
+            _sim(db, cerete, hour, 20.0)
+            _mean(db, cerete, hour, measured)
+            db.commit()
+            result = aggregate_fuse_telemetry()
+            query = "SELECT description FROM alerts WHERE node_id = :n AND type = 'desviacion_telemetria'"
+            found = list(db.execute(text(query), {"n": NODE}).scalars())
+            db.rollback()
+            return found, result
+
+        yield run
+        db.execute(text("DELETE FROM alerts WHERE node_id = :n AND type = 'desviacion_telemetria'"), {"n": NODE})
+        db.commit()
+
+    @pytest.fixture
+    def change_rule(self, db):
+        restore = """UPDATE audit_rules SET max_value = 15, is_active = TRUE WHERE code = 'DESVIACION_TELEMETRIA_PCT'"""
+
+        def change(assignment: str) -> None:
+            db.execute(text(f"UPDATE audit_rules SET {assignment} WHERE code = 'DESVIACION_TELEMETRIA_PCT'"))
+            db.commit()
+
+        yield change
+        db.rollback()
+        db.execute(text(restore))
+        db.commit()
+
+    def test_after_updating_it_still_alerts_above_15_without_the_analytics(self, db, measure, monkeypatch):
+        from core.config import settings
+
+        monkeypatch.setattr(settings, "analytics_enabled", False)
+        rule = "SELECT max_value, is_active FROM audit_rules WHERE code = 'DESVIACION_TELEMETRIA_PCT'"
+        assert db.execute(text(rule)).one() == (15, True)
+        assert measure(23.0) == ([], {"agregados": "ok", "alertas_desviacion": 0})  # exactly 15 %, as before
+        found, result = measure(23.2)
+        assert found == ["Desviación 16.0% (medido:23.20 simulado:20.00)"]
+        assert result["alertas_desviacion"] == 1 and "motivo" not in result
+        assert len(measure(16.0)[0]) == 1  # also below the model
+
+    def test_the_percentage_is_the_one_of_the_rule(self, measure, change_rule):
+        change_rule("max_value = 40")
+        assert measure(27.0)[0] == []
+        assert len(measure(29.0)[0]) == 1
+
+    @pytest.mark.parametrize("change", ["is_active = FALSE", "max_value = NULL"])
+    def test_without_the_rule_no_percentage_is_assumed(self, measure, change_rule, change):
+        change_rule(change)
+        found, result = measure(40.0)
+        assert found == [] and "DESVIACION_TELEMETRIA_PCT" in result["motivo"]

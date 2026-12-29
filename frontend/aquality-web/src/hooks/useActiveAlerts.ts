@@ -55,6 +55,8 @@ export const TYPE_NAME: Record<string, string> = {
   cloro_bajo: "Cloro bajo",
   sin_servicio: "Sin servicio",
   desviacion_telemetria: "Desviación entre telemetría y modelo",
+  caudal_nocturno_alto: "Caudal nocturno alto",
+  residuo_persistente: "Posible fuga por diferencia con el modelo",
 };
 
 /** F24c (D-M2-11): human name of an alert type; never the internal code. */
@@ -69,6 +71,7 @@ export const ORIGIN_NAME: Record<string, string> = {
   telemetria: "telemetría",
   ia_telemetria: "detector sobre telemetría",
   ia_sobre_simulacion: "detector sobre la simulación",
+  analitica: "analítica sobre telemetría",
   manual: "registro manual",
 };
 

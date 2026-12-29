@@ -253,7 +253,7 @@ def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
                created_at
           FROM alerts
          WHERE network_id = :r AND is_active = TRUE
-           AND COALESCE(origin, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
+           AND COALESCE(origin, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria', 'analitica')
     """),
             {"r": network_id},
         )
@@ -271,6 +271,9 @@ def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
         for p in det.get("peores") or []:
             nodes.append((p.get("nodo_id"), p.get("presion_mca")))
         source = "telemetría" if (a["origin"] or "").find("telemetria") >= 0 else "simulación"
+        why = "entre los peores nodos"
+        if a["origin"] == "analitica":  # E1b: one sensor against its own baseline, not a ranking of nodes
+            source, why = ANALYTICS_SOURCE, "posible fuga por verificar"
         # F24d (D-M2b-2): name for people, never the internal code
         name = alert_type_name(a["type"])
         kind = name[:1].lower() + name[1:]
@@ -286,7 +289,7 @@ def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
                     "alerta_id": a["id"],
                     "tipo_alerta": a["type"],
                     "origen_alerta": source,
-                    "texto": f"Alerta vigente de {kind} por {source} #{a['id']}: entre los peores nodos{value}.",
+                    "texto": f"Alerta vigente de {kind} por {source} #{a['id']}: {why}{value}.",
                 }
             )
 
@@ -762,7 +765,10 @@ ALERT_TYPE_NAME = {
     "cloro_bajo": "Cloro bajo",
     "sin_servicio": "Sin servicio",
     "desviacion_telemetria": "Desviación entre telemetría y modelo",
+    "caudal_nocturno_alto": "Caudal nocturno alto",
+    "residuo_persistente": "Posible fuga por diferencia con el modelo",
 }
+ANALYTICS_SOURCE = "analítica"
 
 _ALERT_REASON = re.compile(r"^Alerta vigente de (?P<tipo>.+?) por (?P<origen>.+?) #(?P<id>\d+)\b")
 _MWC_VALUE = re.compile(r"\((-?[\d.]*\d(?:,\d+)?) mca\)")
@@ -832,15 +838,15 @@ def group_reasons(reasons: list[dict] | None) -> list[dict]:
             value = f" ({_mwc(lo)})" if lo == hi else f" ({_mwc(lo)} a {_mwc(hi)})"
         else:
             value = ""
+        is_analytics = m["origen_alerta"] == ANALYTICS_SOURCE
+        why = "posible fuga por verificar" if is_analytics else "el nodo está entre los peores"
         if n == 1:
             ids = f" {_ids_txt(m['alerta_ids'])}" if m["alerta_ids"] else ""
-            text_value = (
-                f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; el nodo está entre los peores{value}."
-            )
+            text_value = f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; {why}{value}."
         else:
             text_value = (
                 f"{m['nombre']} × {n}: alertas vigentes por {m['origen_alerta']} ({_ids_txt(m['alerta_ids'])}); "
-                f"el nodo está entre los peores{value}."
+                f"{why}{value}."
             )
         out.append(
             {

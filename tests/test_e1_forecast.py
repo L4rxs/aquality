@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from api.core import rls
 from api.core.database import SessionLocal, task_session
 from api.core.errors import DomainError
-from api.core.problems import FORECAST_HISTORY_MESSAGE, handle_database
+from api.core.problems import NETWORK_HISTORY_MESSAGE, handle_database
 from api.services import ai_telemetry, overview
 from api.services.analytics import forecast
 from core.config import settings
@@ -242,7 +242,7 @@ def test_a_network_with_history_is_not_deleted_and_the_message_is_clear(network,
         db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network})
     response = asyncio.run(handle_database(None, failure.value))  # type: ignore[arg-type]
     assert response.status_code == 409
-    assert json.loads(response.body)["detail"] == FORECAST_HISTORY_MESSAGE
+    assert json.loads(response.body)["detail"] == NETWORK_HISTORY_MESSAGE
 
 
 def test_another_database_error_is_still_a_500(network):
@@ -434,11 +434,14 @@ def test_the_task_runs_from_the_message_to_the_table(network, enabled):
 def test_the_queue_is_never_the_one_of_ml():
     from core.celery_app import ANALYTICS_BEAT_TASKS, LIMITS, ML_BEAT_TASKS, celery_app
 
-    for task in ("schedule_forecasts", "forecast_network"):
+    for task in ("schedule_forecasts", "forecast_network", "schedule_detections", "detect_network"):
         name = f"api.tasks.analytics_tasks.{task}"
         assert celery_app.amqp.router.route({}, name)["queue"].name == "simulation_batch"
         assert name in LIMITS
-    assert [t["task"] for t in ANALYTICS_BEAT_TASKS.values()] == ["api.tasks.analytics_tasks.schedule_forecasts"]
+    assert {t["task"] for t in ANALYTICS_BEAT_TASKS.values()} == {
+        "api.tasks.analytics_tasks.schedule_forecasts",
+        "api.tasks.analytics_tasks.schedule_detections",
+    }
     assert list(ML_BEAT_TASKS) == ["detect-stumpy-anomalies"]
 
 

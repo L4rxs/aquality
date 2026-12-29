@@ -6,8 +6,8 @@ Periodic tasks of the telemetry pipeline:
 
 1. Aggregation: telemetry_raw → telemetry_averages (5 min windows with date_bin)
 2. Twin-sensor fusion: compares measured averages with the most recent simulation
-3. Deviation alerts: if |delta| > 15 % → INSERT in the alerts table with type
-   'desviacion_telemetria'
+3. Deviation alerts: if |delta| exceeds the rule DESVIACION_TELEMETRIA_PCT → INSERT in the alerts
+   table with type 'desviacion_telemetria'. It does not depend on ANALYTICS_ENABLED
 4. Cleanup: deletes raw data older than 7 days
 
 Queue: default. NEVER use a simulation queue.
@@ -26,8 +26,14 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
+from api.services.regulatory import TELEMETRY_DEVIATION, RegulatoryService
 
 logger = logging.getLogger(__name__)
+
+NO_DEVIATION_RULE = (
+    f"Sin evaluar la desviación entre telemetría y modelo: la regla {TELEMETRY_DEVIATION} no existe, está inactiva "
+    "o no tiene valor"
+)
 
 
 # =============================================================================
@@ -51,11 +57,12 @@ def aggregate_fuse_telemetry():
         Uses LEFT JOIN LATERAL to avoid N+1 queries.
 
     Step 3 — Deviation alerts:
-        If |measured - simulated| / simulated > 15 % → inserts an alert of type
-        'desviacion_telemetria', severity 'alta'.
+        If |measured - simulated| / simulated exceeds DESVIACION_TELEMETRIA_PCT (`audit_rules`)
+        → inserts an alert of type 'desviacion_telemetria', severity 'alta'. Without that rule
+        no percentage is assumed: no alert is evaluated and the result says why.
 
     Returns:
-        dict: {"agregados": "ok", "alertas_desviacion": N}
+        dict: {"agregados": "ok", "alertas_desviacion": N}, plus "motivo" if it was not evaluated
     """
     logger.info("[TELEMETRIA] Iniciando agregación + fusión...")
 
@@ -124,13 +131,18 @@ def aggregate_fuse_telemetry():
         ).fetchall()
 
         # =============================================================================
-        # STEP 3: alerts for deviation > 15 %
+        # STEP 3: alerts for deviation above the rule (15 % since the first version)
         # =============================================================================
+        rule = RegulatoryService(db).rule(TELEMETRY_DEVIATION)
+        limit_pct = rule["valor_max"] if rule else None
+        if limit_pct is None:
+            logger.warning("[TELEMETRIA] %s", NO_DEVIATION_RULE)
+            rows = []
         alert_params = []
         for row in rows:
             if row.simulated and row.simulated > 0:
                 delta_pct = abs(row.measured - row.simulated) / row.simulated * 100
-                if delta_pct > 15:
+                if delta_pct > limit_pct:
                     alert_params.append(
                         {
                             "m": row.network_id,
@@ -159,7 +171,10 @@ def aggregate_fuse_telemetry():
         db.commit()
 
     logger.info("[TELEMETRIA] ✅ Completado: alertas_desviacion=%d", alerts)
-    return {"agregados": "ok", "alertas_desviacion": alerts}
+    result = {"agregados": "ok", "alertas_desviacion": alerts}
+    if limit_pct is None:
+        result["motivo"] = NO_DEVIATION_RULE
+    return result
 
 
 # =============================================================================
