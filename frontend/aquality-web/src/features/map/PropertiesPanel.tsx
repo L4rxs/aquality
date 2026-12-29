@@ -93,7 +93,10 @@ export default function PropertiesPanel() {
   const isConsumption = isNode && rawType === "junction";
   const subtitle = isNode ? NODE_TYPE[rawType] ?? "Nodo de red" : "Tubería de distribución";
 
-  const pressure = num(isNode ? properties.current_pressure ?? properties.avg_pressure : properties.avg_pressure);
+  const pressure = num(properties.current_pressure ?? properties.avg_pressure);
+  // The tile sends the breaks of the pipe as `risk_score`. In the database 0 is the default of a pipe without records,
+  // not "no breaks", so the row is only shown when there are some
+  const breaks = num(properties.past_breaks ?? properties.risk_score);
   const anomaly = isNode ? anomalies?.find((a) => a.node_id === id) : undefined;
   const ackAt = anomaly ? acks[anomaly.id] : undefined;
 
@@ -198,11 +201,7 @@ export default function PropertiesPanel() {
               />
               <DataRow label="Material" value={properties.material ? String(properties.material) : null} />
               <DataRow label="Año de instalación" value={properties.installation_year ? String(properties.installation_year) : null} />
-              <DataRow
-                label="Roturas históricas"
-                value={num(properties.past_breaks) !== null ? fmtNum(num(properties.past_breaks)!, 0) : null}
-              />
-              <DataRow label="Presión promedio" value={pressure !== null ? `${fmtNum(pressure)} mca` : null} />
+              {breaks !== null && breaks > 0 && <DataRow label="Roturas históricas" value={fmtNum(breaks, 0)} />}
             </>
           )}
         </dl>
