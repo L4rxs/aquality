@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from api.core import rls
-from api.core.database import SessionLocal
+from api.core.database import SessionLocal, task_session
 from api.core.errors import DomainError
 from api.services import documents
 from api.services.analytics import roughness, roughness_runs, rules
@@ -481,7 +481,7 @@ def test_a_repeated_task_changes_nothing(client, network, queued, headers, tmp_p
     row = dict(_row(new_id))
     assert _work(queued) == first  # redelivered: the registered result
     with rls.context(ORG):  # and even if its record were lost
-        again = roughness_runs.run(new_id, lambda *_: None)
+        again = roughness_runs.run(new_id, task_session, lambda *_: None)
     assert again["estado"] == first["estado"] and dict(_row(new_id)) == row
     count = owner_sql("SELECT count(*) AS n FROM calibration_roughness_groups WHERE calibration_id = :i", i=new_id)
     assert count[0].n == 5
@@ -496,7 +496,9 @@ def test_two_workers_with_the_same_task_store_it_once(client, network, queued, h
     def work() -> None:
         with rls.context(ORG):
             # Both have already read that it is running when they arrive at the end
-            results.append(roughness_runs.run(new_id, lambda p, *_: barrier.wait(60) if p == 95 else None)["estado"])
+            results.append(
+                roughness_runs.run(new_id, task_session, lambda p, *_: barrier.wait(60) if p == 95 else None)["estado"]
+            )
 
     threads = [threading.Thread(target=work) for _ in range(2)]
     for t in threads:

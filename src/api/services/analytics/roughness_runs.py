@@ -19,12 +19,12 @@ import logging
 import os
 import tempfile
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.database import task_session
 from api.core.errors import DomainError
 from api.services import documents
 from api.services.analytics.roughness import (
@@ -54,6 +54,7 @@ RUNNING_MESSAGE = "Ya hay una calibración de rugosidad en curso para esta red. 
 STALE_MESSAGE = "El modelo activo cambió desde esta calibración de demanda. Calibre la demanda de nuevo"
 
 Progress = Callable[[int, str, str], None]
+OpenSession = Callable[[], AbstractContextManager[Session]]
 Errors = dict[str, dict[str, float]]
 
 
@@ -162,14 +163,14 @@ def _outcome(calibration_id: int, status: str, warning: str | None) -> dict[str,
     }
 
 
-def run(calibration_id: int, progress: Progress) -> dict[str, Any]:
+def run(calibration_id: int, open_session: OpenSession, progress: Progress) -> dict[str, Any]:
     """
     Runs a requested calibration and stores its result; if it cannot, it stores the reason.
 
     One that already finished is not repeated: a redelivered task returns what is stored. The database is not kept
-    busy during the calculation: it is read before and written after, each in its own transaction.
+    busy during the calculation: it is read before and written after, each in its own transaction of ``open_session``.
     """
-    with task_session() as db:
+    with open_session() as db:
         row = (
             db.execute(
                 text("""
@@ -190,14 +191,14 @@ def run(calibration_id: int, progress: Progress) -> dict[str, Any]:
     if row["status"] != "ejecutando":
         return _outcome(calibration_id, row["status"], row["warning"])
     try:
-        return _calculate_and_save(row, progress)
+        return _calculate_and_save(row, open_session, progress)
     except (RoughnessUnavailable, RuleUnavailable) as exc:
         reason = str(exc)
     except Exception as exc:  # also the soft time limit of Celery
         logger.exception("[RUGOSIDAD] calibración=%s", calibration_id)
         reason = f"La calibración de rugosidad falló y no dejó candidato ({type(exc).__name__})."
     logger.warning("[RUGOSIDAD] calibración=%s sin resultado: %s", calibration_id, reason)
-    with task_session() as db:
+    with open_session() as db:
         db.execute(
             text("""
             UPDATE calibrations SET status = 'error', warning = :reason, completed_at = NOW()
@@ -208,7 +209,7 @@ def run(calibration_id: int, progress: Progress) -> dict[str, Any]:
     return _outcome(calibration_id, "error", reason)
 
 
-def _calculate_and_save(row: Any, progress: Progress) -> dict[str, Any]:
+def _calculate_and_save(row: Any, open_session: OpenSession, progress: Progress) -> dict[str, Any]:
     import wntr
 
     from api.tasks.active_model import active_path
@@ -216,7 +217,7 @@ def _calculate_and_save(row: Any, progress: Progress) -> dict[str, Any]:
 
     calibration_id, network_id = row["id"], row["network_id"]
     progress(5, "lectura", "Leyendo las mediciones y los modelos")
-    with task_session() as db:
+    with open_session() as db:
         rules = roughness_rules(db)
         measurements = _get_pressure_measurements(db, network_id, only_measured=True)
         attributes = {
@@ -292,7 +293,7 @@ def _calculate_and_save(row: Any, progress: Progress) -> dict[str, Any]:
         "stopped_by_budget": result.stopped_by_budget,
     }
     progress(95, "guardado", "Guardando el candidato")
-    return _save(row, status, warning, result, evaluation, candidate_file, len(holdout))
+    return _save(row, open_session, status, warning, result, evaluation, candidate_file, len(holdout))
 
 
 FORMULAS = {"D-W": "Darcy-Weisbach", "C-M": "Chezy-Manning"}
@@ -351,6 +352,7 @@ def judge(errors: Errors, result: Result, rules: RoughnessRules, split: Split) -
 
 def _save(
     row: Any,
+    open_session: OpenSession,
     status: str,
     warning: str | None,
     result: Result,
@@ -362,7 +364,7 @@ def _save(
 
     calibration_id = row["id"]
     errors = evaluation["errors"]
-    with task_session() as db:
+    with open_session() as db:
         # Two workers with the same task: the second one waits here and finds it finished
         current = db.execute(
             text("SELECT status, warning FROM calibrations WHERE id = :id FOR UPDATE"), {"id": calibration_id}

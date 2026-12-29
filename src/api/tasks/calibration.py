@@ -251,7 +251,7 @@ def run_roughness_pipeline(self, calibration_id: int) -> dict:
     """E1c: roughness by groups on a demand candidate, only in the context of the organization that owns it."""
     if rls.current_organization() is None:
         raise PermissionError("La calibración de rugosidad solo corre en el contexto de su organización")
-    return roughness_runs.run(calibration_id, partial(report, self))
+    return roughness_runs.run(calibration_id, task_session, partial(report, self))
 
 
 # ─── Funciones auxiliares ─────────────────────────────────────────────────────
