@@ -565,9 +565,27 @@ jobs:
           docker compose -f docker-compose.prod.yml --profile ml build
           docker builder prune -af >/dev/null
           df -h /
-          size=$(docker image inspect "aquality/api:ci-${GITHUB_SHA::7}" --format '{{.Size}}')
-          echo "Imagen api: $((size / 1024 / 1024)) MB"
-          [ "$size" -lt 1000000000 ] || { echo "❌ la imagen api supera 1 GB"; exit 1; }
+
+      # G-HAL-04 #7: con el almacén de containerd, `docker image inspect` da el tamaño comprimido (216 MB
+      # antes de E1a). El límite de 1 GB es para lo que ocupa en el disco del servidor.
+      - name: Tamaño de la imagen api (menos de 1 GB sin comprimir)
+        run: |
+          imagen="aquality/api:ci-${GITHUB_SHA::7}"
+          inspect=$(docker image inspect "$imagen" --format '{{.Size}}')
+          real=$(docker run --rm --user 0 --entrypoint du "$imagen" -sxB1 / | cut -f1)
+          echo "Imagen api: $((real / 1000000)) MB sin comprimir; docker inspect dice $((inspect / 1000000)) MB"
+          [ "$real" -gt 100000000 ] || { echo "❌ no se pudo medir la imagen api"; exit 1; }
+          [ "$real" -lt 1000000000 ] || { echo "❌ la imagen api supera 1 GB sin comprimir"; exit 1; }
+
+      # E1a: el pronóstico corre en la imagen api, sin PyTorch
+      - name: La imagen api trae el pronóstico y no PyTorch (E1a)
+        run: |
+          imagen="aquality/api:ci-${GITHUB_SHA::7}"
+          docker run --rm --entrypoint python "$imagen" -c \
+            "import holidays, mlforecast, sklearn, statsforecast, utilsforecast; print('pronóstico: bien')"
+          salida=$(docker run --rm --entrypoint python "$imagen" -c "import torch" 2>&1) \
+            && { echo "❌ la imagen api trae PyTorch"; exit 1; }
+          grep -q "No module named 'torch'" <<<"$salida" || { echo "❌ $salida"; exit 1; }
 
       - name: Levantar el compose de producción
         run: |

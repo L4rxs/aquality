@@ -19,3 +19,12 @@ pyproj>=3.8.0,<4
 
 # Reportes PDF con SHA-256 y QR
 reportlab>=5.1.3,<6
+
+# Pronóstico de demanda (E1a): estadístico y de árboles, sin PyTorch ni LightGBM. HistGradientBoosting viene en
+# scikit-learn, cuya rueda trae su propio libgomp: la imagen no necesita paquetes del sistema.
+statsforecast>=2.1.1,<2.2
+mlforecast>=1.1.0,<1.2
+utilsforecast>=0.2.17,<0.3
+scikit-learn>=1.9.1,<2
+# Festivos de Colombia dentro del paquete, sin Internet. 0.110 pide python-dateutil 4 y Celery 5.7 lo fija en 2.9.
+holidays>=0.109,<0.110

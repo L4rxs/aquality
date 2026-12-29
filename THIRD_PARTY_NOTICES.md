@@ -55,6 +55,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 
 | Paquete | Versión | Licencia | Fuente |
 |---|---|---|---|
+| adagio | 0.2.6 | Apache Software License; Apache-2.0 | http://github.com/fugue-project/adagio |
 | aiohappyeyeballs | 2.7.1 | PSF-2.0; Python Software Foundation License | https://github.com/aio-libs/aiohappyeyeballs |
 | aiohttp | 3.14.5 | Apache-2.0 AND MIT | https://github.com/aio-libs/aiohttp |
 | aiosignal | 1.4.0 | Apache 2.0; Apache Software License | https://github.com/aio-libs/aiosignal |
@@ -64,10 +65,16 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | annotated-types | 0.8.0 | MIT | https://github.com/annotated-types/annotated-types |
 | anyio | 4.16.0 | MIT | https://anyio.readthedocs.io/en/stable/versionhistory.html |
 | attrs | 26.1.0 | MIT | https://www.attrs.org/en/stable/changelog.html |
+| azure-core | 1.41.0 | MIT | https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/core/azure-core |
+| azure-identity | 1.27.1 | MIT | https://github.com/Azure/azure-sdk-for-python |
+| azure-storage-blob | 12.31.1 | MIT License | https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-blob |
 | bcrypt | 5.1.0 | Apache-2.0 | https://github.com/pyca/bcrypt/ |
 | billiard | 4.3.2 | BSD; BSD License | https://github.com/celery/billiard |
+| boto3 | 1.44.19 | Apache-2.0 | https://github.com/boto/boto3 |
+| botocore | 1.44.19 | Apache-2.0 | https://github.com/boto/botocore |
 | celery | 5.7.0 | BSD-3-Clause | https://docs.celeryq.dev/ |
 | certifi | 2026.11.20 | MPL-2.0; Mozilla Public License 2.0 (MPL 2.0) | https://github.com/certifi/python-certifi |
+| cffi | 2.1.1 | MIT-0 | https://cffi.readthedocs.io/en/latest/whatsnew.html |
 | charset-normalizer | 3.5.3 | MIT | https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md |
 | click | 8.5.1 | BSD-3-Clause | https://github.com/pallets/click/ |
 | click-didyoumean | 0.3.1 | MIT; MIT License | https://github.com/click-contrib/click-didyoumean |
@@ -77,18 +84,25 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | colorlog | 6.12.0 | MIT License | https://github.com/borntyping/python-colorlog |
 | contourpy | 1.4.0 | BSD-3-Clause | https://github.com/contourpy/contourpy |
 | coreforecast | 0.0.20 | Apache Software License; Apache-2.0 | https://nixtla.github.io/coreforecast |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography |
 | cycler | 0.12.1 | BSD License; Copyright (c) 2015, matplotlib project | https://matplotlib.org/cycler/ |
 | fastapi | 0.165.1 | MIT | https://github.com/fastapi/fastapi |
 | filelock (desarrollo) | 4.3.2 | MIT | https://github.com/tox-dev/filelock |
 | flower | 2.2.0 | BSD; BSD License | https://github.com/mher/flower |
 | fonttools | 4.69.1 | MIT | http://github.com/fonttools/fonttools |
+| formulaic | 1.2.2 | MIT | https://github.com/matthewwardrop/formulaic |
 | frozenlist | 1.8.0 | Apache-2.0 | https://github.com/aio-libs/frozenlist |
 | fsspec | 2026.9.0 | BSD-3-Clause | https://github.com/fsspec/filesystem_spec |
+| fugue | 0.9.9 | Apache-2.0 | http://github.com/fugue-project/fugue |
 | h11 | 0.16.0 | MIT; MIT License | https://github.com/python-hyper/h11 |
+| holidays | 0.109 | MIT | https://github.com/vacanza/holidays/ |
 | httptools | 0.9.0 | MIT | https://github.com/MagicStack/httptools |
 | humanize | 4.17.0 | MIT | https://github.com/python-humanize/humanize |
 | idna | 3.21 | BSD-3-Clause | https://github.com/kjd/idna |
+| interface_meta | 2.0.1 | MIT | https://github.com/matthewwardrop/interface_meta |
+| isodate | 0.7.2 | BSD-3-Clause | https://github.com/gweis/isodate/ |
 | Jinja2 | 3.1.6 | BSD License | https://github.com/pallets/jinja/ |
+| jmespath | 1.1.0 | MIT; MIT License | https://github.com/jmespath/jmespath.py |
 | joblib | 1.6.0 | BSD-3-Clause | https://joblib.readthedocs.io |
 | jsonschema | 4.26.0 | MIT | https://github.com/python-jsonschema/jsonschema |
 | jsonschema-specifications | 2025.9.1 | MIT | https://github.com/python-jsonschema/jsonschema-specifications |
@@ -99,7 +113,10 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | Mako | 1.4.3 | MIT | https://www.makotemplates.org/ |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | https://github.com/pallets/markupsafe/ |
 | matplotlib | 3.11.2 | License agreement for matplotlib versions 1.3.0 and later | https://matplotlib.org |
+| mlforecast | 1.1.0 | Apache Software License; Apache Software License 2.0 | https://github.com/Nixtla/mlforecast |
 | mpmath | 1.3.0 | BSD; BSD License | http://mpmath.org/ |
+| msal | 1.39.0 | MIT; MIT License | https://github.com/AzureAD/microsoft-authentication-library-for-python |
+| msal-extensions | 1.3.1 | MIT License | https://github.com/AzureAD/microsoft-authentication-extensions-for-python/releases |
 | msgpack | 1.2.4 | Apache-2.0 | https://msgpack.org/ |
 | multidict | 7.2.1 | Apache-2.0 | https://github.com/aio-libs/multidict |
 | narwhals | 2.30.0 | MIT | https://github.com/narwhals-dev/narwhals |
@@ -111,6 +128,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | optuna | 5.1.0 | MIT License | https://optuna.org/ |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
 | pandas | 2.3.3 | BSD 3-Clause License | https://pandas.pydata.org |
+| patsy | 1.0.3 | 2-clause BSD; BSD License | https://github.com/pydata/patsy |
 | pillow | 13.0.0 | MIT-CMU | https://python-pillow.org |
 | prometheus_client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | https://github.com/prometheus/client_python |
 | prompt_toolkit | 3.0.53 | BSD License | https://github.com/prompt-toolkit/python-prompt-toolkit |
@@ -119,6 +137,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | psycopg | 3.3.9 | LGPL-3.0-only | https://psycopg.org/ |
 | psycopg-binary | 3.3.9 | LGPL-3.0-only | https://psycopg.org/ |
 | pyarrow | 26.0.1 | Apache-2.0 | https://arrow.apache.org/ |
+| pycparser | 3.12 | BSD-3-Clause | https://github.com/eliben/pycparser |
 | pydantic | 2.14.4 | MIT | https://github.com/pydantic/pydantic |
 | pydantic-settings | 2.16.4 | MIT | https://github.com/pydantic/pydantic-settings |
 | pydantic_core | 2.50.5 | MIT | https://github.com/pydantic |
@@ -137,6 +156,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | reportlab | 5.1.3 | BSD License; BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | https://www.reportlab.com/ |
 | requests | 2.34.2 | Apache Software License; Apache-2.0 | https://github.com/psf/requests |
 | rpds-py | 2026.9.1 | MIT | https://github.com/crate-py/rpds |
+| s3transfer | 0.19.3 | Apache License 2.0; Apache Software License | https://github.com/boto/s3transfer |
 | safetensors | 0.8.0 | Apache Software License | https://github.com/huggingface/safetensors |
 | scikit-learn | 1.9.1 | BSD-3-Clause | https://scikit-learn.org |
 | scipy | 1.18.1 | BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers. | https://scipy.org/ |
@@ -144,6 +164,8 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | six | 1.17.0 | MIT; MIT License | https://github.com/benjaminp/six |
 | SQLAlchemy | 2.1.9 | MIT | https://www.sqlalchemy.org |
 | starlette | 1.10.0 | BSD-3-Clause | https://github.com/Kludex/starlette |
+| statsforecast | 2.1.1 | Apache Software License; Apache Software License 2.0 | https://github.com/Nixtla/statsforecast/ |
+| statsmodels | 0.15.0 | BSD-3-Clause | https://www.statsmodels.org |
 | structlog | 26.1.0 | MIT OR Apache-2.0 | https://github.com/hynek/structlog/blob/main/CHANGELOG.md |
 | stumpy | 1.14.1 | BSD-3-Clause | https://github.com/stumpy-dev/stumpy |
 | sympy | 1.14.0 | BSD; BSD License | https://sympy.org |
@@ -153,6 +175,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | torchmetrics | 1.9.0 | Apache Software License; Apache-2.0 | https://github.com/Lightning-AI/torchmetrics |
 | tornado | 6.6.2 | Apache Software License; Apache-2.0 | http://www.tornadoweb.org/ |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | https://tqdm.github.io |
+| triad | 1.0.4 | Apache-2.0 | http://github.com/fugue-project/triad |
 | typing-inspection | 0.4.5 | MIT | https://github.com/pydantic/typing-inspection |
 | typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
 | tzdata | 2026.6 | Apache-2.0 | https://github.com/python/tzdata |
@@ -165,6 +188,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | watchfiles | 1.3.0 | MIT; MIT License | https://github.com/samuelcolvin/watchfiles |
 | websockets | 17.4 | BSD-3-Clause | https://github.com/python-websockets/websockets |
 | wntr | 1.5.0 | Revised BSD | https://github.com/USEPA/WNTR |
+| wrapt | 2.5.2 | BSD-2-Clause | https://github.com/GrahamDumpleton/wrapt |
 | yarl | 1.25.1 | Apache-2.0 | https://github.com/aio-libs/yarl |
 
 ## Frontend de la plataforma (`frontend/aquality-web`, producción)
