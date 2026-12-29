@@ -123,7 +123,7 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
           </span>
         </div>
         <div className="mt-0.5 text-right text-[13px] text-fg-muted">
-          {data.ai.ai_without_data ? "Sin pronósticos evaluados todavía" : "MAPE de N-HiTS, últimos 7 días"}
+          {data.ai.ai_without_data ? "Sin pronósticos evaluados todavía" : "Error medio (WAPE) en la validación"}
         </div>
       </div>
     </section>

@@ -6,4 +6,4 @@ Contenedores y slices de Zustand para la gestión de estado global reactiva y li
 ## Stores Planeados
 - `mapStore.ts`: Estado del mapa (selección de activos, capas activas, coordenadas del cursor).
 - `scadaStore.ts`: Estados transitorios de dispositivos virtuales operados en el modelo.
-- `forecastStore.ts`: Selección y cacheo local de series de tiempo e inferencias de N-HiTS.
+- `forecastStore.ts`: Selección y cacheo local de series de tiempo e pronósticos.

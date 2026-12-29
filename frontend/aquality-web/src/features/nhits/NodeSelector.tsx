@@ -84,7 +84,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         duration: 1600,
       });
 
-      // 2. Highlight the node with a neon blue HTML marker (temporary N-HiTS pulse - 4s)
+      // 2. Highlight the node with a neon blue HTML marker (temporary pulse - 4s)
       const pulseContainer = document.createElement("div");
       pulseContainer.className = "relative w-10 h-10 flex items-center justify-center pointer-events-none";
 
