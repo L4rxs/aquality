@@ -388,7 +388,9 @@ def _beat_tasks() -> list[str]:
 def without_leftovers(monkeypatch):
     """The scheduled tasks calculate for real: what they add is deleted, or other tests find data they do not expect.
 
-    The simulation of each network runs here and not in the worker, which would write after the clean-up.
+    The simulation of each network runs here and not in the worker, which would write after the clean-up. It also
+    replaces what was there: it deactivates the previous alerts and overwrites the results of the same hours. Both
+    come back at the end; if they do not, the tests that read the current pressure alerts depend on the order.
     """
     from api.tasks.simulation_tasks import simulate_network_task
 
@@ -401,10 +403,25 @@ def without_leftovers(monkeypatch):
     tables = ("alerts", "quality_results", "water_balance", "simulations")
     with owner_session() as db:
         last = {t: db.execute(text(f"SELECT coalesce(max(id), 0) FROM {t}")).scalar() for t in tables}
-    yield
-    with owner_session() as db:
-        for table in tables:
-            db.execute(text(f"DELETE FROM {table} WHERE id > :i"), {"i": last[table]})
+        active = list(db.execute(text("SELECT id FROM alerts WHERE is_active")).scalars())
+        db.execute(text("DROP TABLE IF EXISTS results_before"))  # of a run that was interrupted
+        db.execute(text("CREATE UNLOGGED TABLE results_before AS SELECT * FROM simulation_results"))
+    try:
+        yield
+    finally:
+        with owner_session() as db:
+            for table in tables:  # deleting a simulation also deletes its results
+                db.execute(text(f"DELETE FROM {table} WHERE id > :i"), {"i": last[table]})
+            db.execute(
+                text("UPDATE alerts SET is_active = TRUE WHERE id = ANY(:ids) AND NOT is_active"), {"ids": active}
+            )
+            db.execute(
+                text("""
+                INSERT INTO simulation_results SELECT * FROM results_before
+                ON CONFLICT (network_id, node_id, "timestamp") DO NOTHING
+            """)
+            )
+            db.execute(text("DROP TABLE results_before"))
 
 
 @pytest.mark.parametrize("name", _beat_tasks())
