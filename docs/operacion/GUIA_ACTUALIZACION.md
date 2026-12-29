@@ -4,14 +4,15 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1, 11.3, 12.1 y 12.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10, 11 y 12, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10, 11 y 12, en una sola actualización |
-| E0a | Secciones 8, 9, 10, 11 y 12, en una sola actualización |
-| E0b | Secciones 9, 10, 11 y 12, en una sola actualización |
-| E0c | Secciones 10, 11 y 12, en una sola actualización |
-| E0c2 o E0e | Secciones 11 y 12, en una sola actualización |
-| E1a | Sección 12 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1, 11.3, 12.1, 12.3, 13.1 y 13.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10, 11, 12 y 13, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10, 11, 12 y 13, en una sola actualización |
+| E0a | Secciones 8, 9, 10, 11, 12 y 13, en una sola actualización |
+| E0b | Secciones 9, 10, 11, 12 y 13, en una sola actualización |
+| E0c | Secciones 10, 11, 12 y 13, en una sola actualización |
+| E0c2 o E0e | Secciones 11, 12 y 13, en una sola actualización |
+| E1a | Secciones 12 y 13, en una sola actualización |
+| E1b | Sección 13 |
 
 **Antes de actualizar el código, agregue al `.env` las claves que falten:** `APP_DB_PASSWORD` en cualquier versión anterior
 a E0c2 (sección 10.2, paso 2), `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2) y `REDIS_PASSWORD` si es
@@ -661,7 +662,7 @@ puede quedarse en el `.env`.
   esa alerta deja de evaluarse.**
 - **Seis reglas nuevas, pendientes de revisión del ingeniero:** `CUSUM_K`, `CUSUM_H`, `CUSUM_H_RESIDUO`, `MNF_VENTANA`,
   `MNF_HORAS_MIN` y `DESVIACION_TELEMETRIA_PCT`. También cuentan para la compuerta del piloto, que pide todas las reglas avaladas.
-- **No hay pantallas nuevas** (llegan en E1c), ni claves nuevas en el `.env`, ni librerías nuevas.
+- **No hay pantallas nuevas** (llegan en E1c2), ni claves nuevas en el `.env`, ni librerías nuevas.
 - **Migración:** `0027_leak_detection`. Crea la tabla `night_flows`, agrega tres columnas a `anomaly_detections` y admite el
   origen y los tipos nuevos en `alerts`. No cambia ninguna alerta ni detección anterior.
 
@@ -715,3 +716,75 @@ git checkout <versión anterior> && $DC build && $DC up -d
 reglas, con los valores que haya cambiado el ingeniero. Las órdenes de campo se conservan, pero sin el enlace a esas alertas. La
 telemetría, las simulaciones y las demás alertas no se tocan, y la alerta del 15 % vuelve a estar en el código. Si quiere
 conservar algo de esto, haga antes un respaldo.
+
+## 13. Actualizar a E1c
+
+### 13.1 Qué cambia y qué no
+
+- **En «Calibración del modelo» hay un botón nuevo, «Calibrar la rugosidad».** Aparece al abrir una calibración de demanda
+  terminada, para los roles admin e ingeniero. Crea **otra** calibración; la de demanda no cambia.
+- **La pantalla ahora dice que la calibración de demanda solo escala demandas:** nunca tocó la rugosidad de las tuberías.
+- **Nada corre solo.** Si nadie usa el botón, no pasa nada.
+- **El modelo activo no cambia al calibrar.** Solo cambia cuando un ingeniero aprueba el candidato con su contraseña, como antes.
+- **Se juzga con mediciones reservadas.** Los puntos medidos se separan: dos tercios para ajustar y un tercio para comprobar. Un
+  candidato que no mejora lo suficiente en los reservados se guarda y se muestra, pero no se puede aprobar.
+- **Pide al menos 9 puntos con presión medida en los últimos 30 días.** Con menos, no calibra y dice cuántos hay. Varias lecturas
+  en el mismo punto cuentan como un solo punto. Las lecturas de ensayo no cuentan.
+- **Tres reglas nuevas, pendientes de revisión del ingeniero:** `RUGOSIDAD_FACTOR` (0,5 a 1,3), `RUGOSIDAD_C_HW` (40 a 150) y
+  `RUIDO_MANOMETRO` (0,5 mca). También cuentan para la compuerta del piloto, que pide todas las reglas avaladas.
+- **En el mapa, el panel de una tubería** muestra «Roturas históricas» solo si hay alguna registrada, y ya no tiene «Presión
+  promedio», que nunca tuvo un dato detrás.
+- **No hay claves nuevas en el `.env` ni librerías nuevas.**
+- **Migración:** `0028_roughness_calibration`. Agrega cinco columnas a `calibrations` y crea `calibration_roughness_groups`. Las
+  calibraciones que ya existen quedan marcadas como de demanda, sin otro cambio.
+
+### 13.2 Pasos
+
+Los mismos de la sección 11.2: respaldo, código e imágenes nuevas, detener lo que usa la base, arrancar y humo. La plataforma
+se detiene unos minutos. No hay que vaciar las colas.
+
+### 13.3 Comprobar
+
+```bash
+# Debe decir 0028_roughness_calibration
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# Deben salir tres reglas activas
+$DC exec postgres psql -U aquality_app -d aquality -c "SELECT code, min_value, max_value, unit, is_active
+  FROM audit_rules WHERE code LIKE 'RUGOSIDAD%' OR code = 'RUIDO_MANOMETRO'"
+# Todas las calibraciones anteriores deben salir como «demanda»
+$DC exec postgres psql -U aquality_app -d aquality -c "SELECT type, count(*) FROM calibrations GROUP BY type"
+```
+
+En la pantalla, abra una calibración de demanda: debe aparecer «Rugosidad de las tuberías», con el botón o con el motivo por el
+que no se puede usar.
+
+### 13.4 Usarla
+
+1. **Pídale al ingeniero que revise las tres reglas antes de la primera vez.** La más importante es `RUIDO_MANOMETRO`: debe ser la
+   de los equipos que se usan. Un valor muy bajo calibra ruido; uno muy alto no deja calibrar nada.
+2. Calibre primero la demanda. Si el modelo activo cambia después, hay que volver a calibrarla.
+3. Mida en puntos repartidos por la red y con caudal alto. Con consumo normal, muchas tuberías casi no pierden presión y su
+   rugosidad no se puede conocer: esos grupos salen «No identificable» y no se cambian.
+4. Un factor marcado con ▲ quedó en el límite. **No lo tome como rugosidad:** revise antes si hay una válvula cerrada, un diámetro
+   mal escrito o un manómetro dañado.
+5. La búsqueda usa hasta unos 7 minutos. Si se le acaba el tiempo, usa lo mejor que encontró y lo avisa. Solo puede haber una en
+   curso por red.
+
+Cuánto se puede confiar en el resultado, con cifras: [informe de E1c](../verificaciones/2026-12-29-e1c-rugosidad.md).
+
+### 13.5 Volver a la versión anterior
+
+**Antes, mire si el modelo activo viene de una calibración de rugosidad** (en «Versiones del modelo activo»). Volver atrás **no**
+cambia el modelo activo: si quiere también el modelo anterior, restaure el respaldo que hizo antes de actualizar.
+
+Primero la migración, con el código nuevo todavía instalado, y después el código.
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0027_leak_detection
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden** las calibraciones de rugosidad, aprobadas o no, con sus grupos y errores, y las tres reglas, con los valores que
+haya cambiado el ingeniero. Las calibraciones de demanda se conservan. Los archivos de los candidatos quedan en el almacén, sin
+uso. Si quiere conservar algo de esto, haga antes un respaldo.

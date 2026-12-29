@@ -66,7 +66,7 @@ El costo es esperar ocho semanas, en vez de cuatro, para la primera evaluación.
 | El caudal solo se compara con el modelo en las fuentes | El modelo no guarda el caudal por hora de los demás puntos. Esos sensores sí tienen caudal nocturno |
 | La diferencia con el modelo empieza de nuevo cuando cambia el modelo | Un modelo nuevo la mueve sin que haya fuga |
 | Las evaluaciones guardan la versión de cada regla | Se puede explicar una alerta aunque la regla cambie después |
-| Las alertas nuevas no suman en los avisos del menú | Todavía no tienen pantalla (E1c). Se ven en el centro de alertas, el mapa y la planeación de visitas |
+| Las alertas nuevas no suman en los avisos del menú | Todavía no tienen pantalla (E1c2). Se ven en el centro de alertas, el mapa y la planeación de visitas |
 
 ## Resultados
 
