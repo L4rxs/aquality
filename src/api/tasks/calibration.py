@@ -22,14 +22,17 @@ import io
 import logging
 import os
 import tempfile
+from functools import partial
 
 import pandas as pd
 from celery import shared_task
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core import rls
 from api.core.database import task_session
 from api.services import documents
+from api.services.analytics import roughness_runs
 from api.services.model_versions import ModelStore, PromotionConflict, model_key
 from api.services.storage import storage
 from api.tasks.active_model import active_path
@@ -241,6 +244,14 @@ def run_calibration_pipeline(
                 )
                 db.commit()
             return {"estado": "error", "calibracion_id": calibration_id, "mensaje": str(exc)}
+
+
+@shared_task(name="api.tasks.calibration.run_roughness_pipeline", bind=True)
+def run_roughness_pipeline(self, calibration_id: int) -> dict:
+    """E1c: roughness by groups on a demand candidate, only in the context of the organization that owns it."""
+    if rls.current_organization() is None:
+        raise PermissionError("La calibración de rugosidad solo corre en el contexto de su organización")
+    return roughness_runs.run(calibration_id, partial(report, self))
 
 
 # ─── Funciones auxiliares ─────────────────────────────────────────────────────
@@ -702,7 +713,8 @@ def approve_calibration(
             SELECT c.id, c.status, c.candidate_inp_file, c.inp_base_sha256,
                    m.code, m.id,
                    c.mae_before, c.mae_after, c.validated_pairs,
-                   c.candidate_sha256
+                   c.candidate_sha256, c.type, c.holdout_mae, c.holdout_pairs,
+                   (c.evaluation #>> '{errors,active,holdout}')::float8
             FROM calibrations c JOIN networks m ON m.id = c.network_id
             WHERE c.id = :id
         """),
@@ -710,7 +722,10 @@ def approve_calibration(
     ).fetchone()
     if not row:
         raise ApprovalError(f"Calibración {calibration_id} no encontrada", 404)
-    _, status, candidate, base_sha, code, network_id, mae_before, mae_after, pairs, candidate_sha = row
+    _, status, candidate, base_sha, code, network_id, mae_before, mae_after, pairs, candidate_sha = row[:10]
+    calibration_type, holdout_mae, holdout_pairs, active_holdout_mae = row[10:]
+    if calibration_type == roughness_runs.ROUGHNESS:  # E1c: judged with the holdout, never with what was adjusted
+        mae_before, mae_after, pairs = active_holdout_mae, holdout_mae, holdout_pairs
 
     if status not in APPROVABLE_STATUSES:
         raise ApprovalError(f"La calibración está en estado '{status}' y no se puede aprobar", 409)
@@ -746,6 +761,7 @@ def approve_calibration(
             approved_by=user_id,
             calibration_id=calibration_id,
             metrics={
+                "tipo": calibration_type,
                 "mae_antes": float(mae_before) if mae_before is not None else None,
                 "mae_despues": float(mae_after) if mae_after is not None else None,
                 "pares_validados": pairs,
@@ -793,13 +809,16 @@ def approve_calibration(
     }
 
 
-def _get_pressure_measurements(db: Session, network_id: int, day_count: int = 30) -> dict[tuple[str, int], float]:
+def _get_pressure_measurements(
+    db: Session, network_id: int, day_count: int = 30, *, only_measured: bool = False
+) -> dict[tuple[str, int], float]:
     """
     MEASURED pressures (telemetry/field) averaged by (node, hour of the local day).
 
     Sources: telemetry_averages (aggregated 'valido' readings) and field_measurements (spot pressure
     gauge and data logger, week 2). simulation_results used to be used, that is, the model was
-    validated against its own output (audit R2).
+    validated against its own output (audit R2). ``only_measured`` leaves out the readings seeded for tests
+    (``samples = -1``): the roughness calibration (E1c) uses it.
 
     Returns:
         {(node_id, hour 0-23): pressure in mwc}. {} if there are no measurements.
@@ -816,6 +835,7 @@ def _get_pressure_measurements(db: Session, network_id: int, day_count: int = 30
                 WHERE network_id = :mun_id
                   AND sensor_type = 'presion'
                   AND window_start > NOW() - make_interval(days => :days)
+                  AND (NOT :only_measured OR (COALESCE(samples, 1) >= 0 AND mean_value <> 'NaN'))
                 UNION ALL
                 -- Semana 2: lecturas de manómetro y data-logger
                 SELECT node_id,
@@ -828,6 +848,6 @@ def _get_pressure_measurements(db: Session, network_id: int, day_count: int = 30
             GROUP BY node_id, hour
             """
         ),
-        {"mun_id": network_id, "days": day_count},
+        {"mun_id": network_id, "days": day_count, "only_measured": only_measured},
     ).fetchall()
     return {(str(r[0]), int(r[1])): float(r[2]) for r in rows if r[2] is not None}

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""E1a and E1b: no series of an organization enters the fit, the detection, the reads or the tasks of another.
+"""E1a, E1b and E1c: no series of an organization enters the fit, the detection, the reads or the tasks of another.
 
 Organizations A and B have a sensor **with the same id** and SYNTHETIC flow of very different size
 (tests/forecast_data.py), so any mix shows in the numbers.
@@ -20,15 +20,16 @@ from api.core.database import SessionLocal, task_session
 from api.core.errors import DomainError
 from api.core.security import hash_password
 from api.services import ai_telemetry
-from api.services.analytics import detection, forecast
+from api.services.analytics import detection, forecast, roughness_runs
 from api.services.analytics.cusum import BASELINE_DAYS
-from api.tasks import analytics_tasks
+from api.tasks import analytics_tasks, calibration
 from core.celery_app import celery_app
 from core.config import settings
 from tests.auth_util import token_for
 from tests.detection_data import detection_network, local_midnight, save_measured, save_simulated, synthetic_hours
 from tests.forecast_data import save_flow, synthetic_flow, synthetic_network
 from tests.owner_db import owner_session, owner_sql
+from tests.roughness_data import TRUTH, calibrated_network, measure, save_pressures
 
 SENSOR = "SYN-IGUAL"
 FORECAST = "/api/v1/analytics/forecast"
@@ -383,3 +384,120 @@ def test_the_schedule_sends_each_detection_in_its_organization(orgs, leaks, enab
     finally:
         with owner_session() as db:
             db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": [t for _, t in sent.values()]})
+
+
+# ─── E1c: roughness ─────────────────────────────────────────────────────────
+
+CALIBRATIONS = "/api/v1/calibrations"
+
+
+@pytest.fixture
+def rough(orgs, isolated_storage, tmp_path, monkeypatch):
+    """The two organizations with the same points; only the real pipes of B have another roughness."""
+    monkeypatch.setattr(calibration, "CALIBRATION_WORK_DIR", str(tmp_path / "trabajo"))
+    sent = []
+    monkeypatch.setattr(
+        celery_app, "send_task", lambda name, args=None, kwargs=None, task_id=None, **_: sent.append((kwargs, task_id))
+    )
+    with calibrated_network("sintetico_e1c_ra") as a, calibrated_network("sintetico_e1c_rb", orgs.b) as b:
+        save_pressures(a[0], measure(tmp_path, 1, factors={}))
+        save_pressures(b[0], measure(tmp_path, 1, factors=TRUTH))
+        yield SimpleNamespace(net_a=a[0], base_a=a[1], net_b=b[0], base_b=b[1], sent=sent)
+
+
+def _request_both(client, orgs, rough) -> tuple[int, int]:
+    ids = []
+    for token, base in ((orgs.token_a, rough.base_a), (orgs.token_b, rough.base_b)):
+        r = client.post(f"{CALIBRATIONS}/{base}/roughness", headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 202, r.text
+        ids.append(r.json()["calibration_id"])
+    return ids[0], ids[1]
+
+
+def _run(kwargs, task_id, organization: int):
+    with rls.context(rls.CLOSED):
+        return calibration.run_roughness_pipeline.apply(
+            kwargs=kwargs, task_id=task_id, headers=rls.for_organization(organization).headers()
+        )
+
+
+def test_each_roughness_calibration_only_sees_its_own_measurements(client, orgs, rough):
+    new_a, new_b = _request_both(client, orgs, rough)
+    results = [_run(*sent, org).result for sent, org in zip(rough.sent, (orgs.a, orgs.b), strict=True)]
+    # A has nothing to correct, B does: with any mix both would come out the same
+    assert [r["estado"] for r in results] == ["pechoso", "pendiente_aprobacion"], results
+
+    for token, own, other, other_base in (
+        (orgs.token_a, new_a, new_b, rough.base_b),
+        (orgs.token_b, new_b, new_a, rough.base_a),
+    ):
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.get(f"{CALIBRATIONS}/{own}/groups", headers=headers).status_code == 200
+        assert client.get(f"{CALIBRATIONS}/{other}/groups", headers=headers).status_code == 404
+        assert client.get(f"{CALIBRATIONS}/history/{other}", headers=headers).status_code == 404
+        assert client.post(f"{CALIBRATIONS}/{other_base}/roughness", headers=headers).status_code == 404
+
+    query = text("SELECT DISTINCT network_id FROM calibration_roughness_groups WHERE network_id IN (:a, :b)")
+    for context, expected in (
+        (rls.for_organization(orgs.a), {rough.net_a}),
+        (rls.for_organization(orgs.b), {rough.net_b}),
+        (rls.CLOSED, set()),
+        (rls.SYSTEM, {rough.net_a, rough.net_b}),
+    ):
+        with rls.context(context), SessionLocal() as db:
+            assert set(db.execute(query, {"a": rough.net_a, "b": rough.net_b}).scalars()) == expected, context
+
+
+def test_a_roughness_task_of_one_does_not_touch_the_other(client, orgs, rough):
+    _, new_b = _request_both(client, orgs, rough)
+    outcome = _run(rough.sent[1][0], None, orgs.a)
+    assert outcome.failed() and str(outcome.result) == f"Calibración de rugosidad no encontrada ({new_b})"
+    with SessionLocal() as db:
+        status = db.execute(text("SELECT status FROM calibrations WHERE id = :i"), {"i": new_b}).scalar_one()
+        assert status == "ejecutando"
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM calibration_roughness_groups WHERE calibration_id = :i"), {"i": new_b}
+            ).scalar_one()
+            == 0
+        )
+
+
+@pytest.mark.parametrize("context", [rls.SYSTEM, rls.CLOSED])
+def test_a_roughness_calibration_does_not_run_without_an_organization(context):
+    with rls.context(context), pytest.raises(PermissionError, match="contexto de su organización"):
+        calibration.run_roughness_pipeline(1)
+
+
+def test_the_groups_and_the_base_of_the_other_cannot_be_used(client, orgs, rough):
+    new_a, new_b = _request_both(client, orgs, rough)
+    group = text("""
+        INSERT INTO calibration_roughness_groups (calibration_id, network_id, name, min_diameter_mm, max_diameter_mm,
+               pipe_count, length_m, min_factor, max_factor, factor, is_identifiable, is_at_limit, note)
+        VALUES (:c, :r, 'X', 100, 100, 1, 1, 0.5, 1.3, 1, FALSE, FALSE, 'SINTETICO')
+    """)
+    own = rls.for_organization(orgs.a)
+    with rls.context(own), SessionLocal() as db, pytest.raises(DBAPIError, match="row-level security"):
+        db.execute(group, {"c": new_b, "r": rough.net_b})
+    base = text("""
+        INSERT INTO calibrations (network_id, period_month, period_year, status, type, base_calibration_id)
+        VALUES (:r, 4, 2026, 'error', 'rugosidad', :b)
+    """)
+    # The keys carry the network, so not even the system mode can cross them
+    for context in (own, rls.SYSTEM):
+        with rls.context(context), SessionLocal() as db:
+            with pytest.raises(DBAPIError, match="fk_roughness_groups_calibration"):
+                db.execute(group, {"c": new_b, "r": rough.net_a})
+        with rls.context(context), SessionLocal() as db, pytest.raises(DBAPIError, match="fk_calibrations_base"):
+            db.execute(base, {"r": rough.net_a, "b": rough.base_b})
+    with rls.context(own), SessionLocal() as db:
+        db.execute(group, {"c": new_a, "r": rough.net_a})
+        for change in (
+            "UPDATE calibration_roughness_groups SET factor = 1",
+            "DELETE FROM calibration_roughness_groups",
+        ):
+            with pytest.raises(DBAPIError, match="permission denied"), db.begin_nested():
+                db.execute(text(change))
+        with pytest.raises(DomainError):
+            roughness_runs.groups_of(db, new_b)
+        db.rollback()

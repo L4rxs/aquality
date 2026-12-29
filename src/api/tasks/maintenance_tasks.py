@@ -125,13 +125,16 @@ def clean(now: datetime | None = None, scope: dict[str, Iterable] | None = None)
                 {"ids": list(projects)},
             )
 
-        # 3. expired running calibrations
+        # 3. expired running calibrations. One whose task is still open follows the limit of its own task (step 1): a
+        #    roughness calibration (E1c) may take twice as long as a demand one, and wait in the queue
         count_value["calibraciones"] += conn.execute(
             text(f"""
             UPDATE calibrations SET status = 'error', completed_at = NOW()
              WHERE status = 'ejecutando'
                AND (:todo OR id = ANY(CAST(:ids_cal AS int[])))
                AND created_at < {clock} - make_interval(secs => :s)
+               AND NOT EXISTS (SELECT 1 FROM async_tasks a WHERE a.id = calibrations.task_id
+                                  AND a.status IN ('PENDIENTE', 'PENDING', 'IN_PROGRESS'))
         """),
             {**params, "s": 2 * calibration_limit},
         ).rowcount

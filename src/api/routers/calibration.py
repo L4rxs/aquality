@@ -5,6 +5,8 @@ REST router of the automatic calibration pipeline (Phase 3A).
 POST /api/v1/calibrations/upload          → receives the billing CSV and starts the pipeline
 GET  /api/v1/calibrations/history       → lists earlier calibrations (paginated)
 GET  /api/v1/calibrations/history/{id}  → full detail of a calibration
+POST /api/v1/calibrations/{id}/roughness → calibrates the roughness on that demand calibration (E1c)
+GET  /api/v1/calibrations/{id}/groups   → groups and errors of a roughness calibration (E1c)
 
 Required CSV format (UTF-8, comma separated):
     conexion_id, period_month, period_year, consumo_m3 [, latitud, longitud]
@@ -24,8 +26,9 @@ from api.core.errors import DomainError
 from api.core.security import require_role
 from api.core.stored_json import to_api
 from api.deps import get_db
-from api.schemas.calibration import ApproveRequest
+from api.schemas.calibration import ApproveRequest, RoughnessGroups, RoughnessRequested
 from api.services import calibration as svc
+from api.services.analytics import roughness_runs
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +159,51 @@ def model_versions(
     `calibrations` aprobadas: una carga manual del `.inp` no aparece aquí.
     """
     return svc.versions(db, network_id)
+
+
+@router.post(
+    "/{calibration_id}/roughness",
+    status_code=202,
+    response_model=RoughnessRequested,
+    summary="Calibrar la rugosidad sobre una calibración de demanda",
+)
+def calibrate_roughness(
+    calibration_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+) -> dict[str, Any]:
+    """
+    Crea otra calibración que ajusta la rugosidad por grupos de tuberías a partir de una de demanda terminada.
+
+    El modelo activo no cambia: queda un candidato que se aprueba igual que los demás, y solo si mejora en las
+    mediciones que no se usaron para ajustar.
+
+    - 404 si la calibración no existe.
+    - 409 si no es de demanda, no terminó, no dejó candidato o el modelo activo cambió desde entonces; también
+      si la red ya tiene una de rugosidad en curso.
+
+    **Roles:** `admin`, `ingeniero`
+    """
+    return roughness_runs.request_run(db, calibration_id, current_user["id"])
+
+
+@router.get(
+    "/{calibration_id}/groups",
+    response_model=RoughnessGroups,
+    summary="Grupos de una calibración de rugosidad",
+)
+def roughness_groups(
+    calibration_id: int,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role(READ_ROLES)),
+) -> dict[str, Any]:
+    """
+    Factor de cada grupo de tuberías y error del modelo activo, del candidato de demanda y del de rugosidad, en
+    las mediciones de ajuste y en las reservadas. Se muestra igual cuando el candidato no mejora.
+
+    **Roles:** `admin`, `gerencia`, `ingeniero`
+    """
+    return roughness_runs.groups_of(db, calibration_id)
 
 
 @router.post(

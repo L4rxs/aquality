@@ -28,6 +28,8 @@ import numpy as np
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from epanet.toolkit_network import ToolkitNetwork
+
 logger = logging.getLogger(__name__)
 
 LEVELS = {
@@ -88,7 +90,8 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                 LEFT JOIN LATERAL (
                     SELECT c.id AS cal_id
                     FROM adjusted_nodes na
-                    JOIN calibrations c ON c.id = na.calibration_id
+                    -- E1c: una de rugosidad conserva las demandas de la calibración de la que parte
+                    JOIN calibrations c ON na.calibration_id = COALESCE(c.base_calibration_id, c.id)
                     WHERE c.network_id = n.network_id AND na.node_id = n.id
                       AND c.status = 'aprobado'
                       -- F11: N2 solo si la calibración produjo la versión activa del modelo
@@ -193,7 +196,6 @@ MC_BUDGET_S = float(os.getenv("CONFIANZA_PRESUPUESTO_S", "200"))
 MC_SAMPLES_MIN = 10
 # Version of the method: part of the fingerprint; if it changes, the band is recomputed.
 MC_VERSION = "f24d-toolkit-1"
-PSI_TO_MWC = 0.703070
 
 
 def band_fingerprint(inp_path: str, levels: dict[str, int], samples: int, seed: int, target_hour: int | None) -> str:
@@ -214,72 +216,6 @@ def band_fingerprint(inp_path: str, levels: dict[str, int], samples: int, seed: 
         json.dumps([MC_VERSION, samples, seed, target_hour, MC_C_VARIATION, variation], separators=(",", ":")).encode()
     )
     return h.hexdigest()
-
-
-class _ToolkitNetwork:
-    """The network opened only once in the EPANET 2.2 toolkit (F24d, D-M2b-4).
-
-    Before, each sample wrote the .inp, ran EPANET as a whole simulation process and read the
-    complete binary with pandas (40 % of the time was writing and reading). Here each sample
-    changes the roughness and the demand in memory and advances the hydraulics only up to the
-    reference hour.
-    """
-
-    def __init__(self, inp_path: str, directory: str) -> None:
-        from wntr.epanet import toolkit
-        from wntr.epanet.util import EN
-
-        self.EN = EN
-        self.en = toolkit.ENepanet(version=2.2)
-        self.en.ENopen(inp_path, os.path.join(directory, "mc.rpt"), os.path.join(directory, "mc.bin"))
-        # Units of the file: with flows in US units the pressure comes out in psi
-        self.pressure_factor = PSI_TO_MWC if self.en.ENgetflowunits() <= 4 else 1.0
-        self.en.ENopenH()
-
-    def junction_indices(self, names: list[str]) -> list[int]:
-        return [self.en.ENgetnodeindex(n) for n in names]
-
-    def pipe_indices(self, names: list[str]) -> list[int]:
-        return [self.en.ENgetlinkindex(n) for n in names]
-
-    def roughness(self, i: int) -> float:
-        return float(self.en.ENgetlinkvalue(i, self.EN.ROUGHNESS))
-
-    def set_roughness(self, i: int, v: float) -> None:
-        self.en.ENsetlinkvalue(i, self.EN.ROUGHNESS, v)
-
-    def demand(self, i: int) -> float:
-        return float(self.en.ENgetnodevalue(i, self.EN.BASEDEMAND))
-
-    def set_demand(self, i: int, v: float) -> None:
-        self.en.ENsetnodevalue(i, self.EN.BASEDEMAND, v)
-
-    def run_block(self, junctions: list[int], until_s: int, hourly: bool = False) -> dict[int, np.ndarray]:
-        """Hydraulics from 0 to ``until_s``; pressures (mwc) at that time or at each whole hour."""
-        en, EN = self.en, self.EN
-        en.ENinitH(0)
-        en.errcodelist = []
-        output: dict[int, np.ndarray] = {}
-        while True:
-            t = en.ENrunH()
-            if t > until_s:
-                break
-            if (hourly and t % 3600 == 0) or t == until_s:
-                output[t] = (
-                    np.fromiter(
-                        (en.ENgetnodevalue(i, EN.PRESSURE) for i in junctions), dtype=float, count=len(junctions)
-                    )
-                    * self.pressure_factor
-                )
-            if t >= until_s or en.ENnextH() <= 0:
-                break
-        return output
-
-    def close(self) -> None:
-        try:
-            self.en.ENcloseH()
-        finally:
-            self.en.ENclose()
 
 
 def compute_montecarlo_band(
@@ -326,7 +262,7 @@ def compute_montecarlo_band(
         stages["lectura"] = round(time.perf_counter() - t0, 3)
         # EPANET's warnings (negative pressures) appear at every step: they are not repeated here
         toolkit_log.setLevel(logging.ERROR)
-        network = _ToolkitNetwork(path, d)
+        network = ToolkitNetwork(path, d)
         try:
             t = time.perf_counter()
             ix_nodes = network.junction_indices(nodes)

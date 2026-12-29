@@ -245,9 +245,14 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
         SELECT r.name, latest.mae_before, latest.mae_after,
                COUNT(*) OVER () AS total
           FROM (
-            SELECT DISTINCT ON (network_id) network_id, status, approved_at, mae_before, mae_after
+            -- E1c: la de rugosidad se juzga con las mediciones reservadas, y si no dejó un candidato que sirva
+            -- no tapa la de demanda
+            SELECT DISTINCT ON (network_id) network_id, status, approved_at,
+                   COALESCE((evaluation #>> '{errors,active,holdout}')::float8, mae_before) AS mae_before,
+                   COALESCE(holdout_mae, mae_after) AS mae_after
               FROM calibrations
              WHERE (CAST(:network AS integer) IS NULL OR network_id = :network)
+               AND (type = 'demanda' OR status IN ('pendiente_aprobacion', 'aprobado'))
              ORDER BY network_id, id DESC
         ) latest JOIN networks r ON r.id = latest.network_id
         WHERE latest.status = 'pendiente_aprobacion' AND latest.approved_at IS NULL

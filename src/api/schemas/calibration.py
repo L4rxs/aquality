@@ -52,3 +52,55 @@ class ApproveRequest(BaseModel):
             "Si llega, debe ser exactamente la de `confirmation_phrase` del detalle."
         ),
     )
+
+
+class RoughnessRequested(BaseModel):
+    task_id: str
+    calibration_id: int = Field(..., description="Calibración nueva; la de demanda no cambia")
+    message: str
+
+
+class RoughnessErrors(BaseModel):
+    """Error absoluto medio de presión de los tres modelos, contra las mismas mediciones."""
+
+    points: int = Field(..., description="Puntos de medición de este lado")
+    pairs: int | None = Field(None, description="Pares de punto y hora del día")
+    active_mae_mwc: float = Field(..., description="Modelo activo, en mca")
+    demand_mae_mwc: float = Field(..., description="Candidato de demanda del que parte, en mca")
+    roughness_mae_mwc: float = Field(..., description="Candidato de rugosidad, en mca")
+
+
+class RoughnessGroup(BaseModel):
+    """Tuberías que comparten un factor de rugosidad."""
+
+    name: str
+    material: str | None = Field(
+        None, description="Nulo si la tubería no tiene material o año: solo cuenta el diámetro"
+    )
+    decade: int | None = None
+    min_diameter_mm: float
+    max_diameter_mm: float
+    pipe_count: int
+    length_m: float
+    min_factor: float
+    max_factor: float
+    factor: float = Field(..., description="Multiplica la C de Hazen-Williams; 1 si el grupo no es identificable")
+    sensitivity_mwc: float | None = Field(None, description="Cambio de presión si la C baja 10 %, en mca")
+    is_identifiable: bool = Field(..., description="Falso: no se calibró, porque estas mediciones no lo permiten")
+    is_at_limit: bool
+    note: str | None = None
+
+
+class RoughnessGroups(BaseModel):
+    calibration_id: int
+    base_calibration_id: int
+    status: str
+    message: str | None = None
+    warning: str | None = None
+    fit: RoughnessErrors | None = Field(None, description="Mediciones con las que se ajustó; no deciden")
+    holdout: RoughnessErrors | None = Field(None, description="Mediciones reservadas: con estas se juzga")
+    holdout_points: list[str]
+    seed: int | None = Field(None, description="Semilla de la separación entre ajuste y reservadas")
+    noise_mwc: float | None = Field(None, description="Ruido del manómetro usado, en mca")
+    required_improvement_mwc: float | None = Field(None, description="Mejora mínima para poder aprobar, en mca")
+    groups: list[RoughnessGroup]
