@@ -22,6 +22,8 @@ export const TIMEOUTS_MS = {
   shutdown: 7 * 60_000,
   contingency: 7 * 60_000,
   calibration: 11 * 60_000,
+  // E1c: 600 s of the task, plus the wait in the queue
+  roughness: 21 * 60_000,
   audit: 65 * 60_000,
   report: 11 * 60_000,
   visit: 7 * 60_000,

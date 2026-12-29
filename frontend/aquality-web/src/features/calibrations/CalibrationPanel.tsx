@@ -18,6 +18,7 @@ import {
   useCalibrationTask,
   useModelVersions,
 } from "@/hooks/useCalibrations";
+import { RoughnessProgress, RoughnessRequest, RoughnessResult } from "./RoughnessSection";
 import { can, useCurrentUser } from "@/hooks/useCurrentUser";
 import { describeApiError } from "@/lib/api/errors";
 import ErrorWithRetry from "@/components/ErrorWithRetry";
@@ -109,7 +110,8 @@ function NewCalibration({ networkId, onFinished }: { networkId: number; onFinish
       <form onSubmit={send} className="flex flex-col gap-2">
         <p className="text-[13px] text-fg-muted">
           CSV de facturación (UTF-8, separador coma): <span className="font-mono">conexion_id, periodo_mes, periodo_ano,
-          consumo_m3, latitud, longitud</span>. El modelo activo no cambia: se genera un candidato aparte.
+          consumo_m3, latitud, longitud</span>. Solo escala las demandas de los nodos; no cambia la rugosidad de las tuberías.
+          El modelo activo no cambia: se genera un candidato aparte.
         </p>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] hover:bg-line focus-within:ring-2 focus-within:ring-steel">
           <FileUp className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
@@ -206,7 +208,11 @@ function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number })
       <p className="text-[13px] text-fg">
         Al aprobar, el candidato <span className="font-mono">{short(d.model.candidate_sha256)}</span> reemplaza el modelo
         activo de <strong>{d.network.name}</strong> (<span className="font-mono">{short(d.model.active_sha256)}</span>), que
-        queda respaldado. Los nodos ajustados pasan a N2 y la red se vuelve a simular. Queda registrado con su usuario.
+        queda respaldado.{" "}
+        {d.type === "rugosidad"
+          ? "Cambia la rugosidad de las tuberías de los grupos calibrados, sobre las demandas de la calibración de la que parte."
+          : "Los nodos ajustados pasan a N2."}{" "}
+        La red se vuelve a simular. Queda registrado con su usuario.
       </p>
       {d.requires_phrase && (
         <>
@@ -257,22 +263,12 @@ function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number })
   );
 }
 
-function Comparison({ id, networkId, canApprove }: { id: number; networkId: number; canApprove: boolean }) {
-  const { data: d, isLoading, isError, error } = useCalibrationDetail(id);
-  const clamped = useMemo(() => (d ? d.nodes.filter((n) => n.was_clamped) : []), [d]);
-
-  if (isLoading) return <Loading text="Cargando la comparación…" />;
-  if (isError || !d) return <Alarm>No se pudo leer la calibración {id}. {describeApiError(error)}</Alarm>;
-
+/** Demand calibration: error, factors and adjusted nodes. */
+function DemandResult({ d }: { d: CalibrationDetail }) {
+  const clamped = useMemo(() => d.nodes.filter((n) => n.was_clamped), [d]);
   const m = d.metrics;
   return (
-    <Section title={`Calibración ${d.id}: candidato frente al modelo activo`} testId="calibracion-comparacion">
-      <p className="text-[13px]">
-        <Status status={d.status} /> <span className="text-fg-muted">· periodo {d.period} · {fmtDateTime(d.executed_at)}
-        {d.executed_by_user ? ` · ${d.executed_by_user}` : ""}</span>
-      </p>
-      {d.message && <p className="mt-1 text-[13px] text-fg-muted">{d.message}</p>}
-
+    <>
       <dl className="mt-3 grid grid-cols-3 gap-3" data-testid="calibracion-mae">
         <div>
           <dt className="text-[13px] text-fg-muted">MAE activo</dt>
@@ -348,6 +344,53 @@ function Comparison({ id, networkId, canApprove }: { id: number; networkId: numb
         En el mapa: nodos ajustados con anillo claro; ▲ factor limitado ({fmtInt(clamped.length)}).
         {d.nodes_without_location > 0 ? ` ${fmtInt(d.nodes_without_location)} sin ubicación en la base.` : ""}
       </p>
+    </>
+  );
+}
+
+function Comparison({
+  id,
+  networkId,
+  canApprove,
+  onFinished,
+}: {
+  id: number;
+  networkId: number;
+  canApprove: boolean;
+  onFinished: (id: number) => void;
+}) {
+  const { data: d, isLoading, isError, error, refetch } = useCalibrationDetail(id);
+  const onRoughnessFinished = React.useCallback(() => {
+    void refetch();
+    onFinished(id);
+  }, [refetch, onFinished, id]);
+
+  if (isLoading) return <Loading text="Cargando la comparación…" />;
+  if (isError || !d) return <Alarm>No se pudo leer la calibración {id}. {describeApiError(error)}</Alarm>;
+
+  return (
+    <Section title={`Calibración ${d.id}: candidato frente al modelo activo`} testId="calibracion-comparacion">
+      <p className="text-[13px]">
+        <Status status={d.status} /> <span className="text-fg-muted">· periodo {d.period} · {fmtDateTime(d.executed_at)}
+        {d.executed_by_user ? ` · ${d.executed_by_user}` : ""}</span>
+      </p>
+      {d.message && <p className="mt-1 text-[13px] text-fg-muted">{d.message}</p>}
+
+      {d.type === "rugosidad" ? (
+        <>
+          <p className="mt-1 text-[13px] text-fg-muted">
+            Rugosidad por grupos de tuberías, sobre las demandas de la calibración {d.base_calibration_id}.
+          </p>
+      {d.warning && <p className="mt-2 text-[13px] font-bold text-status-warning">▲ {d.warning}</p>}
+          {d.status === "ejecutando" && d.task_id ? (
+            <RoughnessProgress taskId={d.task_id} onFinished={onRoughnessFinished} />
+          ) : (
+            <RoughnessResult id={d.id} />
+          )}
+        </>
+      ) : (
+        <DemandResult d={d} />
+      )}
 
       <div className="mt-3 flex flex-col gap-2">
         {d.model.is_obsolete && (
@@ -367,6 +410,9 @@ function Comparison({ id, networkId, canApprove }: { id: number; networkId: numb
           <p className="text-[13px] text-fg-muted">Solo los roles admin e ingeniero pueden aprobar un candidato.</p>
         )}
       </div>
+      {d.type !== "rugosidad" && d.status !== "ejecutando" && (
+        <RoughnessRequest d={d} networkId={networkId} canEdit={canApprove} onRequested={onFinished} />
+      )}
     </Section>
   );
 }
@@ -402,9 +448,17 @@ function History({
             }`}
           >
             <span className="flex min-w-0 flex-col">
-              <span className="font-bold">Calibración {c.id} · periodo {c.period}</span>
+              <span className="font-bold">
+                Calibración {c.id} · {c.type === "rugosidad" ? "rugosidad" : "demanda"} · periodo {c.period}
+              </span>
               <span className="truncate text-fg-muted">
-                {fmtDateTime(c.date)} · {c.adjusted_nodes == null ? "Sin datos" : `${fmtInt(c.adjusted_nodes)} nodos`} · MAE{" "}
+                {fmtDateTime(c.date)} ·{" "}
+                {c.type === "rugosidad"
+                  ? `sobre la ${c.base_calibration_id}`
+                  : c.adjusted_nodes == null
+                    ? "Sin datos"
+                    : `${fmtInt(c.adjusted_nodes)} nodos`}{" "}
+                · MAE{" "}
                 {c.mae_after == null ? "Sin datos" : `${fmtNum(c.mae_after, 2)} mca`}
               </span>
             </span>
@@ -437,7 +491,9 @@ export function ModelVersions({ networkId }: { networkId: number }) {
         <ol className="mt-2 flex flex-col gap-1 text-[13px]">
           {data.versions.map((v) => (
             <li key={v.calibration_id} className="rounded-md border border-line px-2.5 py-1.5">
-              <span className="font-bold">Calibración {v.calibration_id}</span>
+              <span className="font-bold">
+                Calibración {v.calibration_id} · {v.type === "rugosidad" ? "rugosidad" : "demanda"}
+              </span>
               {v.is_active ? <span className="text-fg-muted"> · activa</span> : null}
               <span className="block text-fg-muted">
                 {fmtDateTime(v.approved_at)} · {v.approved_by ?? "Sin datos"} ·{" "}
@@ -480,12 +536,14 @@ export default function CalibrationPanel({
     if (selection == null && rows.length > 0) onSelect(rows[0].id);
   }, [selection, rows, onSelect]);
 
+  // `refetch` keeps its identity; the whole query does not, and the ones that follow a task depend on this callback
+  const { refetch: refetchHistory } = history;
   const onFinish = React.useCallback(
     (id: number) => {
-      history.refetch();
+      void refetchHistory();
       onSelect(id);
     },
-    [history, onSelect]
+    [refetchHistory, onSelect]
   );
 
   return (
@@ -508,7 +566,7 @@ export default function CalibrationPanel({
                 <History rows={rows} selection={selection} onChoose={onSelect} />
               )}
             </Section>
-            {selection != null && <Comparison key={selection} id={selection} networkId={networkId} canApprove={canEdit} />}
+            {selection != null && <Comparison key={selection} id={selection} networkId={networkId} canApprove={canEdit} onFinished={onFinish} />}
             <Section title="Versiones del modelo activo">
               <ModelVersions networkId={networkId} />
             </Section>
