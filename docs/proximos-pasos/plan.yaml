@@ -415,7 +415,7 @@ fases:
     nota_orden: "No necesita operador; se fusiona con ANALYTICS_ENABLED=false y solo se activa tras R-COMP-01"
     migraciones: ["0026_forecast_runs"]
     estado: "en curso"
-    pr: null
+    pr: 38
     r_ids: ["R-ETA-01", "R-SOB-01", "R-BRE-06", "R-PRI-01", "R-PRI-04", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-20"
