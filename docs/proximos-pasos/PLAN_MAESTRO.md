@@ -173,7 +173,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `hecha` | `PR #36` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; `G-HAL-04` #6–8 cerradas)* | `0026_forecast_runs` | `hecha` | `PR #38` |
-| `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_leak_detection` | `en curso` | `—` |
+| `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_leak_detection` | `en curso` | `PR #39` |
 | `E1c` | Calibración de rugosidad por grupos (`F16`), balance hídrico IPUF y pantallas de analítica | `E1` | `E1b` | `—` | `0028_e1_rugosidad`, `0029_e1_balance_ipuf` | `pendiente` | `—` |
 | `E2a` | Registro encadenado de agentes (`REG`) y catálogo de 11 herramientas con contrato (`HER`) | `E2` | `E1c` | `—` *(`R-DEC-01` aprobada)* | `0030_registro_agente` | `pendiente` | `—` |
 | `E2b` | Servidor MCP interno (`/mcp/`), `response_model` en 15 endpoints vinculados y pantalla `/herramientas` | `E2` | `E2a` | `—` | Ninguna | `pendiente` | `—` |

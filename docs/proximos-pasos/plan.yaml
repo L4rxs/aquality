@@ -438,7 +438,7 @@ fases:
     confirmaciones_previas: ["revision_ingeniero_parametros_cusum_mnf"]
     migraciones: ["0027_leak_detection"]
     estado: "en curso"
-    pr: null
+    pr: 39
     r_ids: ["R-ETA-01", "R-PRI-01", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-21"
