@@ -457,7 +457,7 @@ fases:
     confirmaciones_previas: ["revision_reglas_rugosidad_ruido_manometro"]
     migraciones: ["0028_roughness_calibration"]
     estado: "en curso"
-    pr: null
+    pr: 40
     r_ids: ["R-ETA-01", "R-CON-16", "R-PRI-01", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-22"
