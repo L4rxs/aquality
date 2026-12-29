@@ -2,8 +2,6 @@
 Tests automatizados — Fase 5: IA Predictiva
 """
 
-from unittest.mock import patch
-
 import numpy as np
 import pandas as pd
 
@@ -134,12 +132,10 @@ class TestForecastEndpoint:
         assert response.status_code == 422
 
     def test_without_a_trained_model_200(self, client, admin_token):
-        """No trained model → 200 with modelo_entrenado: false."""
-        # Mock that the model folder does not exist
-        with patch("os.path.exists", return_value=False):
-            response = client.get(
-                "/api/v1/kpis/demand-forecast?nodes=J-105", headers={"Authorization": f"Bearer {admin_token}"}
-            )
+        """No forecast → 200 with model_trained: false (E1a: it reads a table, there is no model folder)."""
+        response = client.get(
+            "/api/v1/kpis/demand-forecast?nodes=J-105", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["model_trained"] is False

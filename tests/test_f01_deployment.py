@@ -20,8 +20,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _beat_schedule(ml: str) -> set[str]:
-    env = {**os.environ, "ML_HABILITADO": ml, "PYTHONPATH": str(ROOT / "src")}
+def _beat_schedule(ml: str, analytics: str = "false") -> set[str]:
+    env = {**os.environ, "ML_HABILITADO": ml, "ANALYTICS_ENABLED": analytics, "PYTHONPATH": str(ROOT / "src")}
     output = subprocess.run(
         [sys.executable, "-c", "from core.celery_app import celery_app as c; print(' '.join(c.conf.beat_schedule))"],
         env=env,
@@ -41,7 +41,13 @@ class TestBeatWithoutMLWorker:
 
     def test_with_the_ml_profile_ai_tasks_are_scheduled(self):
         tasks = _beat_schedule("true")
-        assert {"train-nhits", "detect-stumpy-anomalies"} <= tasks
+        assert "detect-stumpy-anomalies" in tasks
+        # E1a: N-HiTS left the schedule; the forecast does not need the `ml` profile
+        assert "train-nhits" not in tasks
+
+    def test_the_forecast_is_only_scheduled_if_it_is_turned_on(self):
+        assert "schedule-forecasts" not in _beat_schedule("true")
+        assert "schedule-forecasts" in _beat_schedule("false", analytics="true")
 
 
 def _packages(file: str) -> set[str]:
@@ -54,10 +60,19 @@ def _packages(file: str) -> set[str]:
 
 
 class TestSeparateDependencies:
-    AI = {"torch", "neuralforecast", "stumpy", "scikit-learn", "utilsforecast"}
+    # E1a: scikit-learn and utilsforecast came in with the light forecast (G-HAL-04 #6). What the API image cannot
+    # carry is still PyTorch and what drags it in; LightGBM would need libgomp1 of the system
+    AI = {"torch", "neuralforecast", "stumpy", "lightgbm"}
 
     def test_api_without_ai_libraries(self):
         assert not (_packages("requirements-core.txt") | _packages("requirements-sim.txt")) & self.AI
+
+    def test_the_api_lock_has_the_forecast_and_not_pytorch(self):
+        locked = set(
+            re.findall(r"^([a-z0-9._-]+)==", (ROOT / "requirements-api.lock").read_text(encoding="utf-8"), re.M)
+        )
+        assert {"statsforecast", "mlforecast", "utilsforecast", "scikit-learn", "holidays"} <= locked
+        assert not locked & self.AI
 
     def test_api_without_test_tools(self):
         assert not (_packages("requirements-core.txt") | _packages("requirements-sim.txt")) & {"pytest", "httpx"}
