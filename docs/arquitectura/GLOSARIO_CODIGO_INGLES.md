@@ -53,6 +53,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | amarillo | yellow |
 | anadir | add |
 | analisis | analysis |
+| analitica | analytics |
 | analizado | analyzed |
 | analizar | analyze |
 | ancho | width |
@@ -378,6 +379,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | familia | family |
 | fase | phase |
 | fecha | date |
+| festivo | holiday |
+| festivos | holidays |
 | ficha | card |
 | ficticio | fake |
 | fijar | set |
@@ -653,6 +656,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | progreso | progress |
 | promedio | average |
 | promesa | promise |
+| pronosticar | forecast |
 | pronostico | forecast |
 | propia | own |
 | propiedades | properties |

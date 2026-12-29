@@ -45,6 +45,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `escenarios` | `scenarios` |
 | `flow_zone_meters` | sin cambio |
 | `flow_zones` | sin cambio |
+| `forecast_runs` | sin cambio |
 | `importaciones_red` | `network_imports` |
 | `mediciones_campo` | `field_measurements` |
 | `modelos_version` | `model_versions` |
@@ -454,7 +455,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `material`, `maximum_pressure_mwc`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `version`, `version_num`, `week`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `bounding_box`, `chain_position`, `completed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `is_head`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `maximum_pressure_mwc`, `metrics`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `observation_count`, `observed_max`, `observed_min`, `pdf_sha256`, `permissions`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `zone_id`
 
 ## Funciones
 
@@ -506,6 +507,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | Hoy | En inglés |
 | --- | --- |
 | `alertas` | `alerts` |
+| `analytics` | sin cambio |
 | `auditoria` | `audits` |
 | `auth` | sin cambio |
 | `balance` | `water-balance` |
@@ -550,6 +552,12 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 | `cadena_pos`, `hash_anterior`, `hash_fila` | `chain_position`, `previous_fingerprint`, `row_fingerprint` |
 | `aq_hash_bitacora`, `aq_verificar_bitacora` | `aq_access_log_fingerprint`, `aq_verify_access_logs` |
 | `registrada_en` | `recorded_at` |
+| `0026_e1_pronostico` | `0026_forecast_runs` |
+| `pronostico_corridas` (`fuente_datos`, `supera_base`, `versiones`, `semilla`) | `forecast_runs` (`data_source`, `beats_baseline`, `versions`, `random_seed`) |
+| `predicciones_demanda.corrida_id` | `demand_forecasts.run_id` |
+| `analitica/pronostico.py`, `analitica_tasks.py` (`programar_analitica`, `pronosticar_red`) | `analytics/forecast.py`, `analytics_tasks.py` (`schedule_forecasts`, `forecast_network`) |
+| `/analitica/pronostico`, `/pronostico/corridas`, `/pronostico/ejecutar` | `/analytics/forecast`, `/forecast/runs`, `/forecast/execute` |
+| `ANALITICA_HABILITADA` | `ANALYTICS_ENABLED` |
 | `/teselas`, `/analitica`, `/herramientas`, `/asistente` | `tiles`, `analytics`, `tools`, `assistant` |
 | `/borradores`, `/normas`, `/ordenes-trabajo` | `drafts`, `regulations`, `work-orders` |
 

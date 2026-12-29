@@ -132,9 +132,9 @@ Ninguna bloquea escribir código de E0. Las marcadas **antes de E0** o **antes d
 3. **Antes de E0.** ¿Se mantiene la cadena de hashes (`0022`) en E0 o se deja para REG en E2?
 4. **Antes de E0.** ¿Se separa el usuario de migraciones del usuario de la app, para que la app no conecte como superusuario (`G-E0-45`)?
 5. **Antes de E0.** ¿La landing firma como "The Blue Company" o como "Aquality S.A.S. (en constitución)" (`G-E0-48`)?
-6. **Antes de E1.** ¿Se acepta `libgomp1` en la imagen `api` para LightGBM, o se usa el regresor de scikit-learn y se deja LightGBM fuera?
-7. **Antes de E1.** La imagen `api` queda a unos 14 MB del límite de 1 GB del CI y E1 suma ≈276 MB: ¿se sube el límite del CI o se separa la imagen de simulación?
-8. **Antes de E1.** ¿Las tablas de evidencia de solo inserción pasan a `ON DELETE RESTRICT` para que borrar una red no borre su historia (`H-E1-04`)?
+6. **Antes de E1.** ¿Se acepta `libgomp1` en la imagen `api` para LightGBM, o se usa el regresor de scikit-learn y se deja LightGBM fuera? **Cerrada (2026-12-28, `E1a`):** sin LightGBM y sin `libgomp1`; se usa `HistGradientBoostingRegressor`.
+7. **Antes de E1.** La imagen `api` queda a unos 14 MB del límite de 1 GB del CI y E1 suma ≈276 MB: ¿se sube el límite del CI o se separa la imagen de simulación? **Cerrada (2026-12-28, `E1a`):** ni una ni otra. El CI medía el tamaño comprimido (216 MB); el real, sin comprimir, pasa de 719 a 973 MB en disco y desde `E1a` es el que se compara con 1 GB.
+8. **Antes de E1.** ¿Las tablas de evidencia de solo inserción pasan a `ON DELETE RESTRICT` para que borrar una red no borre su historia (`H-E1-04`)? **Cerrada (2026-12-28, `E1a`):** sí para la tabla nueva `forecast_runs`; las anteriores no cambian.
 9. ¿Las preguntas reales del piloto y la red del operador que necesitan pueden vivir en el repositorio, o van fuera según el convenio de datos?
 10. ¿Es aceptable una huella SHA-256 del archivo de pesos en el resumen del banco (`R-PRI-06`)?
 11. ¿`SEU` y la prueba "ninguna herramienta devuelve datos personales" deben cubrir también al personal y al firmante, no solo a suscriptores?

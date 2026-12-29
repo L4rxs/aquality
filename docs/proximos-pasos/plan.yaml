@@ -1,5 +1,5 @@
 version: 2
-actualizado: "2026-12-27"
+actualizado: "2026-12-28"
 estado_plan: "vigente_post_m2"
 fuente_plan: "docs/proximos-pasos/PLAN_MAESTRO.md"
 fuente_roadmap: "docs/horizonte/AQUALITY_ROADMAP.md"
@@ -30,7 +30,7 @@ estrategia_ejecucion:
   siguiente_fase_ejecutable: "E0p"
   operador_piloto: "sin_operador"
   tope_sin_operador: "E3c"
-  regla_activacion: "E1a en adelante se desarrolla apagada (ANALITICA_HABILITADA=false); solo se activa en un piloto tras R-COMP-01 (E0d)"
+  regla_activacion: "E1a en adelante se desarrolla apagada (ANALYTICS_ENABLED=false); solo se activa en un piloto tras R-COMP-01 (E0d)"
 
 decisiones_estrategicas:
   R-DEC-01:
@@ -412,9 +412,9 @@ fases:
     depends_on: ["E0e"]
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#6", "G-HAL-04#7", "G-HAL-04#8"]
-    nota_orden: "No necesita operador; se fusiona con ANALITICA_HABILITADA=false y solo se activa tras R-COMP-01"
-    migraciones: ["0026_e1_pronostico"]
-    estado: "pendiente"
+    nota_orden: "No necesita operador; se fusiona con ANALYTICS_ENABLED=false y solo se activa tras R-COMP-01"
+    migraciones: ["0026_forecast_runs"]
+    estado: "en curso"
     pr: null
     r_ids: ["R-ETA-01", "R-SOB-01", "R-BRE-06", "R-PRI-01", "R-PRI-04", "R-PRI-05"]
     g_ids:
@@ -425,8 +425,8 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-01"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-06..07"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_deployment.py -q pasa sin torch"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_forecast.py tests/test_f01_deployment.py -q pasa sin torch"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_isolation.py tests/test_e1_migrations.py tests/test_f13_organizations.py -q pasa"
       - "docker compose -f docker-compose.prod.yml build api respeta techo acordado e importa statsforecast/mlforecast/holidays"
       - "ruff check . && mypy && pytest tests/ y alembic downgrade 0025a_app_role && upgrade head verdes en nube"
 
@@ -446,8 +446,8 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-07..08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_deteccion.py -q detecta fuga sintética sin umbrales quemados"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizations.py -q pasa"
-      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0026_e1_pronostico && upgrade head verdes en nube"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_isolation.py tests/test_e1_migrations.py tests/test_f13_organizations.py -q pasa"
+      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0026_forecast_runs && upgrade head verdes en nube"
 
   - id: "E1c"
     nombre: "Calibración de rugosidad por grupos (F16), balance hídrico IPUF y pantallas de analítica"
@@ -466,7 +466,7 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-09..13"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_rugosidad.py -q pasa sin tocar red_activa.inp"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_balance_ipuf.py tests/test_e1_migraciones.py -q pasa sin PII e inmutable"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_balance_ipuf.py tests/test_e1_migrations.py -q pasa sin PII e inmutable"
       - "M4 en nube: ruff check . && mypy && pytest tests/, frontend lint/build/test, e2e/contenedor.sh y alembic downgrade 0027 && upgrade head verdes"
 
   - id: "E2a"
