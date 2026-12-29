@@ -210,6 +210,10 @@ export function RoughnessResult({ id }: { id: number }) {
         El factor multiplica la C de Hazen-Williams del modelo: menos de 1 es una tubería más rugosa. El efecto es cuánto
         cambia la presión si la C baja 10 %. Un grupo no identificable no se calibró y conserva su C.
       </p>
+      <p className="mt-1 text-[13px] text-fg-subtle">
+        Las presiones no distinguen una tubería rugosa de agua que falta en las demandas, como las fugas. Revise el
+        balance de agua antes de tomar estos factores como rugosidad.
+      </p>
     </div>
   );
 }

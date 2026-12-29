@@ -29,12 +29,14 @@ from api.core.errors import DomainError
 from api.services import documents
 from api.services.analytics.roughness import (
     SPLIT_SEED,
+    Consumption,
     PipeGroup,
     Result,
     RoughnessUnavailable,
     Split,
     apply_factors,
     calibrate,
+    fit_consumption,
     group_pipes,
     mean_errors,
     only,
@@ -276,8 +278,14 @@ def _calculate_and_save(row: Any, open_session: OpenSession, progress: Progress)
                     f"EPANET no logra resolver {MODEL_LABELS[model]} en las 24 horas: no hay con qué comparar."
                 )
             errors[model] = {"fit": round(found[0], 4), "holdout": round(found[1], 4)}
+        status, warning = judge(errors, result, rules, split)
+        consumption = None
+        if status == "pendiente_aprobacion":  # the only one the engineer can approve
+            progress(90, "validacion", "Comprobando si un consumo distinto explica lo mismo")
+            consumption = fit_consumption(base_file, fit, holdout, rules.noise_mwc)
+            notice = consumption_notice(errors, consumption, rules, split)
+            warning = " ".join(n for n in (notice, warning) if n) or None
 
-    status, warning = judge(errors, result, rules, split)
     evaluation = {
         "errors": errors,
         "fit_points": list(split.fit),
@@ -291,6 +299,7 @@ def _calculate_and_save(row: Any, open_session: OpenSession, progress: Progress)
         "failed_runs": result.failed_runs,
         "seconds": result.seconds,
         "stopped_by_budget": result.stopped_by_budget,
+        "consumption": consumption and {"factor": consumption.factor, "holdout_mae_mwc": consumption.holdout_mae},
     }
     progress(95, "guardado", "Guardando el candidato")
     return _save(row, open_session, status, warning, result, evaluation, candidate_file, len(holdout))
@@ -348,6 +357,38 @@ def judge(errors: Errors, result: Result, rules: RoughnessRules, split: Split) -
     if result.stopped_by_budget:
         notes.append("Se agotó el tiempo de búsqueda: se usó la mejor combinación encontrada hasta ese momento.")
     return status, " ".join(notes) or None
+
+
+def consumption_notice(
+    errors: Errors, consumption: Consumption | None, rules: RoughnessRules, split: Split
+) -> str | None:
+    """
+    Notice when a different consumption, with the pipes as they were, explains the holdout as well as the roughness.
+
+    It does not change the status: a network that aged evenly gives the same, and pressures cannot tell them apart.
+    """
+    if consumption is None:
+        return (
+            "No se pudo comprobar si un consumo distinto explica las mismas presiones: revise las pérdidas de agua "
+            "antes de aprobar."
+        )
+    needed = required_improvement(rules.noise_mwc, len(split.holdout))
+    reference = min(errors["active"]["holdout"], errors["demand"]["holdout"])
+    if reference - consumption.holdout_mae <= needed:
+        return None  # the consumption does not explain it
+    if consumption.holdout_mae - errors["roughness"]["holdout"] > needed:
+        return None  # the roughness explains it better than the noise allows
+    percent = round(abs(consumption.factor - 1) * 100)
+    more = consumption.factor > 1
+    return (
+        f"Puede no ser rugosidad: un consumo {percent} % {'mayor' if more else 'menor'}, sin cambiar ninguna tubería, "
+        f"explica igual de bien las presiones reservadas (error de {_mwc(consumption.holdout_mae)} mca). "
+        + (
+            "La facturación no incluye las fugas ni el agua no medida: revise el balance de agua antes de aprobar."
+            if more
+            else "Revise las demandas del modelo antes de aprobar."
+        )
+    )
 
 
 def _save(

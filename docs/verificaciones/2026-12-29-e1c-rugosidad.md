@@ -51,6 +51,23 @@ El candidato debe mejorar el error de los reservados frente al modelo activo **y
 
 **El costo:** la regla elegida deja sin aprobar cerca de un tercio de los candidatos que sí servían. Se guardan y se muestran; con más puntos o un manómetro más preciso pueden pasar.
 
+## Rugosidad o agua que falta en las demandas
+
+**Solo con presiones no se pueden distinguir.** Con Hazen-Williams, una C multiplicada por 0,75 pierde lo mismo que un caudal 33 % mayor. La calibración de demanda usa la facturación, que no incluye las fugas. En la red sintética, con todas las tuberías bien y 25 % del agua perdida, la calibración dio un factor de 0,75 en todos los grupos y bajó el error de los reservados de 8,74 a 0,37 mca. Lo encontró la revisión del PR.
+
+Por eso, cuando un candidato se puede aprobar, se prueba también la explicación contraria: un solo factor para todas las demandas, sin tocar las tuberías. Si explica los puntos reservados igual de bien (la diferencia cabe en `ruido / √(puntos reservados)`), el resultado lo avisa y pide revisar el balance de agua. **No impide aprobar:** una red envejecida por igual da el mismo resultado, y eso lo decide el ingeniero.
+
+Net3, 20 semillas, 18 puntos, ruido 0,2 mca:
+
+| Situación | Candidatos aprobables | Con aviso |
+| --- | --- | --- |
+| Tuberías bien y 25 % del agua perdida | 20 de 20 | **20 de 20**, con un consumo 33 % mayor |
+| Rugosidad cambiada, entre 0,6 y 1,2 por grupo | 20 de 20 | 5 de 20: el consumo también lo explica |
+
+- La primera versión buscaba solo hacia abajo y avisaba en 1 de 20: las bombas y los tanques cambian de estado y crean mínimos falsos. Ahora barre todo el rango (0,5 a 3) y afina.
+- En Net6 (3.829 tuberías) tarda 33 s, además de los tiempos de abajo. Si no alcanza a terminar en 90 s, lo dice.
+- **Si hay fugas y rugosidad a la vez, puede no avisar,** y los factores quedan corridos. Por eso la pantalla siempre recuerda revisar el balance de agua.
+
 ## Tiempo y memoria
 
 Calibración completa (leer, separar, medir sensibilidades, buscar, escribir y medir errores), sin la base ni la cola. La memoria incluye las librerías del proceso.

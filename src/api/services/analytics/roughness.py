@@ -14,6 +14,10 @@ One factor per group multiplies the Hazen-Williams C of its pipes. The steps:
 `calibrate` never sees the holdout: the result is judged with it afterwards, and `required_improvement` says how
 much better it has to be. Asking only for "better" approves about 40 % of the candidates of a network with nothing to
 correct (docs/verificaciones/2026-12-29-e1c-rugosidad.md).
+
+**Pressures alone cannot tell rough pipes from water that is not in the demands** (leaks, for example): with
+Hazen-Williams, C times ``f`` loses the same as the flow divided by ``f``. `fit_consumption` looks for that other
+explanation, so the engineer is told when it is as good as the roughness.
 """
 
 from __future__ import annotations
@@ -53,6 +57,11 @@ MAX_RUNS_PER_GROUP = 150
 SEARCH_BUDGET_S = float(os.getenv("ROUGHNESS_BUDGET_S", "400"))
 DURATION_S = 24 * 3600
 UNSOLVED = 1e9
+# Other explanation of the pressures: every demand times one factor (3 = two thirds of the water is lost)
+CONSUMPTION_RANGE = (0.5, 3.0)
+CONSUMPTION_SWEEP = 40  # factors of the first pass
+CONSUMPTION_REFINE = 8  # factors around each of the best ones, in each of the next two passes
+CONSUMPTION_BUDGET_S = 90.0
 
 AT_LIMIT_NOTE = "Quedó en el límite: suele indicar un dato malo o una válvula cerrada, no rugosidad. Revíselo en campo."
 
@@ -105,6 +114,14 @@ class Result:
     failed_runs: int
     seconds: float
     stopped_by_budget: bool
+
+
+@dataclass(frozen=True)
+class Consumption:
+    """The best factor for every demand, with the roughness of the base."""
+
+    factor: float
+    holdout_mae: float
 
 
 # ─── Groups ─────────────────────────────────────────────────────────────────
@@ -450,6 +467,54 @@ def calibrate(
             return Result(groups, simulator.runs, simulator.failed, round(time.perf_counter() - start, 2), stopped)
         finally:
             simulator.network.close()
+
+
+def fit_consumption(inp_path: str, fit: Measurements, holdout: Measurements, noise_mwc: float) -> Consumption | None:
+    """
+    How well the pressures are explained by changing the consumption and not the pipes, or None if it was not found.
+
+    The factor comes from ``fit`` and the error from ``holdout``, the same as with the roughness. ``inp_path`` is only
+    read. Without time for the whole search the best found is not good to compare with, so there is no answer.
+
+    It sweeps the range and then looks closer: where pumps and tanks change state the error has several valleys, and
+    a search that only goes down stopped in a false one (in Net3 with leaks, 19 of 20 times).
+    """
+    start = time.perf_counter()
+    pairs = sorted({*fit, *holdout})
+    in_fit = np.array([p in fit for p in pairs])
+    measured = np.array([fit[p] if p in fit else holdout[p] for p in pairs])
+    with tempfile.TemporaryDirectory(prefix="aq_rough_") as directory, _quiet_toolkit():
+        simulator = _Simulator(day_copy(inp_path, directory), directory, [], None, pairs)
+        original = simulator.network.demand_multiplier()
+
+        tried: dict[float, np.ndarray | None] = {}
+
+        def error(factor: float) -> float:
+            if factor not in tried:
+                if time.perf_counter() - start > CONSUMPTION_BUDGET_S:
+                    raise _BudgetSpent
+                simulator.network.set_demand_multiplier(original * factor)
+                simulated = simulator.pressures([])
+                tried[factor] = None if simulated is None else simulated - measured
+            found = tried[factor]
+            return UNSOLVED if found is None else misfit(found[in_fit], noise_mwc)
+
+        try:
+            low, high = CONSUMPTION_RANGE
+            candidates = [float(f) for f in np.geomspace(low, high, CONSUMPTION_SWEEP)]
+            step = (high / low) ** (1 / (CONSUMPTION_SWEEP - 1))  # ratio between neighbours
+            for valleys in (3, 2):
+                for center in sorted(candidates, key=error)[:valleys]:
+                    around = np.geomspace(center / step, center * step, CONSUMPTION_REFINE + 1)
+                    candidates += [float(f) for f in np.clip(around, low, high)]
+                step **= 2 / CONSUMPTION_REFINE
+            factor = min(candidates, key=error)
+            best = tried[factor]
+        except _BudgetSpent:
+            return None
+        finally:
+            simulator.network.close()
+    return None if best is None else Consumption(round(factor, 4), round(float(np.mean(np.abs(best[~in_fit]))), 4))
 
 
 def _with_factor(group: PipeGroup, factor: float) -> PipeGroup:

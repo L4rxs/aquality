@@ -98,10 +98,16 @@ def measure(
     factors: Mapping[int, float] = TRUTH,
     noise: float = 0.2,
     points: Sequence[str] | None = None,
+    consumption: float = 1.0,
 ) -> dict[tuple[str, int], float]:
-    """What gauges with ``noise`` mwc of random error would read from 1:00 to 23:00 at ``points`` (all by default)."""
+    """What gauges with ``noise`` mwc of random error would read from 1:00 to 23:00 at ``points`` (all by default).
+
+    ``consumption``: how many times the water of the model really leaves the network (1 / 0.75 with 25 % of leaks).
+    """
     rng = np.random.default_rng(seed)
-    real = pressures(build(factors), directory)
+    wn = build(factors)
+    wn.options.hydraulic.demand_multiplier = consumption
+    real = pressures(wn, directory)
     return {
         (node, hour): float(real[node][hour] + rng.normal(0, noise))
         for node in (points or sorted(real))

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import threading
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -28,7 +29,17 @@ from core.celery_app import LIMITS, celery_app
 from tests.auth_util import ADMIN_PASSWORD, token_for
 from tests.owner_db import owner_sql
 from tests.roughness_data import LIMITS as C_LIMITS
-from tests.roughness_data import NAMES, NOISE, TRUTH, build, calibrated_network, measure, save_pressures, write
+from tests.roughness_data import (
+    NAMES,
+    NOISE,
+    TRUTH,
+    build,
+    calibrated_network,
+    measure,
+    pressures,
+    save_pressures,
+    write,
+)
 
 URL = "/api/v1/calibrations"
 ORG = rls.for_organization(1)
@@ -237,6 +248,69 @@ def test_without_identifiable_groups_it_cannot_be_approved(tmp_path):
     assert status == "pechoso" and "ningún grupo" in warning
 
 
+# ─── Roughness or water that is not in the demands ──────────────────────────
+
+
+def _consumption(tmp_path, measurements, base=None):
+    base = base or write(build(), tmp_path / "base.inp")
+    split = roughness.split_points(node for node, _ in measurements)
+    sides = [roughness.only(measurements, side) for side in (split.fit, split.holdout)]
+    return roughness.fit_consumption(base, *sides, NOISE), split, base, sides
+
+
+def _notice(tmp_path, measurements) -> str | None:
+    consumption, split, base, sides = _consumption(tmp_path, measurements)
+    _, before, after = _calibrate(tmp_path, measurements)
+    errors = {
+        m: {"fit": e[0], "holdout": e[1]} for m, e in (("active", before), ("demand", before), ("roughness", after))
+    }
+    return roughness_runs.consumption_notice(errors, consumption, rules.RoughnessRules(C_LIMITS, NOISE, []), split)
+
+
+@pytest.mark.parametrize("seed", range(1, 6))
+def test_leaks_are_not_passed_off_as_roughness(tmp_path, seed):
+    """The pipes are right and 25 % of the water is lost: it calibrates "well", so the engineer has to be told."""
+    notice = _notice(tmp_path, measure(tmp_path, seed, factors={}, consumption=1 / 0.75))
+    assert "33 % mayor" in notice and "balance de agua" in notice
+
+
+@pytest.mark.parametrize("seed", range(1, 6))
+def test_roughness_that_the_consumption_does_not_explain_has_no_notice(tmp_path, seed):
+    assert _notice(tmp_path, measure(tmp_path, seed)) is None
+
+
+def test_a_consumption_below_the_model_is_told_too(tmp_path):
+    notice = _notice(tmp_path, measure(tmp_path, 1, factors={}, consumption=0.85))
+    assert "15 % menor" in notice and "fugas" not in notice
+
+
+def test_the_consumption_multiplies_the_one_of_the_file(tmp_path):
+    wn = build()
+    for name in wn.junction_name_list:
+        wn.get_node(name).demand_timeseries_list[0].base_value /= 2
+    wn.options.hydraulic.demand_multiplier = 2
+    base = write(wn, tmp_path / "doble.inp")
+    consumption, *_ = _consumption(tmp_path, measure(tmp_path, 1, factors={}, consumption=1.25), base)
+    assert consumption.factor == pytest.approx(1.25, abs=0.02)
+
+
+def test_the_consumption_is_found_where_pumps_and_tanks_change_state(tmp_path):
+    """Net3 (public, of the EPA) has several false valleys: going only downhill stopped at 1.25."""
+    source = Path(wntr.__file__).parent / "library" / "networks" / "Net3.inp"
+    base = write(wntr.network.WaterNetworkModel(str(source)), tmp_path / "net3.inp")
+    leaking = wntr.network.WaterNetworkModel(str(source))
+    leaking.options.hydraulic.demand_multiplier = 4 / 3
+    real = pressures(leaking, tmp_path)
+    nodes = [n for n in leaking.junction_name_list if leaking.get_node(n).base_demand > 0][::4]
+    consumption, *_ = _consumption(tmp_path, {(n, h): float(real[n][h]) for n in nodes for h in range(1, 24)}, base)
+    assert consumption.factor == pytest.approx(4 / 3, abs=0.01) and consumption.holdout_mae < 0.2
+
+
+def test_without_time_to_look_at_the_consumption_it_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(roughness, "CONSUMPTION_BUDGET_S", -1.0)
+    assert "No se pudo comprobar" in _notice(tmp_path, measure(tmp_path, 1))
+
+
 # ─── In the database ────────────────────────────────────────────────────────
 
 
@@ -346,6 +420,16 @@ def _model(tmp_path, content: bytes) -> wntr.network.WaterNetworkModel:
     path = tmp_path / "leido.inp"
     path.write_bytes(content)
     return wntr.network.WaterNetworkModel(str(path))
+
+
+def test_the_notice_of_the_leaks_reaches_who_approves(client, network, queued, headers, tmp_path):
+    network_id, base_id = network
+    save_pressures(network_id, measure(tmp_path, 1, factors={}, consumption=1 / 0.75))
+    new_id = client.post(f"{URL}/{base_id}/roughness", headers=headers).json()["calibration_id"]
+    assert _work(queued)["estado"] == "pendiente_aprobacion", "avisa, no decide por el ingeniero"
+    assert "33 % mayor" in client.get(f"{URL}/{new_id}/groups", headers=headers).json()["warning"]
+    assert "33 % mayor" in client.get(f"{URL}/history/{new_id}", headers=headers).json()["warning"]
+    assert _row(new_id)["evaluation"]["consumption"]["factor"] == pytest.approx(4 / 3, abs=0.02)
 
 
 def test_a_candidate_that_does_not_improve_is_stored_shown_and_not_approved(client, network, queued, headers, tmp_path):
@@ -524,7 +608,7 @@ def test_an_unexpected_failure_ends_as_an_error(client, network, queued, headers
 
 def test_the_limits_of_the_task_fit_the_search():
     soft, hard = LIMITS[roughness_runs.TASK_NAME]
-    assert roughness.SEARCH_BUDGET_S + 120 < soft < hard
+    assert roughness.SEARCH_BUDGET_S + roughness.CONSUMPTION_BUDGET_S + 60 < soft < hard
 
 
 def test_the_cleanup_does_not_close_one_that_is_still_working(client, network, queued, headers):

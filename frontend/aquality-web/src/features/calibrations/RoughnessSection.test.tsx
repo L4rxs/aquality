@@ -63,6 +63,11 @@ describe("RoughnessResult", () => {
     expect(unknown.textContent).not.toContain("1,00");
   });
 
+  it("recuerda revisar el balance de agua: las presiones no distinguen rugosidad de fugas", async () => {
+    show(<RoughnessResult id={9} />);
+    expect(await screen.findByText(/balance de agua/)).toBeTruthy();
+  });
+
   it("si no se calibró no inventa una tabla", async () => {
     get.mockResolvedValue({ data: { ...response, groups: [], fit: null, holdout: null } });
     show(<RoughnessResult id={9} />);

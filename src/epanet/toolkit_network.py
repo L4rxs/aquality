@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 
 import numpy as np
 
 PSI_TO_MWC = 0.703070
+DEMAND_MULTIPLIER = 4  # EN_DEMANDMULT, an option of EPANET that wntr does not expose
 
 
 class ToolkitNetwork:
@@ -47,6 +49,20 @@ class ToolkitNetwork:
 
     def set_demand(self, i: int, v: float) -> None:
         self.en.ENsetnodevalue(i, self.EN.BASEDEMAND, v)
+
+    def demand_multiplier(self) -> float:
+        """What EPANET multiplies every demand by (all the categories of a node, unlike `set_demand`)."""
+        value = ctypes.c_double()
+        self._option("EN_getoption", ctypes.byref(value))
+        return value.value
+
+    def set_demand_multiplier(self, v: float) -> None:
+        self._option("EN_setoption", ctypes.c_double(v))
+
+    def _option(self, function: str, argument: object) -> None:
+        code = getattr(self.en.ENlib, function)(self.en._project, DEMAND_MULTIPLIER, argument)
+        if code:
+            raise RuntimeError(f"EPANET {function}: error {code}")
 
     def run_block(self, junctions: list[int], until_s: int, hourly: bool = False) -> dict[int, np.ndarray]:
         """Hydraulics from 0 to ``until_s``; pressures (mwc) at that time or at each whole hour."""

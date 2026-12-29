@@ -767,7 +767,10 @@ que no se puede usar.
    rugosidad no se puede conocer: esos grupos salen «No identificable» y no se cambian.
 4. Un factor marcado con ▲ quedó en el límite. **No lo tome como rugosidad:** revise antes si hay una válvula cerrada, un diámetro
    mal escrito o un manómetro dañado.
-5. La búsqueda usa hasta unos 7 minutos. Si se le acaba el tiempo, usa lo mejor que encontró y lo avisa. Solo puede haber una en
+5. **Revise el balance de agua antes de aprobar.** Las presiones no distinguen una tubería rugosa de agua que falta en las
+   demandas, y la facturación no incluye las fugas. Si un consumo distinto explica lo mismo, el resultado lo avisa y dice cuánto;
+   si hay fugas y rugosidad a la vez, puede no avisar.
+6. La búsqueda usa hasta unos 9 minutos. Si se le acaba el tiempo, usa lo mejor que encontró y lo avisa. Solo puede haber una en
    curso por red.
 
 Cuánto se puede confiar en el resultado, con cifras: [informe de E1c](../verificaciones/2026-12-29-e1c-rugosidad.md).
