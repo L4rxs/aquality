@@ -15,7 +15,7 @@ Cómo actualizar: [`GUIA_ACTUALIZACION.md`](../operacion/GUIA_ACTUALIZACION.md),
 | | Caudal nocturno | Diferencia con el modelo |
 | --- | --- | --- |
 | Fuga detectada dentro del plazo pedido | 95,4 % (477 de 500) en 25 días o menos | 100 % (500 de 500) en 5 días o menos |
-| Demora: mediana / percentil 95 | 9 / 23 días | @@ |
+| Demora: mediana / percentil 95 | 9 / 23 días | 2 / 3 días |
 | Ya estaba en alarma antes de la fuga | — | — |
 | **Con alguna falsa alarma en 365 días sin fuga** | **0,2 % (1 de 500)** | **7,0 % (35 de 500)** |
 
