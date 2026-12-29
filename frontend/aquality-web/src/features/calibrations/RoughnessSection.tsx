@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
 import ErrorWithRetry from "@/components/ErrorWithRetry";
 import ProgressBar, { taskProgress } from "@/components/status/ProgressBar";
@@ -77,9 +77,12 @@ export function RoughnessRequest({
 export function RoughnessProgress({ taskId, onFinished }: { taskId: string; onFinished: () => void }) {
   const task = useCalibrationTask(taskId, TIMEOUTS_MS.roughness);
   const status = task.data?.db_status;
+  // An effect event: a new `onFinished` in each render must not announce the same end again (endless requests)
+  const announce = useEffectEvent(onFinished);
+  const finished = status === "COMPLETED" || status === "FAILED";
   useEffect(() => {
-    if (status === "COMPLETED" || status === "FAILED") onFinished();
-  }, [status, onFinished]);
+    if (finished) announce();
+  }, [finished]);
 
   if (task.waitError) {
     return (

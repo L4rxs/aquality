@@ -3,7 +3,7 @@
 
 import ReauthenticationField from "@/components/auth/ReauthenticationField";
 import ProgressBar, { taskProgress } from "@/components/status/ProgressBar";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FileUp } from "lucide-react";
 import { toast } from "sonner";
 import ModulePanel from "@/components/layout/ModulePanel";
@@ -84,9 +84,12 @@ function NewCalibration({ networkId, onFinished }: { networkId: number; onFinish
   const dbStatus = task.data?.db_status ?? null;
   const result = task.data?.result ?? null;
 
+  // An effect event: a new `onFinished` in each render must not announce the same end again (endless requests)
+  const announce = useEffectEvent(onFinished);
+  const finishedId = dbStatus === "COMPLETED" ? (result?.calibration_id ?? null) : null;
   useEffect(() => {
-    if (dbStatus === "COMPLETED" && result?.calibration_id) onFinished(result.calibration_id);
-  }, [dbStatus, result, onFinished]);
+    if (finishedId != null) announce(finishedId);
+  }, [finishedId]);
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
@@ -396,7 +399,7 @@ function Comparison({
         {d.model.is_obsolete && (
           <Alarm>El modelo activo cambió después de generar este candidato: no se puede aprobar. Calibre de nuevo.</Alarm>
         )}
-        {!d.model.candidate_exists && d.status !== "aprobado" && d.status !== "ejecutando" && (
+        {!d.model.candidate_exists && !["aprobado", "ejecutando", "error"].includes(d.status) && (
           <Alarm>El archivo del candidato ya no existe en el servidor.</Alarm>
         )}
         {d.status === "aprobado" && (
@@ -536,7 +539,6 @@ export default function CalibrationPanel({
     if (selection == null && rows.length > 0) onSelect(rows[0].id);
   }, [selection, rows, onSelect]);
 
-  // `refetch` keeps its identity; the whole query does not, and the ones that follow a task depend on this callback
   const { refetch: refetchHistory } = history;
   const onFinish = React.useCallback(
     (id: number) => {
