@@ -37,7 +37,12 @@ RUN pip install --prefix=/install --require-hashes --no-deps -r requirements-api
     && PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import wntr.sim.aml, pandas, numpy; print('api: wntr', wntr.__version__, 'pandas', pandas.__version__, 'numpy', numpy.__version__)" \
     # Las suites de pruebas de las librerías (scipy, pandas, numpy…) no se usan en ejecución
     && find /install -depth -type d \( -name tests -o -name testing \) -path "*site-packages/*" \
-         -not -path "*/numpy/testing" -not -path "*/pandas/_testing" -exec rm -rf {} +
+         -not -path "*/numpy/testing" -not -path "*/pandas/_testing" -not -path "*/sklearn/externals/*" -exec rm -rf {} + \
+    # E1a: statsforecast importa pyarrow, pero no su servidor Flight ni sus cabeceras de C++ (38 MB)
+    && cd /install/lib/python3*/site-packages/pyarrow \
+    && rm -rf include libarrow_flight.* libarrow_python_flight.* _flight.*
+# Lo que se borró no hacía falta: el pronóstico (E1a) ajusta de verdad con lo que queda
+RUN PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import holidays, mlforecast, statsforecast, numpy; from sklearn.ensemble import HistGradientBoostingRegressor as H; H().fit(numpy.eye(50), numpy.arange(50)); print('api: statsforecast', statsforecast.__version__, 'mlforecast', mlforecast.__version__)"
 
 # ── Etapa 2: imagen `api` ─────────────────────────────────────
 FROM ${PYTHON_IMAGE} AS api
@@ -50,7 +55,7 @@ WORKDIR /app
 # Sin paquetes del sistema: las ruedas de psycopg-binary (psycopg 3), pyproj, numpy y
 # WNTR traen sus librerías nativas (no hace falta GDAL). La única que pide
 # libgomp1 es EPANET-MSX (calidad multiespecie), que el proyecto no usa; si se
-# llega a usar, instalar libgomp1 aquí.
+# llega a usar, instalar libgomp1 aquí. scikit-learn (E1a) trae el suyo en la rueda.
 RUN groupadd -r -g 1000 appuser \
     && useradd -r -u 1000 -g appuser -d /app -s /sbin/nologin appuser
 

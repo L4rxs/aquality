@@ -56,8 +56,8 @@ export function getDemoOverview(networkId: number | null): OverviewData {
     },
 
     ai: {
-      nhits_version: "N-HiTS v2.1 (demo)",
-      nhits_mape_7d: 6.8,
+      forecast_model: "mstl",
+      forecast_error_pct: 6.8,
       last_forecast: minutesAgo(18),
       ai_without_data: false,
       stumpy_anomalies_7d: 7,
@@ -92,12 +92,12 @@ export function getDemoOverview(networkId: number | null): OverviewData {
 
 export function getDemoTimeline(): TimelineEvent[] {
   return [
-    { id: "demo-1", type: "nhits", message: "Pronóstico de demanda a 24 h actualizado", timestamp: minutesAgo(18), metadata: "MAPE 6.8 %" },
+    { id: "demo-1", type: "forecast", message: "Pronóstico de demanda a 24 h actualizado", timestamp: minutesAgo(18), metadata: "Error 6.8 % (demo)" },
     { id: "demo-2", type: "stumpy", message: "Anomalía crítica detectada en Sector Norte", timestamp: minutesAgo(47), metadata: "Caída de presión" },
     { id: "demo-3", type: "simulacion", message: "Simulación EPANET completada: cierre de válvula", timestamp: minutesAgo(95), metadata: "214 usuarios afectados" },
     { id: "demo-4", type: "balance", message: "Balance hídrico diario calculado", timestamp: minutesAgo(180), metadata: "IANC 30.96 %" },
     { id: "demo-5", type: "stumpy", message: "Patrón de consumo nocturno inusual", timestamp: minutesAgo(320), metadata: "Sector Oriente" },
-    { id: "demo-6", type: "nhits", message: "Reentrenamiento semanal del modelo finalizado", timestamp: minutesAgo(60 * 22), metadata: "N-HiTS v2.1" },
+    { id: "demo-6", type: "forecast", message: "Pronóstico de demanda generado", timestamp: minutesAgo(60 * 22), metadata: "Para 4 sensores (demo)" },
     { id: "demo-7", type: "simulacion", message: "Escenario de ampliación de red evaluado", timestamp: minutesAgo(60 * 27), metadata: "Presión mínima 14.2 mca" },
   ];
 }
@@ -145,8 +145,10 @@ export function getDemoForecast(nodeId: string): ForecastResponse {
     prediction,
     model_trained: true,
     trained_at: null,
-    modelVersion: "N-HiTS v2.1 (demo)",
+    modelVersion: "Estacional diario y semanal (demo)",
     validation_mae: Number((base * 0.05).toFixed(3)),
+    baseline_mae: Number((base * 0.08).toFixed(3)),
+    beats_baseline: true,
     validation_rmse: Number((base * 0.07).toFixed(3)),
     interval_coverage: 0.93,
     without_telemetry: false,

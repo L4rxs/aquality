@@ -17,6 +17,9 @@ from sqlalchemy.exc import DBAPIError
 
 QUERY_CANCELED = "57014"  # SQLSTATE of a statement cut by statement_timeout (E0b)
 
+RESTRICT_VIOLATION = "23001"  # SQLSTATE of an ON DELETE RESTRICT (PostgreSQL 18)
+FORECAST_HISTORY_CONSTRAINT = "fk_forecast_runs_network"
+
 
 class DomainError(Exception):
     """Broken business rule, with its HTTP code and its message for the person."""
@@ -39,3 +42,10 @@ class DomainError(Exception):
 def is_statement_timeout(exc: BaseException) -> bool:
     """True if the database cut the statement because of its time limit (`api.core.database.limit_statements`)."""
     return isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == QUERY_CANCELED
+
+
+def is_network_with_forecasts(exc: BaseException) -> bool:
+    """True if the database refused to delete a network because it has forecast runs (E1a, ``0026``)."""
+    if not isinstance(exc, DBAPIError) or getattr(exc.orig, "sqlstate", None) != RESTRICT_VIOLATION:
+        return False
+    return getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == FORECAST_HISTORY_CONSTRAINT

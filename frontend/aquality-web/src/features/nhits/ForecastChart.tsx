@@ -57,15 +57,8 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
       pt.predicted_demand_ls,
     ]);
 
-    // To smooth and join the history with the forecast, the last historical point is inserted at
-    // the start
-    if (history.length > 0 && prediction.length > 0) {
-      const lastHist = history[history.length - 1];
-      predData.unshift([
-        new Date(lastHist.timestamp).getTime(),
-        lastHist.demand_ls,
-      ]);
-    }
+    // E1a: they are not joined. The history is demand simulated by the model; the forecast, flow
+    // measured by a sensor.
 
     // 3-4. Band of the confidence interval: only with a real CI from the model (the current backend
     // does not provide it → the band is not drawn).
@@ -79,16 +72,8 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
       parseFloat((pt.interval_upper - pt.interval_lower).toFixed(3)),
     ]);
 
-    // Insert a connection point of width 0 in the "present" so the band starts exactly there
-    if (history.length > 0 && withCI.length > 0) {
-      const lastHist = history[history.length - 1];
-      const t = new Date(lastHist.timestamp).getTime();
-      icLowerData.unshift([t, lastHist.demand_ls]);
-      icDiffData.unshift([t, 0]);
-    }
-
-    // Timestamp of the "present" (transition from history to forecast)
-    const presentTimestamp = history.length > 0
+    // Timestamp of the "present": now, or the end of the history when there is no forecast
+    const presentTimestamp = prediction.length === 0 && history.length > 0
       ? new Date(history[history.length - 1].timestamp).getTime()
       : new Date().getTime();
 
@@ -101,7 +86,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
 
     return {
       title: {
-        text: predData.length > 0 ? `N-HiTS — Nodo ${nodeId}` : `Demanda del nodo ${nodeId}`,
+        text: predData.length > 0 ? `Pronóstico de caudal — Nodo ${nodeId}` : `Demanda del nodo ${nodeId}`,
         left: "center",
         textStyle: {
           color: c.fgMuted,
@@ -133,7 +118,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
         // Only the series that really have data are listed
         data: [
           "Demanda simulada (48 h)",
-          ...(predData.length > 0 ? ["Predicción N-HiTS (24h)"] : []),
+          ...(predData.length > 0 ? ["Pronóstico de caudal medido (24 h)"] : []),
           ...(icLowerData.length > 0 ? ["Intervalo Confianza (95%)"] : []),
         ],
       },
@@ -159,7 +144,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
 
             if (item.seriesName === "Demanda simulada (48 h)") {
               histVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
-            } else if (item.seriesName === "Predicción N-HiTS (24h)") {
+            } else if (item.seriesName === "Pronóstico de caudal medido (24 h)") {
               predVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
             } else if (item.seriesName === "interval_lower_series") {
               lowerVal = item.value[1].toFixed(2);
@@ -174,10 +159,10 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
 
           let html = `<span style="color:${c.fgMuted}; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
           if (histVal !== "N/A") {
-            html += `<span style="color:${c.fg};">● Histórico: ${histVal}</span><br/>`;
+            html += `<span style="color:${c.fg};">● Demanda simulada: ${histVal}</span><br/>`;
           }
-          if (predVal !== "N/A" && params.length > 1) {
-            html += `<span style="color:${c.dataAlt};">● Predicción: ${predVal}</span><br/>`;
+          if (predVal !== "N/A") {
+            html += `<span style="color:${c.dataAlt};">● Pronóstico: ${predVal}</span><br/>`;
             if (lowerVal !== "N/A" && upperVal !== "N/A") {
               html += `<span style="color:${c.fgMuted}; font-size:9px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
             }
@@ -247,7 +232,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
         },
         // 2. Series: forecast (secondary, dotted data-alt)
         {
-          name: "Predicción N-HiTS (24h)",
+          name: "Pronóstico de caudal medido (24 h)",
           type: "line",
           showSymbol: false,
           data: predData,

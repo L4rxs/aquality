@@ -23,6 +23,7 @@ from api.routers import (
 )
 from api.routers.ai import router as ai_router  # F5: AI status per network
 from api.routers.alerts import router as alerts_router
+from api.routers.analytics import router as analytics_router  # E1a: demand forecast
 from api.routers.audit import printed_links as printed_links_router
 from api.routers.audit import router as audit_router  # Week 3
 from api.routers.auth import router as auth_router
@@ -135,6 +136,7 @@ app.include_router(field_router, prefix="/api/v1")  # Week 2: field measurements
 app.include_router(printed_links_router, prefix="/api/v1")  # QR of the PDFs already delivered
 app.include_router(audit_router, prefix="/api/v1")  # Week 3: project audit
 app.include_router(ai_router, prefix="/api/v1")  # F5
+app.include_router(analytics_router, prefix="/api/v1")  # E1a
 app.include_router(visits_router, prefix="/api/v1")  # F12
 app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingencia
 app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: head loss per link

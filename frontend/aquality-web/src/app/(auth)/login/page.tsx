@@ -11,7 +11,7 @@ import { internalDestination } from "@/lib/internalDestination";
 // Real capabilities of the product (see PRODUCT.md), with the engine behind each one.
 const CAPABILITIES = [
   { name: "Simulación en el navegador", engine: "EPANET" },
-  { name: "Pronóstico de demanda a 24 horas", engine: "N-HiTS" },
+  { name: "Pronóstico de demanda a 24 horas", engine: "StatsForecast" },
   { name: "Detección de anomalías", engine: "STUMPY" },
 ];
 

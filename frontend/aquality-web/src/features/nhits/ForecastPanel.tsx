@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useForecast } from "@/hooks/useForecast";
 import { describeApiError } from "@/lib/api/errors";
+import { fmtNum } from "@/lib/format";
 import NodeSelector from "./NodeSelector";
 import ForecastChart from "./ForecastChart";
 import MetricTile from "@/components/scada/MetricTile";
@@ -17,11 +18,11 @@ export default function ForecastPanel() {
   // The selector chooses the first real node of the network on load
   const [selectedNodeId, setSelectedNodeId] = useState<string>("");
   const { data, isLoading, isError, error } = useForecast(selectedNodeId);
-  // F5: without flow telemetry there is no forecast (not even with a trained model)
+  // F5: without flow telemetry there is no forecast
   const noTelemetry = !!data && data.without_telemetry;
   const noModel = !!data && !data.model_trained && !noTelemetry;
   const fmt = (v: number | null | undefined, unit = "") =>
-    v == null ? "—" : `${v}${unit}`;
+    v == null ? "—" : `${fmtNum(v, 2)}${unit}`;
 
   // Handle the change of node
   const handleNodeChange = (nodeId: string) => {
@@ -50,13 +51,13 @@ export default function ForecastPanel() {
             />
           </div>
 
-          {/* N-HiTS technical information */}
+          {/* Model of the forecast */}
           <div className="flex items-center gap-2.5 bg-status-info/5 border border-status-info/15 p-2 rounded-lg text-right">
             <Brain className="h-4.5 w-4.5 text-fg-muted" />
             <div className="flex flex-col">
-              <span className="text-xs font-bold text-fg-muted">Modelo IA Predictivo</span>
+              <span className="text-xs font-bold text-fg-muted">Modelo del pronóstico</span>
               <span className="text-xs text-fg tabular-nums font-bold">
-                {noTelemetry ? "Sin datos de sensores" : data?.modelVersion ?? (noModel ? "Sin modelo entrenado" : "—")}
+                {noTelemetry ? "Sin datos de sensores" : data?.modelVersion ?? (noModel ? "Sin pronóstico vigente" : "—")}
               </span>
             </div>
           </div>
@@ -68,7 +69,7 @@ export default function ForecastPanel() {
             <div className="absolute inset-0 flex flex-col justify-center items-center gap-3 bg-surface-base/40 z-10">
               <BusyInline className=" w-10 text-fg-muted" />
               <span className="text-xs text-fg-muted tabular-nums">
-                Ejecutando inferencia neural N-HiTS a 24 horas...
+                Consultando el pronóstico de 24 horas...
               </span>
             </div>
           )}
@@ -76,7 +77,7 @@ export default function ForecastPanel() {
           {isError && (
             <div className="absolute inset-0 flex flex-col justify-center items-center gap-2.5 bg-status-alarm/5 z-10">
               <ShieldAlert className="h-8 w-8 text-status-alarm" />
-              <span className="text-xs text-fg font-bold">Error de inferencia de modelo</span>
+              <span className="text-xs text-fg font-bold">No se pudo consultar el pronóstico</span>
               <p className="text-xs text-fg-muted text-center max-w-sm">
                 {describeApiError(error)}
               </p>
@@ -114,11 +115,21 @@ export default function ForecastPanel() {
             >
               <span className="text-xs text-fg font-bold">Sin datos reales disponibles aún</span>
               <p className="text-xs text-fg-muted max-w-md">
-                No hay un modelo N-HiTS entrenado en el servidor, por lo que no hay predicciones.
+                {data?.message ?? "No hay un pronóstico vigente para este nodo."}
                 {data && data.history.length > 0
                   ? " Se muestra solo la demanda simulada de las últimas horas."
                   : ""}
               </p>
+            </div>
+          )}
+
+          {!isLoading && !isError && data?.beats_baseline === false && (
+            <div
+              data-testid="forecast-baseline-notice"
+              role="status"
+              className="absolute top-2 left-1/2 -translate-x-1/2 z-10 rounded-md border border-status-warning/30 bg-surface-card/95 px-3 py-1.5 text-center text-xs text-fg"
+            >
+              {data.message ?? "El pronóstico no supera repetir la semana anterior."}
             </div>
           )}
 

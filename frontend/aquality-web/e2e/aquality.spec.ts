@@ -127,7 +127,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.locator("body")).not.toContainText(/ejecutad/i);
   });
 
-  test("4. N-HiTS → nodo real y estado honesto sin modelo", async ({ page }) => {
+  test("4. pronóstico → nodo real y estado honesto sin pronóstico", async ({ page }) => {
     await login(page, "/nhits");
     const nodes = await api<{ features: Array<{ properties: { id: string; type: string } }> }>(
       page,
@@ -141,7 +141,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       page,
       `/kpis/demand-forecast?nodes=${encodeURIComponent(junction!.properties.id)}&network_id=1`
     );
-    // F5: without flow telemetry there is no forecast, even if a model exists
+    // F5: without flow telemetry there is no forecast
     if (pred.without_telemetry) {
       await expect(page.getByTestId("ia-sin-sensores")).toContainText(
         "Sin datos de sensores: el pronóstico requiere telemetría real"

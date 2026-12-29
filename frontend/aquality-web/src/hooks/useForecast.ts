@@ -5,6 +5,7 @@ import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
 import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import type { SeriesPoint } from "@/hooks/useNetworkNodes";
+import { forecastModelName } from "@/lib/forecastModels";
 
 export type HistoryPoint = {
   timestamp: string;
@@ -21,15 +22,20 @@ export type ForecastPoint = {
 
 export type ForecastResponse = {
   node_id: string;
-  /** false if there is no trained N-HiTS model on the server */
+  /** false if there is no valid forecast of the node; `message` says why */
   model_trained: boolean;
   trained_at: string | null;
   /** Real simulated demand (simulation_results) of the last 48 h */
   history: HistoryPoint[];
   prediction: ForecastPoint[];
   modelVersion: string | null;
-  /** Validation metrics: the backend does not expose them yet → null (never estimated) */
+  /** Mean absolute error of the published model over the validation windows, in L/s */
   validation_mae: number | null;
+  /** Mean absolute error of repeating last week, over the same windows */
+  baseline_mae: number | null;
+  /** null = there is no forecast */
+  beats_baseline: boolean | null;
+  /** The backend does not compute them → null (never estimated) */
   validation_rmse: number | null;
   interval_coverage: number | null;
   /** F5: without enough flow telemetry there is no forecast */
@@ -42,13 +48,22 @@ type ForecastPayload = {
   trained_at?: string | null;
   without_telemetry?: boolean;
   message?: string | null;
-  forecasts: Array<{ node_id: string; forecasts: Array<{ hour: number; demand_ls: number }> }>;
+  forecasts: Array<{
+    node_id: string;
+    model: string;
+    mae: number;
+    baseline_mae: number;
+    beats_baseline: boolean;
+    message?: string | null;
+    forecasts: Array<{ hour: number; demand_ls: number; timestamp: string }>;
+  }>;
 };
 
 /**
- * N-HiTS forecast of the node (GET /kpis/demand-forecast?nodes=...) + real history of the node (GET
- * /network-elements/nodes/{id}/series). If there is no trained model it returns model_trained=false
- * and empty lists; if the API fails, the query stays in error. Values are never filled in.
+ * Forecast of the flow measured at the node (GET /kpis/demand-forecast?nodes=...) + demand simulated at
+ * the node (GET /network-elements/nodes/{id}/series). They are different things: one is never joined to
+ * the other. Each forecast hour keeps the time the server gives it. Without a valid forecast it returns
+ * model_trained=false, no hours and the reason; if the API fails, the query stays in error.
  */
 export function useForecast(nodeId: string) {
   const networkId = useActiveNetworkId();
@@ -70,16 +85,12 @@ export function useForecast(nodeId: string) {
         .map((p) => ({ timestamp: p.timestamp, demand_ls: p.demand_lps }));
 
       const ofNode = predRes.data.forecasts.find((p) => p.node_id === nodeId);
-      const base = history.length > 0 ? new Date(history[history.length - 1].timestamp) : null;
-      const prediction: ForecastPoint[] =
-        ofNode && base
-          ? ofNode.forecasts.map((p) => ({
-              timestamp: new Date(base.getTime() + p.hour * 3600000).toISOString(),
-              predicted_demand_ls: p.demand_ls,
-              interval_lower: null,
-              interval_upper: null,
-            }))
-          : [];
+      const prediction: ForecastPoint[] = (ofNode?.forecasts ?? []).map((p) => ({
+        timestamp: p.timestamp,
+        predicted_demand_ls: p.demand_ls,
+        interval_lower: null,
+        interval_upper: null,
+      }));
 
       return {
         node_id: nodeId,
@@ -87,12 +98,14 @@ export function useForecast(nodeId: string) {
         trained_at: predRes.data.trained_at ?? null,
         history,
         prediction,
-        modelVersion: predRes.data.model_trained ? "N-HiTS global" : null,
-        validation_mae: null,
+        modelVersion: ofNode ? forecastModelName(ofNode.model) : null,
+        validation_mae: ofNode?.mae ?? null,
+        baseline_mae: ofNode?.baseline_mae ?? null,
+        beats_baseline: ofNode?.beats_baseline ?? null,
         validation_rmse: null,
         interval_coverage: null,
         without_telemetry: predRes.data.without_telemetry ?? false,
-        message: predRes.data.message ?? null,
+        message: ofNode?.message ?? predRes.data.message ?? null,
       };
     },
     refetchInterval: 3600000,

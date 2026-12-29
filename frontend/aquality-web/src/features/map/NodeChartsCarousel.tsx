@@ -57,7 +57,7 @@ interface NodeChartsCarouselProps {
 
 const TABS = [
   { id: "presion", label: "Presión 24 h (simulada)", icon: Activity },
-  { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp },
+  { id: "demanda", label: "Pronóstico de caudal", icon: TrendingUp },
   { id: "anomalias", label: "Alertas", icon: AlertTriangle },
 ];
 
@@ -65,7 +65,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
   const c = useThemeColors();
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // Real data only: simulated series of the node, N-HiTS forecast and alerts
+  // Real data only: simulated series of the node, forecast of the measured flow and alerts
   const networkId = useActiveNetworkId();
   const { data: series = [], isLoading: isLoadingSeries, isError: seriesError } = useNodeSeries(nodeId, networkId, 24);
   const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
@@ -106,8 +106,8 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
       if (!isLoadingSeries && pressureData.length === 0) return "Sin datos reales disponibles aún: no hay simulaciones guardadas para este nodo.";
     }
     if (activeIndex === 1) {
-      if (forecastError) return "No se pudo consultar el pronóstico N-HiTS.";
-      if (!isLoadingForecast && forecast && !forecast.model_trained) return "Sin datos reales disponibles aún: no hay un modelo N-HiTS entrenado.";
+      if (forecastError) return "No se pudo consultar el pronóstico.";
+      if (!isLoadingForecast && forecast && !forecast.model_trained) return forecast.message ?? "Sin datos: no hay un pronóstico vigente para este nodo.";
       if (!isLoadingForecast && forecastData.length === 0) return "Sin predicción disponible para este nodo.";
     }
     if (activeIndex === 2) {

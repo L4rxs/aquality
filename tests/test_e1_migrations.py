@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""E1a: migration ``0026_forecast_runs`` over a database with data (fictitious rows, temporary database)."""
+
+from __future__ import annotations
+
+from sqlalchemy import text
+
+from alembic import command
+from api.core.connection import build_engine
+from scripts import migrations as mig
+from tests.test_e0c2_app_role import _bad_policies, _changes, _photo
+from tests.test_f09_alembic import temporary_database  # noqa: F401  (fixture)
+
+BEFORE, AFTER = "0025a_app_role", "0026_forecast_runs"
+NEW = ("forecast_runs", "demand_forecasts")
+
+DATA = """
+    INSERT INTO networks (code, name, is_active) VALUES ('sintetico_e1a', 'SINTETICO E1A', TRUE);
+    INSERT INTO nodes (id, network_id, type, elevation, geom, is_active)
+        SELECT 'SYN-N', id, 'junction', 10, ST_SetSRID(ST_MakePoint(-75.8, 8.9), 4326), TRUE FROM networks
+         WHERE code = 'sintetico_e1a';
+    INSERT INTO telemetry_averages (network_id, node_id, window_start, window_end, sensor_type, mean_value, samples)
+        SELECT network_id, id, h, h + interval '5 minutes', 'caudal', 10, 1
+          FROM nodes, generate_series(now() - interval '2 days', now(), interval '1 hour') h WHERE id = 'SYN-N';
+    INSERT INTO demand_forecasts (network_id, node_id, "timestamp", forecast_demand)
+        SELECT network_id, id, now(), 7.5 FROM nodes WHERE id = 'SYN-N';
+    INSERT INTO access_logs (action) VALUES ('login'), ('logout');
+"""
+
+RUN = """
+    WITH run AS (
+        INSERT INTO forecast_runs (network_id, node_id, model, baseline_model, horizon_hours, validation_windows, mae,
+               baseline_mae, beats_baseline, metrics, observation_count, observed_min, observed_max, data_from,
+               data_until, random_seed, versions, task_id)
+        SELECT id, 'SYN-N', 'mstl', 'seasonal_naive_168', 24, 7, 1, 2, TRUE, '{}', 672, 5, 15,
+               now() - interval '28 days', now(), 1, '{}', 'sintetico-e1a' FROM networks WHERE code = 'sintetico_e1a'
+        RETURNING id, network_id, node_id
+    )
+    INSERT INTO demand_forecasts (network_id, node_id, "timestamp", forecast_demand, run_id)
+    SELECT network_id, node_id, now() + interval '1 hour', 8, id FROM run
+"""
+
+
+def _rows(conn, skip: tuple[str, ...] = ()) -> dict[str, tuple]:
+    """Fingerprint of the content of every table."""
+    tables = conn.execute(
+        text("""
+        SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+           AND NOT c.relispartition AND c.relname <> 'alembic_version' ORDER BY 1
+    """)
+    ).scalars()
+    return {
+        t: tuple(
+            conn.execute(text(f"SELECT count(*), md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x")).one()
+        )
+        for t in list(tables)
+        if t not in skip
+    }
+
+
+def _about_new_tables(line: str) -> bool:
+    return any(name in line for name in (*NEW, "aq_rls_permissions"))
+
+
+def test_up_down_and_up_again_over_data(temporary_database):  # noqa: F811
+    url = temporary_database()
+    config = mig.configuration(url)
+    command.upgrade(config, BEFORE)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    bare = build_engine(url)
+    try:
+        with bare.begin() as conn:
+            conn.execute(text(DATA))
+            data_before = _rows(conn)
+        photo_before = _photo(url)
+
+        command.upgrade(config, AFTER)
+        photo_after = _photo(url)
+        for part, lines in _changes(photo_before, photo_after).items():
+            assert all(_about_new_tables(line) for line in lines), (part, lines)
+        with bare.begin() as conn:
+            assert _bad_policies(conn) == {}
+            untouched = {t: v for t, v in data_before.items() if t not in (*NEW, "aq_rls_permissions")}
+            assert _rows(conn, (*NEW, "aq_rls_permissions")) == untouched
+            assert conn.execute(text("SELECT run_id, forecast_demand FROM demand_forecasts")).all() == [(None, 7.5)]
+            conn.execute(text(RUN))
+
+        # Going back takes away the runs and what came from them, and nothing else
+        command.downgrade(config, BEFORE)
+        changes = _changes(photo_before, _photo(url))
+        # A sequence does not give its numbers back: the only trace is the next id of the forecasts
+        assert set(changes) == {"secuencias"} and all("demand_forecasts_id_seq" in x for x in changes["secuencias"])
+        with bare.connect() as conn:
+            assert _rows(conn) == data_before
+
+        command.upgrade(config, AFTER)
+        # The same schema: PostgreSQL only counts the column that was dropped in the position of the new one
+        for part, lines in _changes(photo_after, _photo(url)).items():
+            assert part in ("secuencias", "columnas", "comentarios"), (part, lines)
+            assert all("demand_forecasts" in line for line in lines), (part, lines)
+        with bare.begin() as conn:
+            conn.execute(text(RUN))
+            assert conn.execute(text("SELECT count(*) FROM forecast_runs")).scalar() == 1
+    finally:
+        bare.dispose()
+
+
+def test_the_permissions_are_the_same_after_every_start(temporary_database):  # noqa: F811
+    """``init`` calls ``aq_grant_rls()`` each time: the migration must have left the same."""
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), BEFORE)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    command.upgrade(mig.configuration(url), AFTER)
+    first = _photo(url)["permisos"]
+    for _ in range(2):
+        mig.prepare_rls(url)
+        mig.prepare_bi(url)
+        assert _photo(url)["permisos"] == first
+    held = {(who, what) for kind, name, who, what in first if name == "forecast_runs" and kind == "table"}
+    assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
+        (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT")
+    }

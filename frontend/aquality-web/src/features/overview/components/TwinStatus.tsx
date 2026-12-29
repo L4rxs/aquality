@@ -7,6 +7,7 @@ import type { OverviewData } from "@/hooks/useOverviewDashboard";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { fmtDateTime, fmtInt, fmtNum, timeAgo } from "@/lib/format";
+import { forecastModelName } from "@/lib/forecastModels";
 
 type RowProps = {
   ok: boolean;
@@ -71,8 +72,8 @@ export function TwinStatus({ data }: { data: OverviewData }) {
           title={ai.ai_without_data || !ai.last_forecast ? "Sin pronóstico vigente" : "Pronóstico vigente"}
           detail={
             ai.ai_without_data || !ai.last_forecast
-              ? "Lanza una predicción desde Pronóstico"
-              : `${ai.nhits_version ?? "N-HiTS"} · actualizado ${timeAgo(ai.last_forecast)} · error ${ai.nhits_mape_7d == null ? "sin datos" : `${fmtNum(ai.nhits_mape_7d)} %`}`
+              ? "Requiere 28 días seguidos de caudal medido"
+              : `${ai.forecast_model ? forecastModelName(ai.forecast_model) : "Varios modelos"} · actualizado ${timeAgo(ai.last_forecast)} · error ${ai.forecast_error_pct == null ? "sin datos" : `${fmtNum(ai.forecast_error_pct)} %`}`
           }
         />
         {ai.detection_available === false || ai.stumpy_anomalies_7d == null || ai.stumpy_breakdown == null ? (

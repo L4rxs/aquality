@@ -6,7 +6,7 @@ import { getDemoTimeline } from "@/lib/demo/overviewDemo";
 
 export type TimelineEvent = {
   id: string;
-  type: 'nhits' | 'stumpy' | 'simulacion' | 'balance';
+  type: 'forecast' | 'stumpy' | 'simulacion' | 'balance';
   message: string;
   timestamp: string;
   metadata?: string;

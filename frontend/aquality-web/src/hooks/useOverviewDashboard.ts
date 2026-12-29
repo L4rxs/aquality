@@ -30,8 +30,10 @@ export type OverviewData = {
 
   // AI engine
   ai: {
-    nhits_version: string | null;
-    nhits_mape_7d: number | null;
+    /** Model of the current forecasts (E1a); null if there is none or the sensors use different ones */
+    forecast_model: string | null;
+    /** Mean WAPE of the validation of the current forecasts, in % */
+    forecast_error_pct: number | null;
     last_forecast: string | null;
     ai_without_data?: boolean;
     /** F5: the AI only runs over real telemetry */
@@ -91,8 +93,8 @@ const defaultMockData: OverviewData = {
   },
 
   ai: {
-    nhits_version: null,
-    nhits_mape_7d: null,
+    forecast_model: null,
+    forecast_error_pct: null,
     last_forecast: null,
     ai_without_data: true,
     detection_available: false,

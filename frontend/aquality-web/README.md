@@ -84,7 +84,7 @@ frontend/aquality-web/
 │   │   ├── quality/                 # Vista perfiles de calidad de agua
 │   │   ├── scenarios/               # Vista What-If escenarios
 │   │   ├── map/                     # Vista GIS central
-│   │   ├── nhits/                   # Vista demanda N-HiTS
+│   │   ├── nhits/                   # Pronóstico de demanda
 │   │   ├── reports/                 # Vista Consola de Reportes SSPD
 │   │   ├── stumpy/                  # Vista Matrix Profiles transitorios
 │   │   ├── remote-control/          # Vista Tele-control de válvulas

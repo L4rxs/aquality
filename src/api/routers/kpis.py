@@ -1,28 +1,23 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-KPI and AI router.
-Phase 5: demand forecast with N-HiTS
+KPI router. E1a: the demand forecast is read from the runs stored by `api.services.analytics.forecast`.
+
+This route is older than ``/api/v1/analytics/forecast`` and keeps the shape of its response.
 """
 
-import logging
-import os
+from datetime import datetime
+from typing import Any
 
-import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
 from api.services import ai_telemetry
-
-logger = logging.getLogger(__name__)
+from api.services.analytics import forecast
 
 router = APIRouter(prefix="/api/v1/kpis", tags=["KPIs"])
-
-# Model paths
-MODEL_PATH = "/app/ia/modelos/global_nhits"
-SCALER_PATH = "/app/ia/modelos/scaler_global.pkl"
 
 
 # F5: GET /kpis/summary was removed: it returned fixed example figures (pressure, NRW, alerts, chlorine) and nobody
@@ -30,14 +25,22 @@ SCALER_PATH = "/app/ia/modelos/scaler_global.pkl"
 
 
 class HourForecast(BaseModel):
-    hour: int
+    hour: int = Field(..., description="Posición de la hora en el pronóstico, desde 0")
     demand_ls: float
-    normalized_demand: float
+    normalized_demand: float | None = Field(
+        None, description="Entre el mínimo (0) y el máximo (1) del caudal medido; nulo si fue constante"
+    )
+    timestamp: datetime = Field(..., description="Inicio de la hora, con zona horaria")
 
 
 class NodeForecast(BaseModel):
     node_id: str
     forecasts: list[HourForecast]
+    model: str
+    mae: float = Field(..., description="Error absoluto medio en la validación, en L/s")
+    baseline_mae: float = Field(..., description="Error absoluto medio de repetir la semana anterior, en L/s")
+    beats_baseline: bool
+    message: str | None = None
 
 
 class ForecastResponse(BaseModel):
@@ -51,151 +54,49 @@ class ForecastResponse(BaseModel):
     message: str | None = None
 
 
+def _node_forecast(sensor: dict[str, Any]) -> dict[str, Any]:
+    run = sensor["run"]
+    span = run["observed_max"] - run["observed_min"]
+    hours = [
+        {
+            "hour": position,
+            "demand_ls": h["demand_ls"],
+            "normalized_demand": round((h["demand_ls"] - run["observed_min"]) / span, 6) if span > 0 else None,
+            "timestamp": h["timestamp"],
+        }
+        for position, h in enumerate(sensor["hours"])
+    ]
+    return {**run, "node_id": sensor["node_id"], "forecasts": hours}
+
+
 @router.get("/demand-forecast", response_model=ForecastResponse, summary="Predecir Demanda")
-async def forecast_demand(
+def forecast_demand(
     nodes: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
     network_id: int | None = Query(None, description="Red de los sensores de caudal"),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
-):
+) -> dict[str, Any]:
     """
-    Predicción de demanda para los próximos 24 horas usando N-HiTS.
+    Pronóstico de caudal (L/s) de las próximas 24 horas para los sensores pedidos.
 
-    Retorna las predicciones des-normalizadas (L/s reales) para cada nodo solicitado.
+    Se lee de la última corrida guardada. Si no hay pronóstico vigente, la lista llega vacía con el motivo.
     """
     node_list = [n.strip() for n in nodes.split(",") if n.strip()]
-
-    # F5: without enough flow telemetry there is no forecast (it used to "forecast" the demand simulated by the model
-    # itself).
-    status = ai_telemetry.telemetry_status(db, network_id)["forecast"] if network_id is not None else None
-    if status is None or not status["is_available"]:
-        return ForecastResponse(
-            model_trained=os.path.exists(MODEL_PATH),
-            nodes_requested=len(node_list),
-            nodes_found=0,
-            forecasts=[],
-            without_telemetry=True,
-            message=(status or {}).get("message") or ai_telemetry.NO_SENSORS_FORECAST_MESSAGE,
-        )
-
-    # 1. Check that the model exists
-    if not os.path.exists(MODEL_PATH):
-        return ForecastResponse(
-            model_trained=False,
-            nodes_requested=len(node_list),
-            nodes_found=0,
-            forecasts=[],
-        )
-
-    # 2. Cargar scaler
-    if not os.path.exists(SCALER_PATH):
-        raise HTTPException(status_code=500, detail="Scaler no encontrado. Ejecutar entrenamiento primero.")
-
-    # The `api` image does not carry the AI libraries (they are in the worker of the `ml` profile, F1). Without them
-    # the forecast cannot be served: it says so.
-    try:
-        import joblib
-        from neuralforecast import NeuralForecast
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="La predicción N-HiTS no está instalada en este despliegue (requiere el perfil ml).",
-        ) from exc
-
-    scalers = joblib.load(SCALER_PATH)
-
-    # 3. Last 48 hours of MEASURED flow of the requested sensors. The series of each sensor is identified as
-    #    "red_id:node_id", as in training (api.tasks.ai_tasks).
-    assert network_id is not None  # without a network there is no status and it already answered above
-    series = ai_telemetry.hourly_series(db, network_id, "caudal", 2)
-    rows = [(f"{network_id}:{n}", ts, v) for n in node_list for ts, v in series.get(n, [])]
-
-    if not rows:
-        raise HTTPException(status_code=404, detail=f"No hay caudal medido en las últimas 48 h para los nodos: {nodes}")
-
-    df_recent = pd.DataFrame(rows, columns=["unique_id", "ds", "y"])
-    df_recent["ds"] = pd.to_datetime(df_recent["ds"], utc=True).dt.tz_localize(None)
-
-    # 4. Normalize the recent data with the SAME scaler
-    dfs_norm = []
-    for node_id, group in df_recent.groupby("unique_id"):
-        scaler = scalers.get(node_id)
-        if scaler is None:
-            continue
-        normalized_values = scaler.transform(group["y"].values.reshape(-1, 1)).flatten()
-        normalized_group = group.copy()
-        normalized_group["y"] = normalized_values
-        dfs_norm.append(normalized_group)
-
-    if not dfs_norm:
-        raise HTTPException(status_code=404, detail="Ningún nodo solicitado tiene scaler entrenado.")
-
-    df_input = pd.concat(dfs_norm, ignore_index=True)
-
-    # 5. Load the model and predict
-    nf = NeuralForecast.load(MODEL_PATH)
-
-    forecast_df = nf.predict(df=df_input)
-
-    # 6. De-normalize the predictions and format the response
-    response_forecasts = []
-    found_nodes = set()
-
-    for node_id in node_list:
-        key = f"{network_id}:{node_id}"
-        scaler = scalers.get(key)
-        if scaler is None:
-            continue
-
-        # Keep the predictions of this sensor
-        node_preds = forecast_df[forecast_df["unique_id"] == key]
-        if node_preds.empty:
-            continue
-
-        found_nodes.add(node_id)
-
-        forecast_hours: list[HourForecast] = []
-        for idx, row in node_preds.iterrows():
-            # NeuralForecast sometimes outputs model names as column names, like 'NHITS'
-            col_name = "NHITS" if "NHITS" in row else "NHiTS"
-            if row.get(col_name) is None:
-                continue  # no value from the model: it is not filled with 0
-            normalized_value = float(row[col_name])
-            # Des-normalizar
-            actual_value = float(scaler.inverse_transform([[normalized_value]])[0][0])
-
-            # Time of the prediction
-            hour = int(idx % 24) if hasattr(idx, "__mod__") else len(forecast_hours)
-
-            forecast_hours.append(
-                HourForecast(
-                    hour=hour,
-                    demand_ls=round(max(0, actual_value), 4),
-                    normalized_demand=round(normalized_value, 6),
-                )
-            )
-
-        response_forecasts.append(
-            NodeForecast(
-                node_id=node_id,
-                forecasts=forecast_hours,
-            )
-        )
-
-    # 7. Training date
-    trained_on = None
-    meta_path = os.path.join(MODEL_PATH, "metadatos.json")
-    if os.path.exists(meta_path):
-        import json
-
-        with open(meta_path) as f:
-            meta = json.load(f)
-            trained_on = meta.get("trained_at")
-
-    return ForecastResponse(
-        model_trained=True,
-        trained_at=trained_on,
-        nodes_requested=len(node_list),
-        nodes_found=len(found_nodes),
-        forecasts=response_forecasts,
-    )
+    found: list[dict[str, Any]] = []
+    message: str | None = ai_telemetry.NO_SENSORS_FORECAST_MESSAGE
+    if network_id is not None:
+        result = forecast.latest_forecast(db, network_id, node_list)
+        found = [s for s in result["sensors"] if s["hours"]]
+        # The reason of the only sensor asked for says more than that of the network
+        reasons = {s["message"] for s in result["sensors"]}
+        message = None if found else reasons.pop() if len(reasons) == 1 else result["message"]
+    runs = [s["run"] for s in found]
+    return {
+        "model_trained": bool(runs),
+        "trained_at": max(r["created_at"] for r in runs).isoformat() if runs else None,
+        "nodes_requested": len(node_list),
+        "nodes_found": len(found),
+        "forecasts": [_node_forecast(s) for s in found],
+        "without_telemetry": not found and message not in (forecast.NOT_GENERATED_MESSAGE, forecast.EXPIRED_MESSAGE),
+        "message": message,
+    }

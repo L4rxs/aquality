@@ -4,12 +4,13 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1 y 10.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9 y 10, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9 y 10, en una sola actualización |
-| E0a | Secciones 8, 9 y 10, en una sola actualización |
-| E0b | Secciones 9 y 10, en una sola actualización |
-| E0c | Sección 10 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1 y 11.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10 y 11, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10 y 11, en una sola actualización |
+| E0a | Secciones 8, 9, 10 y 11, en una sola actualización |
+| E0b | Secciones 9, 10 y 11, en una sola actualización |
+| E0c | Secciones 10 y 11, en una sola actualización |
+| E0c2 o E0e | Sección 11 |
 
 **Antes de actualizar el código, agregue al `.env` las claves que falten:** `APP_DB_PASSWORD` en cualquier versión anterior
 a E0c2 (sección 10.2, paso 2), `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2) y `REDIS_PASSWORD` si es
@@ -564,3 +565,81 @@ git checkout <versión anterior> && $DC build && $DC up -d
 
 No se pierde nada. El usuario `aquality_app_login` queda en el servidor, sin permisos y sin poder entrar.
 `APP_DB_PASSWORD` puede quedarse en el `.env`.
+
+# E1a: pronóstico de demanda sin red neuronal
+
+## 11. Actualizar a E1a
+
+### 11.1 Qué cambia y qué no
+
+- **Hay un pronóstico de demanda nuevo y viene apagado.** Calcula el caudal de las próximas 24 horas de cada sensor de
+  caudal, con su error, y dice si supera repetir la semana anterior. Solo usa caudal medido.
+- **No hay claves obligatorias nuevas en el `.env`.** `ANALYTICS_ENABLED` es opcional; si falta, vale `false`.
+- **N-HiTS ya no se entrena cada 6 horas.** Con el perfil `ml` sigue la detección de anomalías, igual que antes. Los
+  archivos del modelo viejo quedan en su volumen y nadie los lee.
+- **El pronóstico pide 28 días seguidos (672 horas) de caudal medido**, antes 14 y sin que fueran seguidos. Si falta una
+  hora, cuenta desde ese hueco: no se rellena. Mientras tanto la pantalla dice «Sin datos» con el motivo.
+- **`GET /api/v1/kpis/demand-forecast` ya no responde 503.** Conserva su forma y agrega la hora, el modelo y el error.
+  `normalized_demand` puede venir vacío si el caudal fue constante.
+- **En `/api/v1/overview/dashboard`,** `nhits_version` y `nhits_mape_7d` pasan a `forecast_model` y `forecast_error_pct`.
+  En `/api/v1/overview/timeline`, el tipo `nhits` pasa a `forecast`.
+- **Una red con historial de pronósticos no se puede borrar de la base:** se conserva como evidencia. Desactívela.
+- **La imagen `api` crece:** en disco, de 719 a 973 MB; la descarga, de 227 a 300 MB. Deje 2 GB libres en el disco.
+- **Migración:** `0026_forecast_runs`. Crea la tabla `forecast_runs` y una columna vacía en `demand_forecasts`. No cambia
+  ninguna fila.
+
+### 11.2 Pasos
+
+La plataforma se detiene unos minutos, mientras se aplica la migración.
+
+```bash
+cd /opt/aquality
+DC="docker compose -f docker-compose.prod.yml"
+
+# 1. Respaldo con la versión que está instalada
+scripts/respaldo.sh
+
+# 2. Código e imágenes nuevas. La plataforma anterior sigue atendiendo mientras tanto
+git pull && $DC build                  # o `$DC pull`
+
+# 3. Detener lo que usa la base, para que la migración no espere a nadie
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+
+# 4. Arrancar todo. El servicio `init` aplica la migración
+$DC up -d                              # con IA: $DC --profile ml up -d
+
+# 5. Humo completo
+BASE_URL=https://localhost HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+No hay que vaciar las colas.
+
+### 11.3 Comprobar
+
+```bash
+# Debe decir 0026_forecast_runs
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# Debe decir False: el pronóstico está apagado
+$DC exec api python -c "from core.config import settings; print(settings.analytics_enabled)"
+```
+
+### 11.4 Encender el pronóstico
+
+**En un piloto, solo después de la compuerta `R-COMP-01`.** Ponga `ANALYTICS_ENABLED=true` en el `.env` y corra
+`$DC up -d`. Se calcula cada día a las 5:40 a. m. en el `worker-sim`, la misma cola de las simulaciones programadas: cada
+sensor tarda unos segundos y una red de más de 100 sensores de caudal puede no terminar en un día; al siguiente empieza
+por los que faltaron. Para apagarlo, vuelva a `false`; lo ya calculado se conserva y vence a las 24 horas.
+
+### 11.5 Volver a la versión anterior
+
+Primero la migración, con el código nuevo todavía instalado, y después el código.
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0025a_app_role
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierde el historial de pronósticos** (`forecast_runs` y sus horas). Es dato calculado: no toca la telemetría, las
+simulaciones ni las predicciones anteriores a E1a. Si quiere conservarlo, haga antes un respaldo. `ANALYTICS_ENABLED`
+puede quedarse en el `.env`.
