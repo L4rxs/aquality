@@ -1,15 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Analytics on measured telemetry (stage E1). E1a: demand forecast per flow sensor."""
+"""Analytics on measured telemetry (stage E1). E1a: demand forecast. E1b: possible leaks."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.schemas.analytics import ForecastRequested, ForecastRuns, NetworkForecast
-from api.services.analytics import forecast
+from api.schemas.analytics import Detections, ForecastRequested, ForecastRuns, NetworkForecast, NetworkNightFlow
+from api.services.analytics import detection, forecast
 
 router = APIRouter(prefix="/analytics", tags=["Analítica"])
 
@@ -55,3 +55,43 @@ def execute_forecast(
     datos suficientes.
     """
     return {"task_id": forecast.request_run(db, network_id), "message": "Pronóstico encolado"}
+
+
+@router.get("/night-flow", response_model=NetworkNightFlow, summary="Consultar Caudal Nocturno")
+def get_night_flow(
+    network_id: int = Query(..., ge=1),
+    node_id: str | None = Query(None, max_length=50, description="Un solo sensor de caudal"),
+    days: int = Query(90, ge=1, le=detection.HISTORY_DAYS, description="Noches hacia atrás"),
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
+) -> dict[str, Any]:
+    """
+    Caudal mínimo de cada noche por sensor, en hora de Colombia, con su línea base y su suma acumulada.
+
+    Una noche con pocas horas medidas no tiene valor y dice el motivo. Un valor alto es una posible fuga que hay
+    que verificar en campo.
+    """
+    return detection.night_flow(db, network_id, node_id, days=days)
+
+
+@router.get("/detections", response_model=Detections, summary="Listar Detecciones")
+def list_detections(
+    network_id: int = Query(..., ge=1),
+    method: Literal["cusum_mnf", "cusum_residuo"] | None = Query(
+        None, description="cusum_mnf (caudal nocturno) o cusum_residuo (medido y modelo)"
+    ),
+    node_id: str | None = Query(None, max_length=50),
+    is_anomaly: bool | None = Query(None, description="True = solo las que superan el límite"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
+) -> dict[str, Any]:
+    """
+    Evaluaciones de posibles fugas, de la más reciente a la más antigua, con las reglas y la evidencia de cada una.
+
+    También dice qué sensores no pudo evaluar la última detección y por qué.
+    """
+    return detection.list_detections(
+        db, network_id, method=method, node_id=node_id, is_anomaly=is_anomaly, limit=limit, offset=offset
+    )

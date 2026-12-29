@@ -39,6 +39,8 @@ ALERT_NAMES = {
     "rotura_probable": "Rotura probable",
     "desviacion_telemetria": "Sensor distinto del modelo",
     "patron_atipico": "Patrón atípico",
+    "caudal_nocturno_alto": "Caudal nocturno alto",
+    "residuo_persistente": "Posible fuga por diferencia con el modelo",
 }
 SEVERITY_ORDER: dict[AttentionLevel, int] = {"alarm": 0, "warning": 1, "notice": 2, "no_data": 3}
 

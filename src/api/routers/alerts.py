@@ -30,8 +30,8 @@ def list_alerts(
     is_active: bool | None = Query(None, description="True = solo alertas vigentes"),
     origin: str | None = Query(
         None,
-        pattern=r"^(simulacion|telemetria|ia_telemetria|ia_sobre_simulacion|manual)$",
-        description="simulacion, telemetria, ia_telemetria, ia_sobre_simulacion o manual",
+        pattern=r"^(simulacion|telemetria|ia_telemetria|ia_sobre_simulacion|analitica|manual)$",
+        description="simulacion, telemetria, ia_telemetria, ia_sobre_simulacion, analitica o manual",
     ),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),

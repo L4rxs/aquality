@@ -45,9 +45,10 @@ class TestBeatWithoutMLWorker:
         # E1a: N-HiTS left the schedule; the forecast does not need the `ml` profile
         assert "train-nhits" not in tasks
 
-    def test_the_forecast_is_only_scheduled_if_it_is_turned_on(self):
-        assert "schedule-forecasts" not in _beat_schedule("true")
-        assert "schedule-forecasts" in _beat_schedule("false", analytics="true")
+    def test_the_analytics_are_only_scheduled_if_they_are_turned_on(self):
+        analytics = {"schedule-forecasts", "schedule-detections"}
+        assert not analytics & _beat_schedule("true")
+        assert analytics <= _beat_schedule("false", analytics="true")
 
 
 def _packages(file: str) -> set[str]:

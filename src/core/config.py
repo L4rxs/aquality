@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # There is a worker consuming the `ml` queue (`ml` profile in production). If False, the beat does not schedule AI
     # tasks.
     ml_habilitado: bool = False
-    # E1a: scheduled demand forecasts (queue `simulation_batch`). Off until R-COMP-01 allows them in a pilot.
+    # E1a and E1b: scheduled demand forecasts and leak detection (queue `simulation_batch`). Off until R-COMP-01 allows them in a pilot.
     analytics_enabled: bool = False
     # Monthly partitioning (F8). Months of partitions created in advance, and retention in full months besides the
     # current one (0 = no limit: nothing is deleted). Raw telemetry is also cleaned after 7 days

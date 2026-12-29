@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""E1a: no series of an organization enters the fit, the reads or the tasks of another.
+"""E1a and E1b: no series of an organization enters the fit, the detection, the reads or the tasks of another.
 
 Organizations A and B have a sensor **with the same id** and SYNTHETIC flow of very different size
 (tests/forecast_data.py), so any mix shows in the numbers.
@@ -8,6 +8,7 @@ Organizations A and B have a sensor **with the same id** and SYNTHETIC flow of v
 from __future__ import annotations
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -19,11 +20,13 @@ from api.core.database import SessionLocal, task_session
 from api.core.errors import DomainError
 from api.core.security import hash_password
 from api.services import ai_telemetry
-from api.services.analytics import forecast
+from api.services.analytics import detection, forecast
+from api.services.analytics.cusum import BASELINE_DAYS
 from api.tasks import analytics_tasks
 from core.celery_app import celery_app
 from core.config import settings
 from tests.auth_util import token_for
+from tests.detection_data import detection_network, local_midnight, save_measured, save_simulated, synthetic_hours
 from tests.forecast_data import save_flow, synthetic_flow, synthetic_network
 from tests.owner_db import owner_session, owner_sql
 
@@ -241,3 +244,142 @@ def test_one_cannot_run_the_forecast_of_the_other(client, orgs, enabled, monkeyp
     headers = {"Authorization": f"Bearer {orgs.token_a}"}
     r = client.post(f"{FORECAST}/execute", params={"network_id": orgs.net_b}, headers=headers)
     assert r.status_code == 404
+
+
+# ─── E1b: possible leaks ────────────────────────────────────────────────────
+
+DETECTION_TABLES = ("night_flows", "anomaly_detections", "alerts")
+
+
+@pytest.fixture(scope="module")
+def leaks(orgs):
+    """Each organization has a source with the same id; only the one of B has a leak."""
+    days = BASELINE_DAYS + 12
+    first = (datetime.now(UTC) - timedelta(hours=5)).date() - timedelta(days=days)
+    start = local_midnight(first)
+    with (
+        detection_network("sintetico_e1b_ra", [SENSOR]) as net_a,
+        detection_network("sintetico_e1b_rb", [SENSOR], organization_id=orgs.b) as net_b,
+    ):
+        for network, scale, leak in ((net_a, 1, 0.0), (net_b, 100, 20.0)):
+            measured, simulated = synthetic_hours(1, days, leak_from_hour=BASELINE_DAYS * 24, leak=leak)
+            save_measured(network, SENSOR, start, measured * scale)
+            save_simulated(network, SENSOR, start, simulated * scale)
+        results = {}
+        for org, network in ((orgs.a, net_a), (orgs.b, net_b)):
+            with rls.context(rls.for_organization(org)), task_session() as db:
+                results[org] = detection.run_network(db, network)
+        yield SimpleNamespace(net_a=net_a, net_b=net_b, results=results)
+
+
+def test_each_detection_only_sees_its_own_sensor(orgs, leaks):
+    assert leaks.results[orgs.a]["new_alerts"] == 0 and leaks.results[orgs.b]["new_alerts"] == 2
+    for org, network, low, high in ((orgs.a, leaks.net_a, 5, 200), (orgs.b, leaks.net_b, 500, 20000)):
+        with rls.context(rls.for_organization(org)), SessionLocal() as db:
+            (sensor,) = detection.night_flow(db, network)["sensors"]
+            flows = [n["min_flow"] for n in sensor["nights"] if n["min_flow"] is not None]
+            assert sensor["node_id"] == SENSOR and low < min(flows) <= max(flows) < high
+            assert detection.list_detections(db, network)["total"] == 2
+
+
+@pytest.mark.parametrize("table", DETECTION_TABLES)
+def test_the_database_only_gives_the_detections_of_each_one(orgs, leaks, table):
+    query = text(f"SELECT DISTINCT network_id FROM {table} WHERE network_id IN (:a, :b)")
+    networks = {"a": leaks.net_a, "b": leaks.net_b}
+    own_a = set() if table == "alerts" else {leaks.net_a}
+    for context, expected in (
+        (rls.for_organization(orgs.a), own_a),
+        (rls.for_organization(orgs.b), {leaks.net_b}),
+        (rls.CLOSED, set()),
+        (rls.SYSTEM, own_a | {leaks.net_b}),
+    ):
+        with rls.context(context), SessionLocal() as db:
+            assert set(db.execute(query, networks).scalars()) == expected, context
+
+
+def test_the_api_of_the_detections_does_not_cross_organizations(client, orgs, leaks):
+    for token, own, other in (
+        (orgs.token_a, leaks.net_a, leaks.net_b),
+        (orgs.token_b, leaks.net_b, leaks.net_a),
+    ):
+        headers = {"Authorization": f"Bearer {token}"}
+        for path in ("night-flow", "detections"):
+            url = f"/api/v1/analytics/{path}"
+            assert client.get(url, params={"network_id": own}, headers=headers).status_code == 200
+            assert client.get(url, params={"network_id": other}, headers=headers).status_code == 404
+    seen = client.get(
+        "/api/v1/alerts/", params={"origin": "analitica"}, headers={"Authorization": f"Bearer {orgs.token_a}"}
+    ).json()["alerts"]
+    assert leaks.net_b not in {a["network_id"] for a in seen}
+
+
+@pytest.mark.parametrize("table", DETECTION_TABLES)
+def test_a_detection_cannot_be_written_in_the_network_of_the_other(orgs, leaks, table):
+    statement = {
+        "night_flows": """
+            INSERT INTO night_flows (network_id, node_id, night, min_flow, min_flow_at, measured_hours, required_hours,
+                                     window_start_hour, window_end_hour)
+            VALUES (:r, 'SYN-X', '2020-01-01', 1, now(), 3, 2, 2, 5)
+        """,
+        "anomaly_detections": """
+            INSERT INTO anomaly_detections (network_id, node_id, anomaly_score, method, parameters, evidence)
+            VALUES (:r, 'SYN-X', 1, 'cusum_mnf', '{}', '{}')
+        """,
+        "alerts": """
+            INSERT INTO alerts (network_id, node_id, type, severity, origin, detail, organization_id)
+            VALUES (:r, 'SYN-X', 'caudal_nocturno_alto', 'warning', 'analitica',
+                    '{"tipo_sensor": "caudal", "metodo": "cusum_mnf"}', :o)
+        """,
+    }[table]
+    params = {"r": leaks.net_b} | ({"o": orgs.a} if table == "alerts" else {})
+    with rls.context(rls.for_organization(orgs.a)), SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="row-level security"):
+            db.execute(text(statement), params)
+    with rls.context(rls.for_organization(orgs.a)), SessionLocal() as db:
+        change = {
+            "night_flows": "reason = reason",
+            "anomaly_detections": "metric = metric",
+            "alerts": "is_active = FALSE",
+        }
+        touched = db.execute(text(f"UPDATE {table} SET {change[table]} WHERE network_id = :r"), {"r": leaks.net_b})
+        assert touched.rowcount == 0  # type: ignore[attr-defined]
+
+
+def test_a_detection_task_of_one_does_not_touch_the_other(orgs, leaks, enabled):
+    count = text("SELECT (SELECT count(*) FROM night_flows) + (SELECT count(*) FROM anomaly_detections)")
+    with SessionLocal() as db:
+        before = db.execute(count).scalar()
+    with rls.context(rls.CLOSED):
+        outcome = analytics_tasks.detect_network.apply(
+            kwargs={"network_id": leaks.net_b}, headers=rls.for_organization(orgs.a).headers()
+        )
+    assert outcome.failed() and str(outcome.result) == f"Red no encontrada ({leaks.net_b})"
+    with SessionLocal() as db:
+        assert db.execute(count).scalar() == before
+    for context in (rls.SYSTEM, rls.CLOSED):
+        with rls.context(context), pytest.raises(PermissionError, match="contexto de su organización"):
+            analytics_tasks.detect_network(leaks.net_a)
+    with rls.context(rls.CLOSED):
+        own = analytics_tasks.detect_network.apply(
+            kwargs={"network_id": leaks.net_b}, headers=rls.for_organization(orgs.b).headers()
+        )
+    assert own.successful() and own.result["evaluated"] == 2 and own.result["new_alerts"] == 0
+
+
+def test_the_schedule_sends_each_detection_in_its_organization(orgs, leaks, enabled, monkeypatch):
+    sent = {}
+
+    def capture(name, args=None, kwargs=None, task_id=None, **_):
+        assert name == detection.TASK_NAME
+        sent[kwargs["network_id"]] = (rls.current(), task_id)
+
+    monkeypatch.setattr(celery_app, "send_task", capture)
+    try:
+        with rls.context(rls.CLOSED):  # as beat sends it
+            outcome = analytics_tasks.schedule_detections.apply()
+        assert outcome.successful(), outcome.result
+        assert sent[leaks.net_a][0] == rls.for_organization(orgs.a)
+        assert sent[leaks.net_b][0] == rls.for_organization(orgs.b)
+    finally:
+        with owner_session() as db:
+            db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": [t for _, t in sent.values()]})

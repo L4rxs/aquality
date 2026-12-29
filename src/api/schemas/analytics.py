@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Schemas of the analytics on measured telemetry (E1a: demand forecast)."""
+"""Schemas of the analytics on measured telemetry (E1a: demand forecast; E1b: possible leaks)."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ForecastErrors(BaseModel):
@@ -67,3 +67,119 @@ class ForecastRuns(BaseModel):
 class ForecastRequested(BaseModel):
     task_id: str
     message: str
+
+
+# ─── E1b: possible leaks ────────────────────────────────────────────────────
+
+
+class UsedRule(BaseModel):
+    """Regla con la que se evaluó, con el valor y la versión que tenía."""
+
+    code: str
+    min_value: float | None = None
+    max_value: float | None = None
+    version: int
+    confirmation_status: str = Field(..., description="'pendiente_revision_ingeniero' hasta que se confirme")
+
+
+class NightWindow(BaseModel):
+    start_hour: int = Field(..., description="Hora de Colombia en que empieza la ventana, incluida")
+    end_hour: int = Field(..., description="Hora de Colombia en que termina, sin incluirla")
+    min_hours: int = Field(..., description="Horas medidas que necesita una noche")
+
+
+class DetectionParameters(BaseModel):
+    k: float
+    h: float
+    rules: list[UsedRule]
+    window: NightWindow | None = Field(None, description="Solo en el caudal mínimo nocturno")
+
+
+class DetectionBaseline(BaseModel):
+    """Referencia del sensor. Nunca incluye los días evaluados."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    median: float
+    sigma: float = Field(..., description="1,4826 por la desviación absoluta mediana")
+    days: int
+    since: date
+    until: date
+
+
+class EvaluatedPeriod(BaseModel):
+    since: date
+    until: date
+    days: int
+
+
+class DetectionEvidence(BaseModel):
+    unit: str = Field(..., description="Unidad de la mediana, la desviación y el último valor")
+    baseline: DetectionBaseline
+    evaluation: EvaluatedPeriod
+    last_value: float = Field(..., description="Caudal mínimo de la noche, o diferencia media diaria con el modelo")
+    cusum: float
+    first_day_over_limit: date | None = Field(None, description="Primer día seguido sobre el límite")
+    model_sha256: str | None = Field(None, description="Huella del modelo con el que se comparó")
+
+
+class Detection(BaseModel):
+    """Evaluación guardada de un sensor en un día."""
+
+    id: int
+    node_id: str
+    sensor_type: str = Field(..., description="'caudal' o 'presion'")
+    method: str = Field(..., description="'cusum_mnf' (caudal nocturno) o 'cusum_residuo' (medido y modelo)")
+    day: date = Field(..., description="Último día evaluado, en hora de Colombia")
+    cusum: float
+    cusum_h: float
+    is_anomaly: bool = Field(..., description="Si la suma supera el límite: posible fuga, no confirmada")
+    parameters: DetectionParameters
+    evidence: DetectionEvidence
+    created_at: datetime
+
+
+class NotEvaluated(BaseModel):
+    node_id: str
+    sensor_type: str
+    method: str
+    reason: str
+
+
+class Detections(BaseModel):
+    network_id: int
+    total: int
+    detections: list[Detection]
+    last_run_at: datetime | None = Field(None, description="Cuándo terminó la última detección de la red")
+    not_evaluated: list[NotEvaluated] = Field(..., description="Sensores sin evaluar en la última detección")
+    message: str | None = Field(None, description="Motivo cuando no se evaluó ningún sensor")
+
+
+class NightFlow(BaseModel):
+    night: date = Field(..., description="Fecha local de la madrugada")
+    min_flow: float | None = Field(None, description="Menor media horaria de la ventana, en L/s; nulo si faltan horas")
+    min_flow_at: datetime | None = None
+    measured_hours: int
+    required_hours: int
+    window_start_hour: int
+    window_end_hour: int
+    reason: str | None = Field(None, description="Por qué la noche queda sin dato")
+    cusum: float | None = Field(None, description="Suma acumulada; nula en la línea base y sin dato")
+
+
+class SensorNightFlow(BaseModel):
+    node_id: str
+    baseline: DetectionBaseline | None = None
+    is_over_limit: bool | None = Field(None, description="Nulo si no se evaluó")
+    first_day_over_limit: date | None = None
+    message: str | None = Field(None, description="Por qué no se evaluó el sensor")
+    nights: list[NightFlow]
+
+
+class NetworkNightFlow(BaseModel):
+    network_id: int
+    unit: str
+    cusum_k: float | None = None
+    cusum_h: float | None = None
+    message: str | None = None
+    sensors: list[SensorNightFlow]

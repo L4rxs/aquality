@@ -434,11 +434,14 @@ def test_the_task_runs_from_the_message_to_the_table(network, enabled):
 def test_the_queue_is_never_the_one_of_ml():
     from core.celery_app import ANALYTICS_BEAT_TASKS, LIMITS, ML_BEAT_TASKS, celery_app
 
-    for task in ("schedule_forecasts", "forecast_network"):
+    for task in ("schedule_forecasts", "forecast_network", "schedule_detections", "detect_network"):
         name = f"api.tasks.analytics_tasks.{task}"
         assert celery_app.amqp.router.route({}, name)["queue"].name == "simulation_batch"
         assert name in LIMITS
-    assert [t["task"] for t in ANALYTICS_BEAT_TASKS.values()] == ["api.tasks.analytics_tasks.schedule_forecasts"]
+    assert {t["task"] for t in ANALYTICS_BEAT_TASKS.values()} == {
+        "api.tasks.analytics_tasks.schedule_forecasts",
+        "api.tasks.analytics_tasks.schedule_detections",
+    }
     assert list(ML_BEAT_TASKS) == ["detect-stumpy-anomalies"]
 
 

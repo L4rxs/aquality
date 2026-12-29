@@ -60,6 +60,9 @@ LIMITS = {
     # E1a: about 5 s per flow sensor (some 100 per run); what was saved before the limit stays
     "api.tasks.analytics_tasks.schedule_forecasts": (100, 120),  # only enqueues
     "api.tasks.analytics_tasks.forecast_network": (570, 600),
+    # E1b: SQL and arithmetic, without models; everything in one transaction
+    "api.tasks.analytics_tasks.schedule_detections": (100, 120),  # only enqueues
+    "api.tasks.analytics_tasks.detect_network": (270, 300),
     # Default
     "api.tasks.report_tasks.generate_weekly_pdf": (270, 300),
     "api.tasks.balance_tasks.compute_water_balance": (270, 300),
@@ -231,11 +234,16 @@ ML_BEAT_TASKS = {
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(ML_BEAT_TASKS)
 
-# E1a: demand forecast of every network with enough telemetry, off by default (ANALYTICS_ENABLED).
+# E1a and E1b: demand forecast and possible leaks of every network with enough telemetry, off by default
+# (ANALYTICS_ENABLED).
 ANALYTICS_BEAT_TASKS = {
     "schedule-forecasts": {
         "task": "api.tasks.analytics_tasks.schedule_forecasts",
         "schedule": crontab(minute=40, hour=5),  # Daily at 5:40, before the working day
+    },
+    "schedule-detections": {
+        "task": "api.tasks.analytics_tasks.schedule_detections",
+        "schedule": crontab(minute=20, hour=5),  # Daily at 5:20, when the readings of the night are aggregated
     },
 }
 

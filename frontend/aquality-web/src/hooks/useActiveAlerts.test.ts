@@ -57,6 +57,9 @@ describe("alertTypeName (F24c, D-M2-11)", () => {
   it("nunca muestra el código interno", async () => {
     const { alertTypeName } = await import("./useActiveAlerts");
     expect(alertTypeName("desviacion_telemetria")).toBe("Desviación entre telemetría y modelo");
+    // E1b: "posible fuga" o "caudal nocturno alto", nunca una fuga confirmada
+    expect(alertTypeName("caudal_nocturno_alto")).toBe("Caudal nocturno alto");
+    expect(alertTypeName("residuo_persistente")).toBe("Posible fuga por diferencia con el modelo");
     expect(alertTypeName("tipo_nuevo_x")).toBe("Tipo nuevo x");
   });
 });

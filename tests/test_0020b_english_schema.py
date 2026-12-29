@@ -230,8 +230,13 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
     assert mig.migrate_schema(restored) == "versionada"
     engine = build_engine(restored)
     with engine.begin() as conn:
+        # Later revisions add tables of their own, and 0027 five rules: without exactly those, every row is the same
+        added = conn.begin_nested()
+        seeded = "'CUSUM_K', 'CUSUM_H', 'MNF_VENTANA', 'MNF_HORAS_MIN', 'DESVIACION_TELEMETRIA_PCT'"
+        assert conn.execute(text(f"DELETE FROM audit_rules WHERE code IN ({seeded})")).rowcount == 5
         found = _contents(conn)
-        assert {table: found.get(table) for table in rows} == rows  # later revisions add tables of their own
+        added.rollback()
+        assert {table: found.get(table) for table in rows} == rows
         # The replaced database was still in Spanish: no number it gave may be used again
         before = {"secuencias": {"public.auditoria_corridas_id_seq": 77, "public.reportes_generados_id_seq": 9500}}
         advanced = backup.advance_sequences(conn, before)

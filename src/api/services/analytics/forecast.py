@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
 from api.services import ai_telemetry
+from api.services.analytics.runs import enqueue_run, refuse_if_running
 from api.services.hydraulic_network import require_network
 from core.config import settings
 
@@ -303,28 +304,14 @@ def run_network(db: Session, network_id: int, task_id: str) -> dict[str, Any]:
 
 def request_run(db: Session, network_id: int) -> str:
     """Enqueues the forecast of a network; 409 with the reason if it is off, running or without enough data."""
-    from core.tracked_task import OPEN_STATUSES, enqueue
-
     require_network(db, network_id)
     if not settings.analytics_enabled:
         raise DomainError(409, DISABLED_MESSAGE)
-    # Two requests at the same time: the second one waits and finds the task of the first
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtext('forecast_runs'), :network)"), {"network": network_id})
-    is_running = db.execute(
-        text("""
-        SELECT 1 FROM async_tasks
-         WHERE task_type = :kind AND network_id = :network AND status = ANY(:open) LIMIT 1
-    """),
-        {"kind": TASK_KIND, "network": network_id, "open": list(OPEN_STATUSES)},
-    ).first()
-    if is_running:
-        raise DomainError(409, RUNNING_MESSAGE)
+    refuse_if_running(db, TASK_KIND, network_id, RUNNING_MESSAGE)
     message = ai_telemetry.forecast_message(ai_telemetry.flow_coverage(db, network_id))
     if message:
         raise DomainError(409, message)
-    return enqueue(
-        db, TASK_NAME, kind=TASK_KIND, reference_id=network_id, network_id=network_id, kwargs={"network_id": network_id}
-    )
+    return enqueue_run(db, TASK_NAME, TASK_KIND, network_id)
 
 
 # ─── Reads ──────────────────────────────────────────────────────────────────

@@ -15,14 +15,14 @@ const GLOSSARY = path.resolve(WEB, "../../docs/arquitectura/GLOSARIO_CODIGO_INGL
 // Justified exceptions. States, types, roles and rule scenarios are values the API stores and
 // sends in Spanish; here they are keys of the tables that give them a label or a colour.
 const STORED_VALUES = (
-  "advertencia alerta alto anulado aprobado auditoria bajo bajo_minimo bomba calibrado_facturacion " +
-  "calibrado_solo_facturacion caudal cierre cloro cloro_alto cloro_bajo con_caida confianza " +
+  "advertencia alerta alto analitica anulado aprobado auditoria bajo bajo_minimo bomba calibrado_facturacion " +
+  "calibrado_solo_facturacion caudal caudal_nocturno_alto cierre cloro cloro_alto cloro_bajo con_caida confianza " +
   "criterio_operativo criterio_tecnico demanda_anomala desconocido despreciable " +
   "desviacion_telemetria dictamen_auditoria diseno edad_alta ejecutando empalme " +
   "empeora_bajo_minimo estatico firmado fuente gerencia ia_sobre_simulacion ia_telemetria incendio " +
   "incumple ingeniero medio menor normativa operacion operador orden_registrada patron_atipico pendiente_aprobacion " +
   "pendiente_firma pendiente_simulacion pendiente_validacion presion presion_alta presion_baja " +
-  "rechazado reporte_regulatorio requiere_revision rotura_probable significativa simulacion " +
+  "rechazado reporte_regulatorio requiere_revision residuo_persistente rotura_probable significativa simulacion " +
   "simulacion_exitosa simulacion_fallida simulado sin_cambio sin_conexion sin_servicio telemetria " +
   "topologia tuberia validado validado_campo valvula ya_bajo_minimo"
 ).split(" ");
