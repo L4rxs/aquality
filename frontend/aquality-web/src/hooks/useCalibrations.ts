@@ -121,7 +121,7 @@ export type ModelVersion = {
 
 export type Versions = {
   network: { id: number; code: string; name: string };
-  is_active: { file: string; sha256: string; modified_at: string; size_bytes: number } | null;
+  active_model: { file: string; sha256: string; modified_at: string; size_bytes: number } | null;
   active_since_calibration: number | null;
   versions: ModelVersion[];
   note: string;

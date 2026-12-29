@@ -70,30 +70,35 @@ class TestGenerateEnv:
 
 
 class TestExampleKeys:
+    @pytest.mark.parametrize(
+        ("service", "variable", "folder", "data_file", "program"),
+        [
+            ("postgres", "POSTGRES_PASSWORD", "PGDATA", "PG_VERSION", "docker-entrypoint.sh"),
+            ("grafana", "GF_SECURITY_ADMIN_PASSWORD", "GF_PATHS_DATA", "grafana.db", "run.sh"),
+        ],
+    )
     @pytest.mark.parametrize(("password", "has_data", "starts"), [(EXAMPLE, 0, 0), (EXAMPLE, 1, 1), ("f" * 64, 0, 1)])
-    def test_postgres_does_not_create_the_database_with_them(self, tmp_path, password, has_data, starts):
-        """A database that already exists keeps starting: it is changed with rotate-secrets.sh."""
+    def test_a_service_does_not_create_its_data_with_them(
+        self, tmp_path, service, variable, folder, data_file, program, password, has_data, starts
+    ):
+        """They keep the first password. With data already there it starts: rotate-secrets.sh changes the key."""
         compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))
-        shell, flags, script = compose["services"]["postgres"]["entrypoint"]
-        program = tmp_path / "bin" / "docker-entrypoint.sh"
-        program.parent.mkdir()
-        program.write_text('#!/bin/sh\necho "arranca $1"\n')
-        program.chmod(0o755)
+        shell, flags, script = compose["services"][service]["entrypoint"]
+        fake = tmp_path / "bin" / program
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\necho "arranca"\n')
+        fake.chmod(0o755)
         if has_data:
-            (tmp_path / "PG_VERSION").write_text("18\n")
+            (tmp_path / data_file).write_text("datos\n")
         r = subprocess.run(
-            [shell, flags, script.replace("$$", "$")],
-            env={
-                "PATH": f"{program.parent}:{os.environ['PATH']}",
-                "POSTGRES_PASSWORD": password,
-                "PGDATA": str(tmp_path),
-            },
+            [shell, flags, script.replace("$$", "$").replace(f"/{program}", str(fake))],
+            env={"PATH": f"{fake.parent}:{os.environ['PATH']}", variable: password, folder: str(tmp_path)},
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
         )
-        assert (r.returncode, r.stdout) == ((0, "arranca postgres\n") if starts else (1, "")), r.stderr
+        assert (r.returncode, r.stdout) == ((0, "arranca\n") if starts else (1, "")), r.stderr
 
     @pytest.mark.parametrize("name", ["SECRET_KEY", "ALMACEN_S3_ACCESS_KEY", "ALMACEN_S3_SECRET_KEY"])
     def test_the_init_refuses_them_only_in_production(self, monkeypatch, name):

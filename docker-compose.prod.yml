@@ -551,6 +551,20 @@ services:
     restart: always
     networks: [default, edge]
     user: "472:472"
+    # E0e: Grafana guarda la clave del administrador al crear su base. No la crea con el texto del
+    # .env.example, que es público; una instalación que ya existe arranca igual.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        case "$$GF_SECURITY_ADMIN_PASSWORD" in
+          GENERAR_*)
+            if [ ! -s "$$GF_PATHS_DATA/grafana.db" ]; then
+              echo "GRAFANA_ADMIN_PASSWORD todavía tiene el texto del ejemplo: genere una con 'openssl rand -hex 32'" >&2
+              exit 1
+            fi ;;
+        esac
+        exec /run.sh
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
