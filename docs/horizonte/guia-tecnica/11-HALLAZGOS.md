@@ -146,6 +146,8 @@ Ninguna bloquea escribir código de E0. Las marcadas **antes de E0** o **antes d
 17. E5: ¿texto "Reportada como completada por <persona>"? ¿Se retiran los contactos de `cuadrillas`? ¿Roles propuestos para cada acción? ¿Quién coteja las normas y cada cuánto?
 18. E6: ¿mapa base sin fondo o fondo local con revisión de la ODbL? ¿Grafana (AGPL) y Uptime Kuma en el paquete? ¿Redistribuir la imagen de Ollama con bibliotecas NVIDIA? ¿Ejecutor propio para el banco? ¿Checks requeridos en `main`? ¿F21 entra en el piloto?
 19. ¿Se encarga la revisión legal de TSL, AGPL y GPL antes de la primera venta?
+20. **Antes de encender la detección (`E1b`).** ¿La diferencia con el modelo tiene su propio límite, aparte de `CUSUM_H`? Con `h = 5` da alguna falsa alarma en el 46,8 % de los años sin fuga; con `h = 10`, en el 7,0 %, pero ese valor deja al caudal nocturno en 43,8 % de detección a 25 días ([informe](../../verificaciones/2026-12-29-e1b-posibles-fugas.md)). Lo decide el ingeniero.
+21. ¿Los tableros de Grafana avisan que los datos son de demostración? `grafana_bi` no puede leer `networks.is_demo`: exige una migración que reescriba `aq_grant_bi()` y cambiar los cinco tableros.
 
 ## G-HAL-05 · Preguntas para el ingeniero y el operador
 

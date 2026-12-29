@@ -172,8 +172,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0c2` | Usuario de la aplicación separado del dueño de la base ([ADR 0020](../adr/0020-usuario-de-la-aplicacion.md)) | `E0` | `E0c` | `—` *(`ADR 0020` aprobado: opción A)* | `0025a_app_role` | `hecha` | `PR #35` |
 | `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c2` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `hecha` | `PR #36` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
-| `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; `G-HAL-04` #6–8 cerradas)* | `0026_forecast_runs` | `en curso` | `PR #38` |
-| `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_e1_deteccion_mnf` | `pendiente` | `—` |
+| `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; `G-HAL-04` #6–8 cerradas)* | `0026_forecast_runs` | `hecha` | `PR #38` |
+| `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_leak_detection` | `en curso` | `—` |
 | `E1c` | Calibración de rugosidad por grupos (`F16`), balance hídrico IPUF y pantallas de analítica | `E1` | `E1b` | `—` | `0028_e1_rugosidad`, `0029_e1_balance_ipuf` | `pendiente` | `—` |
 | `E2a` | Registro encadenado de agentes (`REG`) y catálogo de 11 herramientas con contrato (`HER`) | `E2` | `E1c` | `—` *(`R-DEC-01` aprobada)* | `0030_registro_agente` | `pendiente` | `—` |
 | `E2b` | Servidor MCP interno (`/mcp/`), `response_model` en 15 endpoints vinculados y pantalla `/herramientas` | `E2` | `E2a` | `—` | Ninguna | `pendiente` | `—` |
@@ -798,30 +798,30 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E1b. Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`)
 
-- **Por qué:** en `main`, STUMPY corre solo sobre `ml` apagado, `agregar_fusionar_telemetria` usa umbral fijo `15 %` en código y el "CMN" actual se calcula sobre demanda simulada en vez de series nocturnas medidas (`H-ANA-08`, `R-ETA-01`).
+- **Por qué:** antes de esta fase, STUMPY corría solo sobre `ml` apagado, `aggregate_fuse_telemetry` usaba un umbral fijo de `15 %` en el código y el "CMN" se calculaba sobre demanda simulada en vez de series nocturnas medidas (`H-ANA-08`, `R-ETA-01`).
 - **Qué `R-…` cumple:** `R-ETA-01` (F15, "Hecho cuando" 2 y 5), `R-PRI-01`, `R-PRI-05`.
 - **Qué `G-…` debe seguir:**
   - `G-E1-21`, `G-E1-05` (`0027`), `G-E1-06`, `G-E1-07`, `G-E1-13` en [`docs/horizonte/guia-tecnica/04-E1-ANALITICA.md`](../horizonte/guia-tecnica/04-E1-ANALITICA.md);
   - `G-ANA-07`, `G-ANA-08` en [`docs/horizonte/guia-tecnica/10-TRANSVERSAL.md`](../horizonte/guia-tecnica/10-TRANSVERSAL.md).
 - **Alcance:**
-  1. **Migración `0027_e1_deteccion_mnf` (`G-E1-05`):** ampliar `detecciones_anomalias` (`metodo` CHECK `cusum_residuo`/`cusum_mnf`/`matrix_profile`, `parametros`, `evidencia`); crear `caudal_minimo_nocturno` (`UNIQUE (red_id, serie_id, noche)`, RLS); rehacer CHECKs de `alertas` añadiendo `origen='analitica'` y tipos `caudal_nocturno_alto`, `residuo_persistente`; sembrar 5 reglas operativas (`escenario='operacion'`, `pendiente_revision_ingeniero`): `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA`, `MNF_HORAS_MIN`, `DESVIACION_TELEMETRIA_PCT`.
-  2. **Servicios y tareas (`G-E1-21`):** crear `src/api/services/analytics/deteccion.py` *(nuevo)* y `reglas.py` *(nuevo)* (MNF nocturno idempotente, residuo emparejado con `date_bin('1 hour', …)`, línea base mediana + 1,4826·MAD, CUSUM unilateral leyendo reglas de `auditoria_reglas` sin valores quemados); generar una alerta abierta como máximo por `(red, serie, tipo)` con `origen='analitica'` y `detalle` estructurado (`herramienta`, `version`, `regla`, `parametros`, ventana); actualizar `src/api/tasks/telemetry_tasks.py` para leer `DESVIACION_TELEMETRIA_PCT`, y añadir `detectar_red` en `analytics_tasks.py` (cola `simulation_batch`).
-  3. **Endpoints y rutas:** `GET /api/v1/analitica/caudal-nocturno` y `GET /api/v1/analitica/detecciones` en `src/api/routers/analytics.py`; actualizar `origen`/`tipo` en `src/api/routers/alerts.py` y `src/api/services/visits.py` (`H-E1-09`).
+  1. **Migración `0027_leak_detection` (`G-E1-05`):** ampliar `anomaly_detections` (`method` CHECK `cusum_residuo`/`cusum_mnf`/`matrix_profile`, `parameters`, `evidence`); crear `night_flows` (`UNIQUE (network_id, node_id, night)`, RLS); rehacer los CHECK de `alerts` añadiendo `origin='analitica'` y los tipos `caudal_nocturno_alto`, `residuo_persistente`; sembrar 5 reglas operativas (`scenario='operacion'`, `pendiente_revision_ingeniero`): `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA`, `MNF_HORAS_MIN`, `DESVIACION_TELEMETRIA_PCT`.
+  2. **Servicios y tareas (`G-E1-21`):** crear `detection.py`, `cusum.py`, `rules.py` y `runs.py` en `src/api/services/analytics/` *(nuevos)* (MNF nocturno idempotente, residuo emparejado con `date_bin('1 hour', …)`, línea base de 56 días con mediana + 1,4826·MAD, CUSUM unilateral leyendo reglas de `audit_rules` sin valores quemados); generar una alerta abierta como máximo por `(red, sensor, tipo)` con `origin='analitica'` y `detail` estructurado (método, regla y su versión, parámetros, línea base, ventana y primera fecha sobre el límite); actualizar `src/api/tasks/telemetry_tasks.py` para leer `DESVIACION_TELEMETRIA_PCT`, y añadir `schedule_detections` y `detect_network` en `analytics_tasks.py` (cola `simulation_batch`).
+  3. **Endpoints y rutas:** `GET /api/v1/analytics/night-flow` y `GET /api/v1/analytics/detections` en `src/api/routers/analytics.py`; actualizar `origin`/`type` en `src/api/routers/alerts.py` y `src/api/services/visits.py` (`H-E1-09`).
 - **Fuera de alcance:** ejecución de flujo `workflow_dispatch` de BattLeDIM real hasta confirmar licencia/sumas en Zenodo (`G-E1-27`, `[NO VERIFICADO]`), calibración de rugosidad (`E1c`), balance IPUF (`E1c`), pantallas web nuevas (`E1c`).
 - **Archivos principales:**
-  - `alembic/versions/0027_e1_deteccion_mnf.py` *(nuevo)*;
-  - `src/api/services/analytics/deteccion.py` *(nuevo)*, `reglas.py` *(nuevo)*;
+  - `alembic/versions/0027_leak_detection.py` *(nuevo)*;
+  - `src/api/services/analytics/detection.py`, `cusum.py`, `rules.py`, `runs.py` *(nuevos)*;
   - `src/api/tasks/analytics_tasks.py`, `src/api/tasks/telemetry_tasks.py`;
-  - `src/api/routers/analytics.py`, `alerts.py`; `src/api/schemas/analytics.py`; `src/api/services/visits.py`;
-  - `tests/test_e1_deteccion.py` *(nuevo)*, `tests/test_e1_isolation.py`, `tests/test_e1_migrations.py`.
-- **Migraciones:** `0027_e1_deteccion_mnf`.
-- **Pruebas:** `tests/test_e1_deteccion.py` (fuga sintética de prueba 2 L/s sobre 40 L/s detectada en ≤ 5 días por residuo y ≤ 25 días por MNF; 0 falsas alarmas en 365 noches de control; idempotencia MNF; alertas con evidencia y bloqueo sin reglas activas) y regresión RLS/esquemas en la nube.
+  - `src/api/routers/analytics.py`, `alerts.py`; `src/api/schemas/analytics.py`; `src/api/services/alerts.py`, `visits.py`, `overview.py`, `module_attention.py`; `frontend/aquality-web/src/hooks/useActiveAlerts.ts`;
+  - `tests/test_e1_detection.py` *(nuevo)*, `tests/test_e1_isolation.py`, `tests/test_e1_migrations.py`.
+- **Migraciones:** `0027_leak_detection`.
+- **Pruebas:** `tests/test_e1_detection.py` (fuga sintética de prueba 2 L/s sobre 40 L/s detectada en ≤ 5 días por residuo y ≤ 25 días por MNF; 0 falsas alarmas en 365 noches de control; idempotencia MNF; alertas con evidencia y bloqueo sin reglas activas) y regresión RLS/esquemas en la nube.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. Fuga sintética de prueba detectada con CUSUM sin valores fijos en código: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_deteccion.py -q`.
+  1. Fuga sintética de prueba detectada con CUSUM sin valores fijos en código: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_detection.py -q`.
   2. Aislamiento, alertas válidas y reversibilidad: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_isolation.py tests/test_e1_migrations.py tests/test_f13_organizations.py -q`.
   3. Regresión y lint en verde: `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` y `PYTHONPATH=src:. alembic downgrade 0026_forecast_runs && PYTHONPATH=src:. alembic upgrade head`.
 - **Compuertas humanas:** validación por el ingeniero civil de los parámetros `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA`, `MNF_HORAS_MIN` y confirmación de vínculo a visitas (`G-E1-04`, `G-HAL-05`); aprobación del PR por el usuario.
-- **Riesgos:** series nocturnas inexistentes o con pocos días; falsos positivos sin ajustar `k`/`h` con el ingeniero del piloto.
+- **Riesgos:** series nocturnas inexistentes o con pocos días; falsos positivos sin ajustar `k`/`h` con el ingeniero del piloto. Medido con 500 series sintéticas: con `h = 5` el caudal nocturno casi no da falsas alarmas (0,2 % en un año), pero la diferencia con el modelo sí (46,8 %); un solo `CUSUM_H` no sirve bien a los dos métodos ([informe](../verificaciones/2026-12-29-e1b-posibles-fugas.md)).
 - **Tamaño `[ESTIMACIÓN]`:** 1,0–1,2 semanas-persona (1 PR).
 
 ---
@@ -852,7 +852,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Criterios "Hecho cuando" y comando de verificación:**
   1. Rugosidad por grupos evaluada contra mediciones reservadas (sin tocar `red_activa.inp` en tests): `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_rugosidad.py -q`.
   2. Balance IPUF libre de datos personales e inmutable: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_balance_ipuf.py tests/test_e1_migrations.py -q`.
-  3. Puerta integral en la nube (`M4`): `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` + `cd frontend/aquality-web && npm run lint && npm run build && npm run test` + `frontend/aquality-web/e2e/contenedor.sh` + `PYTHONPATH=src:. alembic downgrade 0027_e1_deteccion_mnf && PYTHONPATH=src:. alembic upgrade head`.
+  3. Puerta integral en la nube (`M4`): `ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/` + `cd frontend/aquality-web && npm run lint && npm run build && npm run test` + `frontend/aquality-web/e2e/contenedor.sh` + `PYTHONPATH=src:. alembic downgrade 0027_leak_detection && PYTHONPATH=src:. alembic upgrade head`.
 - **Compuertas humanas:** aval/revisión de reglas de rugosidad e IANC y transcripción oficial de fórmula IPUF con el ingeniero (`H-E1-03`); compuerta `R-COMP-01` para habilitar `ANALYTICS_ENABLED=true` en el piloto; aprobación del PR por el usuario.
 - **Riesgos:** baja identificabilidad de rugosidad con demanda normal sin prueba de hidrante (`H-ANA-10`); macromedición ausente en piloto; confusión entre IANC simulado e IPUF regulatorio.
 - **Tamaño `[ESTIMACIÓN]`:** 1,6–1,9 semanas-persona (1 PR).
@@ -1380,7 +1380,7 @@ Todas las fases que seguían `pendiente` o `en curso` en la versión anterior de
 | `F30` — Análisis y decisión de plataforma IA | `hecha` en PR #16 | Cubierta (`e9f8713`) | Materializada en [`AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md) (`R-PRO`, `R-AUT`, `R-ARQ-02`, `R-ETA`). |
 | `F24` (`F24a`, `F24b`), `F24c`, `F24d` — Lenguaje visual, cartografía y pulido M2 | Integrada en M2 (`PR #15`) | Cerrada en `main`; 3 ítems de PC → `E0d` (`§2.2`) | El código quedó fusionado en `f9e802d`. Las 2 capturas con mapa base real y el video MP4 cierran `M2c`; la remedición de 4.981 nudos se hace en `E0p`. |
 | `F14` — Pronóstico de demanda liviano | `pendiente` | **Absorbida por `E1a`** | Retira N-HiTS/PyTorch del camino principal y añade `SeasonalNaive`, `MSTL` y `MLForecast` aislados por organización con migración `0026_forecast_runs`. |
-| `F15` — Detección de fugas por residuo y caudal nocturno | `pendiente` | **Absorbida por `E1b`** | Añade MNF nocturno idempotente, residuo modelo–medición, CUSUM guiado por reglas operativas y migración `0027_e1_deteccion_mnf`. |
+| `F15` — Detección de fugas por residuo y caudal nocturno | `pendiente` | **Absorbida por `E1b`** | Añade MNF nocturno idempotente, residuo modelo–medición, CUSUM guiado por reglas operativas y migración `0027_leak_detection`. |
 | `F16` — Calibración de rugosidad por grupos | `pendiente` | **Absorbida por `E1c`** | Incorpora calibración Hazen-Williams por grupos (`0028_e1_rugosidad`), balance IPUF sin PII (`0029_e1_balance_ipuf`) y pantallas/alertas `E1`. |
 | `F17` — Validación con datos reales (operativa) | `pendiente` | **Absorbida por `E0d`** | Campaña real de presión y caudal del operador piloto, MAE real medido y compuerta `R-COMP-01` antes de activar `E1`–`E6` en producción. |
 | `F18` — Conector SCADA real (condicional) | `pendiente` | **Absorbida por `E4p` + `E4b`** | Acuerdo OT (`C1a` OPC UA o `C1b` MQTT) en `E4p`, ingesta idempotente en `E4a` y conector DMZ de solo lectura `conectores/dmz/` *(traducido desde `E0i1`)* en `E4b` (`R-AUT-04`). |

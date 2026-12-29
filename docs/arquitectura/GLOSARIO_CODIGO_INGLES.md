@@ -431,6 +431,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | historial | history |
 | historicas | past |
 | historico | history |
+| holgura | slack |
 | hora | hour |
 | horario | schedule |
 | huella | fingerprint |
@@ -487,6 +488,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | limpieza | cleanup |
 | limpio | clean |
 | linea | line |
+| linea_base | baseline |
 | lista | list |
 | listado | list |
 | listar | list |
@@ -513,6 +515,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | maxima | maximum |
 | maximo | maximum |
 | mca | mwc |
+| mediana | median |
 | medicion | measurement |
 | medida | measure |
 | medidas | measurements |
@@ -560,6 +563,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | negrita | bold |
 | neta | net |
 | nivel | level |
+| noche | night |
+| nocturno | night |
 | nodo | node |
 | nombre | name |
 | norma | standard |
@@ -723,6 +728,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | requeridas | required |
 | requerido | required |
 | requiere | requires |
+| residuo | residual |
 | residuos | residuals |
 | respaldo | backup |
 | respetado | respected |

@@ -4,13 +4,14 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1 y 11.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10 y 11, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10 y 11, en una sola actualización |
-| E0a | Secciones 8, 9, 10 y 11, en una sola actualización |
-| E0b | Secciones 9, 10 y 11, en una sola actualización |
-| E0c | Secciones 10 y 11, en una sola actualización |
-| E0c2 o E0e | Sección 11 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1, 11.3, 12.1 y 12.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10, 11 y 12, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10, 11 y 12, en una sola actualización |
+| E0a | Secciones 8, 9, 10, 11 y 12, en una sola actualización |
+| E0b | Secciones 9, 10, 11 y 12, en una sola actualización |
+| E0c | Secciones 10, 11 y 12, en una sola actualización |
+| E0c2 o E0e | Secciones 11 y 12, en una sola actualización |
+| E1a | Sección 12 |
 
 **Antes de actualizar el código, agregue al `.env` las claves que falten:** `APP_DB_PASSWORD` en cualquier versión anterior
 a E0c2 (sección 10.2, paso 2), `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2) y `REDIS_PASSWORD` si es
@@ -617,7 +618,7 @@ No hay que vaciar las colas.
 ### 11.3 Comprobar
 
 ```bash
-# Debe decir 0026_forecast_runs
+# Debe decir 0026_forecast_runs (o 0027_leak_detection si pasó directo a E1b)
 $DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
 # Debe decir False: el pronóstico está apagado
 $DC exec api python -c "from core.config import settings; print(settings.analytics_enabled)"
@@ -643,3 +644,71 @@ git checkout <versión anterior> && $DC build && $DC up -d
 **Se pierde el historial de pronósticos** (`forecast_runs` y sus horas). Es dato calculado: no toca la telemetría, las
 simulaciones ni las predicciones anteriores a E1a. Si quiere conservarlo, haga antes un respaldo. `ANALYTICS_ENABLED`
 puede quedarse en el `.env`.
+
+## 12. Actualizar a E1b
+
+### 12.1 Qué cambia y qué no
+
+- **Hay una detección de posibles fugas nueva y viene apagada.** Usa el mismo interruptor del pronóstico,
+  `ANALYTICS_ENABLED`. **Si ya lo tiene en `true`, la detección empieza sola** a la mañana siguiente de actualizar.
+- **Mira dos cosas,** solo con lecturas reales de los sensores: si el caudal mínimo de la noche sube y se queda arriba, y si lo
+  medido se aparta del modelo de forma persistente (más caudal en la fuente o menos presión en un punto).
+- **Abre alertas de tipo «Caudal nocturno alto» y «Diferencia persistente con el modelo».** Son avisos de una posible
+  fuga por verificar, no una confirmación. Se pueden escoger al planear una visita; ninguna crea visitas por su cuenta.
+- **Pide 56 días con datos por sensor** antes de evaluar el primero. Mientras tanto dice «Sin datos» con el motivo.
+- **La alerta por diferencia entre presión medida y simulada sigue igual: 15 %,** con `ANALYTICS_ENABLED` encendido o
+  apagado. Lo nuevo es que el 15 % ya no está en el código: es la regla `DESVIACION_TELEMETRIA_PCT`. **Si alguien la desactiva,
+  esa alerta deja de evaluarse.**
+- **Cinco reglas nuevas, pendientes de revisión del ingeniero:** `CUSUM_K`, `CUSUM_H`, `MNF_VENTANA`, `MNF_HORAS_MIN` y
+  `DESVIACION_TELEMETRIA_PCT`. También cuentan para la compuerta del piloto, que pide todas las reglas avaladas.
+- **No hay pantallas nuevas** (llegan en E1c), ni claves nuevas en el `.env`, ni librerías nuevas.
+- **Migración:** `0027_leak_detection`. Crea la tabla `night_flows`, agrega tres columnas a `anomaly_detections` y admite el
+  origen y los tipos nuevos en `alerts`. No cambia ninguna alerta ni detección anterior.
+
+### 12.2 Pasos
+
+Los mismos de la sección 11.2: respaldo, código e imágenes nuevas, detener lo que usa la base, arrancar y humo. La plataforma
+se detiene unos minutos. No hay que vaciar las colas.
+
+### 12.3 Comprobar
+
+```bash
+# Debe decir 0027_leak_detection
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# Deben salir cinco reglas activas; DESVIACION_TELEMETRIA_PCT con 15
+$DC exec postgres psql -U aquality_app -d aquality -c "SELECT code, min_value, max_value, unit, is_active
+  FROM audit_rules WHERE code LIKE 'CUSUM%' OR code LIKE 'MNF%' OR code = 'DESVIACION_TELEMETRIA_PCT'"
+# Dice si la detección está encendida (False en una instalación que no la ha activado)
+$DC exec api python -c "from core.config import settings; print(settings.analytics_enabled)"
+```
+
+### 12.4 Encender la detección
+
+**En un piloto, solo después de la compuerta `R-COMP-01` y de que el ingeniero revise las cinco reglas.** Ponga
+`ANALYTICS_ENABLED=true` en el `.env` y corra `$DC up -d`: enciende a la vez el pronóstico y la detección. Se calcula cada
+día a las 5:20 a. m., en el `worker-sim`. Los resultados se leen en `GET /api/v1/analytics/night-flow` y
+`GET /api/v1/analytics/detections`.
+
+**Espere falsas alarmas en la diferencia con el modelo.** Con los valores iniciales y series de ensayo sin fuga, el caudal
+nocturno dio una falsa alarma en 1 de cada 500 años de sensor; la diferencia con el modelo, en casi la mitad. Subir `CUSUM_H` las
+reduce, pero el caudal nocturno detecta menos. Cifras: [informe de E1b](../verificaciones/2026-12-29-e1b-posibles-fugas.md).
+
+- **Al atender una alerta,** la cuenta de ese sensor vuelve a cero. Si la causa sigue, se abre otra en unos días.
+- **Al cambiar el modelo de la red,** la diferencia con el modelo empieza de nuevo y tarda otros 56 días en evaluar. El caudal
+  nocturno no se afecta.
+- **Para apagarla,** vuelva a `false`. Lo calculado y las alertas abiertas se conservan.
+
+### 12.5 Volver a la versión anterior
+
+Primero la migración, con el código nuevo todavía instalado, y después el código.
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0026_forecast_runs
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden** las alertas de posible fuga (también las atendidas), los caudales nocturnos, las evaluaciones y las cinco
+reglas, con los valores que haya cambiado el ingeniero. Las órdenes de campo se conservan, pero sin el enlace a esas alertas. La
+telemetría, las simulaciones y las demás alertas no se tocan, y la alerta del 15 % vuelve a estar en el código. Si quiere
+conservar algo de esto, haga antes un respaldo.
