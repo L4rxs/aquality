@@ -25,6 +25,9 @@ def _number(value: Any, decimals: int | None = None) -> float | None:
     return float(value) if decimals is None else round(float(value), decimals)
 
 
+NO_NRW_MESSAGE = "Sin datos de pérdidas: el modelo no puede medirlas. El IANC necesita macromedición y facturación del mismo periodo."
+
+
 def _fmt_pct(value: float) -> str:
     return f"{value:g}".replace(".", ",")
 
@@ -34,9 +37,9 @@ def _recommendations(
     real_losses: float | None,
     thresholds: BalanceThresholds,
 ) -> list[str]:
-    """Recommendations of the simulated balance using thresholds from ``audit_rules``."""
+    """Recommendations of the measured balance using thresholds from ``audit_rules``."""
     if nrw_pct is None and real_losses is None:
-        return ["Sin datos suficientes en base de datos para generar recomendaciones."]
+        return [NO_NRW_MESSAGE]
     items: list[str] = []
     critical = thresholds.critical_nrw_pct
     elevated = thresholds.elevated_nrw_pct
@@ -44,17 +47,14 @@ def _recommendations(
 
     if nrw_pct is not None and critical is not None and nrw_pct > critical:
         items.append(
-            f"Indicador técnico del modelo (simulado) sobre umbral crítico (>{_fmt_pct(critical)} %). "
-            "Priorizar verificación con macromedición y detección activa de fugas."
+            f"IANC sobre el umbral técnico crítico (>{_fmt_pct(critical)} %). "
+            "Priorizar la detección activa de fugas y revisar los macromedidores."
         )
     elif nrw_pct is not None and elevated is not None and nrw_pct > elevated:
-        items.append(
-            f"Indicador técnico del modelo (simulado) elevado (>{_fmt_pct(elevated)} %). "
-            "Revisar gestión de presiones y macromedición en sectores críticos."
-        )
+        items.append(f"IANC elevado (>{_fmt_pct(elevated)} %). Revisar la gestión de presiones en sectores críticos.")
     if real_losses is not None and real_limit is not None and real_losses > real_limit:
         items.append(
-            f"Pérdidas reales del modelo (simulado) exceden el umbral técnico ({_fmt_pct(real_limit)} %). "
+            f"Las pérdidas reales exceden el umbral técnico ({_fmt_pct(real_limit)} %). "
             "Inspeccionar tramos con mayor índice de roturas."
         )
     if items:
@@ -62,8 +62,8 @@ def _recommendations(
     if nrw_pct is None:
         return ["Sin IANC calculado: no se puede evaluar el nivel de pérdidas."]
     if critical is None and elevated is None:
-        return ["Sin umbral técnico activo para evaluar el IANC del modelo (simulado)."]
-    return ["Indicador técnico del modelo (simulado) dentro de los umbrales operativos configurados."]
+        return ["Sin umbral técnico activo para evaluar el IANC."]
+    return ["IANC dentro de los umbrales técnicos configurados."]
 
 
 def dashboard(db: Session, m_id: int) -> dict[str, Any]:
@@ -72,8 +72,10 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     # 1. Balance and NRW (last 7 records)
     balance_rows = db.execute(
         text("""
-        SELECT nrw_pct, real_losses_pct,
-               apparent_losses_pct, authorized_consumption_pct,
+        SELECT CASE WHEN nrw_source = 'macromedicion' THEN nrw_pct END AS nrw_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN real_losses_pct END AS real_losses_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN apparent_losses_pct END AS apparent_losses_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN authorized_consumption_pct END AS authorized_consumption_pct,
                min_night_flow_l_conn_day
         FROM water_balance
         WHERE network_id = :m
@@ -376,7 +378,7 @@ def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
     # 4. Balance runs
     balances = db.execute(
         text("""
-        SELECT id, nrw_pct, timestamp FROM water_balance
+        SELECT id, CASE WHEN nrw_source = 'macromedicion' THEN nrw_pct END AS nrw_pct, timestamp FROM water_balance
         WHERE network_id = :m ORDER BY timestamp DESC LIMIT 3
     """),
         {"m": m_id},

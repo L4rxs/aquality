@@ -192,20 +192,35 @@ class NetworkNightFlow(BaseModel):
 # ─── E1c2: IPUF balance (aggregates without PII) ────────────────────────────
 
 
+# What the columns admit, so an impossible figure is a clear 422 and not an error of the database
+MAX_INTEGER = 2_147_483_647
+MAX_BIGINT = 9_223_372_036_854_775_807
+MAX_VOLUME_M3 = 1e12
+MAX_SUBSCRIBERS = 100_000_000
+
+
 class IpufBalanceCreate(BaseModel):
     """Datos agregados de un periodo para el balance IPUF (nunca filas por suscriptor)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    network_id: int = Field(..., ge=1)
-    sector_id: int | None = Field(None, ge=1, description="Opcional: sector hidráulico de la misma red")
+    network_id: int = Field(..., ge=1, le=MAX_INTEGER)
+    sector_id: int | None = Field(None, ge=1, le=MAX_INTEGER, description="Opcional: sector hidráulico de la misma red")
     period_start: date
     period_end: date
-    inflow_m3: float = Field(..., gt=0, allow_inf_nan=False, description="Volumen de entrada por macromedición (m³)")
+    inflow_m3: float = Field(
+        ..., ge=0.001, le=MAX_VOLUME_M3, allow_inf_nan=False, description="Volumen de entrada por macromedición (m³)"
+    )
     inflow_source: Literal["macromedicion"] = "macromedicion"
-    billed_m3: float = Field(..., ge=0, allow_inf_nan=False, description="Volumen facturado agregado (m³)")
-    billed_subscribers: int = Field(..., gt=0, description="Número total de suscriptores facturados")
-    replaces_id: int | None = Field(None, ge=1, description="Registro anterior de la misma red que se corrige")
+    billed_m3: float = Field(
+        ..., ge=0, le=MAX_VOLUME_M3, allow_inf_nan=False, description="Volumen facturado agregado (m³)"
+    )
+    billed_subscribers: int = Field(
+        ..., gt=0, le=MAX_SUBSCRIBERS, description="Número total de suscriptores facturados"
+    )
+    replaces_id: int | None = Field(
+        None, ge=1, le=MAX_BIGINT, description="Registro anterior de la misma red que se corrige"
+    )
     note: str | None = Field(None, max_length=1000)
 
 

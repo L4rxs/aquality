@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from api.core.database import get_db
 from api.core.security import require_role
 from api.schemas.analytics import (
+    MAX_INTEGER,
     Detections,
     ForecastRequested,
     ForecastRuns,
@@ -125,10 +126,10 @@ def create_ipuf_balance(
 
 @router.get("/ipuf-balance", response_model=IpufBalances, summary="Consultar Balance Ipuf")
 def get_ipuf_balance(
-    network_id: int = Query(..., ge=1),
+    network_id: int = Query(..., ge=1, le=MAX_INTEGER),
     period_start: date | None = Query(None, description="Filtra periodos que terminen desde esta fecha"),
     period_end: date | None = Query(None, description="Filtra periodos que empiecen hasta esta fecha"),
-    sector_id: int | None = Query(None, ge=1),
+    sector_id: int | None = Query(None, ge=1, le=MAX_INTEGER),
     include_replaced: bool = Query(False, description="Incluir registros reemplazados por una corrección"),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),

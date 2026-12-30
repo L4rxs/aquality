@@ -412,7 +412,15 @@ def test_the_permissions_of_the_groups_are_the_same_after_every_start(temporary_
 
 IPUF = "0029_ipuf_balance"
 IPUF_CODES = ("IANC_TECNICO_CRITICO", "IANC_TECNICO_ELEVADO", "PERDIDAS_REALES_TECNICO")
-IPUF_ABOUT = ("ipuf_balances", "audit_rules", "aq_rls_permissions", "aq_grant_bi", "networks")
+IPUF_ABOUT = (
+    "ipuf_balances",
+    "audit_rules",
+    "aq_rls_permissions",
+    "aq_grant_bi",
+    "networks",
+    "water_balance",
+    "mv_network_nrw_daily",
+)
 
 IPUF_ROWS = """
     INSERT INTO ipuf_balances (network_id, period_start, period_end, inflow_m3, inflow_source,
@@ -480,6 +488,14 @@ def test_the_ipuf_balance_goes_up_down_and_up_with_data(temporary_database):  # 
                 ).scalar()
                 is True
             )
+            assert conn.execute(text("SELECT count(*) FROM water_balance WHERE nrw_source IS NOT NULL")).scalar() == 0
+            with pytest.raises(DBAPIError), conn.begin_nested():
+                conn.execute(
+                    text(
+                        "INSERT INTO water_balance (network_id, timestamp, nrw_source) "
+                        "SELECT id, now(), 'modelo' FROM networks WHERE code = 'sintetico_e1a'"
+                    )
+                )
             conn.execute(text(IPUF_ROWS))
             with pytest.raises(DBAPIError) as refused, conn.begin_nested():
                 conn.execute(text("DELETE FROM networks WHERE code = 'sintetico_e1a'"))

@@ -162,7 +162,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 1. Hacer clic en **Reportes** en la barra superior.
 2. Elegir la red hidráulica y pulsar **Generar reporte de los últimos 7 días**. La tarea corre en Celery y el historial se actualiza solo.
 3. Mostrar la tarjeta del reporte:
-   - IANC y cloro residual con su número de registros;
+   - cloro residual con su número de registros, e IANC en «sin datos» mientras no haya macromedición y facturación;
    - si no hubo balance o calidad en el periodo, aparece **"Sin datos en el periodo"**, nunca un 0 %;
    - estado **Bloqueado (inmutable)** y su SHA-256;
    - estado de firma **Pendiente de firma**: se firma en `/signatures` igual que el dictamen (paso 5b); el bloque "Elaboró / Revisó" del PDF es ahora el bloque de firma.

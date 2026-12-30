@@ -436,12 +436,12 @@ class TestP104NoData:
         assert t["epanet_model"]["pressure_range"] == {"min": None, "max": None}
         numbers = {k: v for k, v in t["balance"].items() if k not in ("history_7d", "recommendations")}
         assert set(numbers.values()) == {None}
-        assert t["balance"]["recommendations"][0].startswith("Sin datos suficientes")
+        assert t["balance"]["recommendations"][0].startswith("Sin datos de pérdidas")
 
     def test_a_measured_zero_is_still_zero_and_the_empty_is_null(self, db, empty_network):
         _execute(
-            """INSERT INTO water_balance (network_id, timestamp, nrw_pct, real_losses_pct) VALUES
-               (:r, NOW() - INTERVAL '1 day', 12.5, NULL), (:r, NOW(), 0, NULL)""",
+            """INSERT INTO water_balance (network_id, timestamp, nrw_pct, real_losses_pct, nrw_source) VALUES
+               (:r, NOW() - INTERVAL '1 day', 12.5, NULL, 'macromedicion'), (:r, NOW(), 0, NULL, 'macromedicion')""",
             r=empty_network,
         )
         t = overview.dashboard(db, empty_network)

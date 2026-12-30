@@ -62,7 +62,9 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
         </div>
       )}
       <p className="mt-1.5 mb-2 text-xs text-fg-muted">
-        Indicador técnico del modelo (simulado), no viene de macromedición ni de facturación.
+        {data.nrw_pct == null
+          ? "El modelo no puede medir pérdidas: el IANC necesita macromedición y facturación."
+          : "Medido con macromedición y facturación."}
       </p>
 
       <RangeIndicator

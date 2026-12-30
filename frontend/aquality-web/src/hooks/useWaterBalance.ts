@@ -21,8 +21,9 @@ export type NetworkBalance = {
   network: string;
   inflow_ls: number;
   billed_ls: number;
-  lost_ls: number;
-  nrw_pct: number;
+  /** Null in the balances of the model, which cannot measure losses */
+  lost_ls: number | null;
+  nrw_pct: number | null;
   technical_alert: boolean;
   simulated_min_demand_lps: number | null;
 };
@@ -40,8 +41,8 @@ export type CompleteBalance = {
 //
 // - Without contingency histories or "modo local" toasts.
 // - Threshold comes from audit_rules via API (`nrw_limit_pct`), never hardcoded.
-// - Important: today the backend computes the non-revenue water from the SIMULATION, not from bulk
-//   metering vs billing. The UI labels it as an indicator of the simulated model.
+// - The records come from the SIMULATION, which cannot measure losses: the loss and the non-revenue water
+//   are null until there is bulk metering and billing. A 0 % would say that the network loses nothing.
 // ──────────────────────────────────────────────────────────────────────
 
 export function useWaterBalance(networkCode: string | null) {
@@ -57,8 +58,8 @@ export function useWaterBalance(networkCode: string | null) {
           network: string;
           inflow_ls: number;
           billed_ls: number;
-          lost_ls: number;
-          nrw_pct: number;
+          lost_ls: number | null;
+          nrw_pct: number | null;
           technical_alert?: boolean;
           simulated_min_demand_lps?: number | null;
         }>;

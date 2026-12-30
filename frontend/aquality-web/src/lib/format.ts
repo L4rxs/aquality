@@ -19,6 +19,17 @@ export function fmtInt(value: number | null | undefined): string {
   return Math.round(value).toLocaleString("es-CO");
 }
 
+/**
+ * Number written the Colombian way: "12.500" -> 12500, "1.250.000,5" -> 1250000.5, "12,5" -> 12.5.
+ * What cannot be understood without guessing ("12.5", "1,250.00") gives null.
+ */
+export function parseNum(raw: string): number | null {
+  const typed = raw.trim();
+  if (!/^(\d+|[1-9]\d{0,2}(\.\d{3})+)(,\d+)?$/.test(typed)) return null;
+  const n = Number(typed.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
 /** Elapsed time in short words: "hace 15 min", "hace 3 h", "hace 2 d". */
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return "sin registro";

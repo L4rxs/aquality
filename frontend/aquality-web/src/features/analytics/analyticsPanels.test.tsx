@@ -290,13 +290,17 @@ describe("IpufBalancePanel (E1c2)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Corregir" }));
     expect(screen.getByText("Corregir registro #12")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Volumen facturado agregado (m³)"), { target: { value: "7800" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar corrección" }));
+    fireEvent.change(screen.getByLabelText("Volumen facturado agregado (m³)"), { target: { value: "7.800,5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Revisar corrección" }));
+    // Nothing is stored until the figures, as understood, are confirmed
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByTestId("ipuf-review").textContent).toMatch(/Entrada: 10\.000 m³Facturado: 7\.800,5 m³Suscriptores: 350/);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar y guardar" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
         "/analytics/ipuf-balance",
-        expect.objectContaining({ network_id: 1, replaces_id: 12, billed_m3: 7800, inflow_source: "macromedicion" })
+        expect.objectContaining({ network_id: 1, replaces_id: 12, billed_m3: 7800.5, inflow_source: "macromedicion" })
       )
     );
     cleanup();
@@ -305,7 +309,36 @@ describe("IpufBalancePanel (E1c2)", () => {
     const w2 = createWrapper();
     render(<IpufBalancePanel networkId={1} />, { wrapper: w2.Wrapper });
     expect(await screen.findByText("Vigente")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Registrar balance" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Revisar/ })).toBeNull();
+  });
+
+  it("entiende los miles con punto, rechaza lo ambiguo y avisa si se facturó más de lo que entró", async () => {
+    const withDecimals = { ...sampleRow, inflow_m3: 10000.125 };
+    get.mockResolvedValue({
+      data: { network_id: 1, analytics_enabled: false, formula_available: false, message: "x", balances: [withDecimals] },
+    });
+    const { Wrapper } = createWrapper();
+    render(<IpufBalancePanel networkId={1} />, { wrapper: Wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Corregir" }));
+    const inflow = screen.getByLabelText("Volumen de entrada (m³)") as HTMLInputElement;
+    const review = () => fireEvent.click(screen.getByRole("button", { name: "Revisar corrección" }));
+    expect(inflow.value).toBe("10000,125");
+
+    fireEvent.change(inflow, { target: { value: "12.5" } });
+    review();
+    expect(screen.getByRole("alert").textContent).toContain("los miles con punto y los decimales con coma");
+    expect(screen.queryByTestId("ipuf-review")).toBeNull();
+
+    fireEvent.change(inflow, { target: { value: "1.250.000,5" } });
+    review();
+    expect(screen.getByTestId("ipuf-review").textContent).toContain("Entrada: 1.250.000,5 m³");
+    expect(screen.queryByText(/Lo facturado es mayor/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a editar" }));
+    fireEvent.change(inflow, { target: { value: "500" } });
+    review();
+    expect(screen.getByText(/Lo facturado es mayor que lo que entró/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("muestra aviso 403 para operador", async () => {
@@ -344,11 +377,33 @@ describe("BalanceDashboard (E1c2)", () => {
     });
     const { Wrapper } = createWrapper();
     const { container } = render(<BalanceDashboard />, { wrapper: Wrapper });
-    expect(await screen.findByText(/Indicador técnico del modelo \(simulado\)/i)).toBeTruthy();
+    expect(await screen.findByText(/IANC medido con macromedición y facturación/i)).toBeTruthy();
     expect(screen.getByText(/umbral técnico hasta 22 %/i)).toBeTruthy();
     expect(screen.getByText(/Demanda mínima simulada:/i)).toBeTruthy();
     expect(screen.getByText(/18,50 L\/s/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/SSPD/i);
+  });
+
+  it("un balance del modelo no muestra pérdidas ni un 0 % falso", async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === "/water-balance/nrw") {
+        return {
+          data: {
+            total: 1,
+            nrw_limit_pct: 30,
+            data: [{ timestamp: "2026-12-29T12:00:00Z", network: "Cereté", inflow_ls: 100, billed_ls: 100, lost_ls: null, nrw_pct: null, technical_alert: false, simulated_min_demand_lps: 40 }],
+          },
+        };
+      }
+      return { data: { network_id: 1, analytics_enabled: false, formula_available: false, message: "x", balances: [] } };
+    });
+    const { Wrapper } = createWrapper();
+    const { container } = render(<BalanceDashboard />, { wrapper: Wrapper });
+    expect(await screen.findByText(/El modelo no puede medir pérdidas/)).toBeTruthy();
+    expect(screen.getAllByText("Sin datos").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryAllByTestId("puntero")).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Tendencia del IANC" })).toBeNull();
+    expect(container.textContent).not.toMatch(/0,00? %/);
   });
 
   it("maneja umbral nulo y 403 de operador", async () => {

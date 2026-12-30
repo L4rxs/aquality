@@ -802,12 +802,18 @@ uso. Si quiere conservar algo de esto, haga antes un respaldo.
   anterior: crean una nueva enlazada por `replaces_id`.
 - **La fórmula oficial del IPUF sigue pendiente de confirmar:** el sistema guarda `ipuf` vacío y `formula_version` vacía, y
   muestra «IPUF: fórmula pendiente de confirmar contra el texto oficial». No se sembraron reglas `IPUF_REF_*`.
-- **Los umbrales fijos del IANC simulado (30 %, 20 %, 15 %) pasan a tres reglas operativas en `audit_rules`**, pendientes de
+- **El IANC deja de calcularse con el modelo y dice «Sin datos»:** en un modelo hidráulico todo lo que entra sale en los nudos,
+  aunque tenga fugas, así que la pérdida calculada siempre sería 0 %. El IANC necesita macromedición y facturación. Desde esta
+  versión solo se muestra si la fila de `water_balance` tiene `nrw_source = 'macromedicion'`, y hoy ninguna función la llena.
+  Los valores calculados antes se conservan en la base, pero ya no salen en pantallas, reportes ni Grafana. Los reportes ya
+  generados no cambian: su IANC salió del modelo y no debe citarse como medido.
+- **Las cifras del IPUF se escriben como en Colombia** (miles con punto, decimales con coma) y se revisan antes de guardar. No
+  puede haber dos balances vigentes del mismo periodo y sector.
+- **Los umbrales fijos del IANC (30 %, 20 %, 15 %) pasan a tres reglas operativas en `audit_rules`**, pendientes de
   revisión del ingeniero: `IANC_TECNICO_CRITICO` (30 %), `IANC_TECNICO_ELEVADO` (20 %) y `PERDIDAS_REALES_TECNICO` (15 %). Se
-  retiró el `1500` sin fuente en el centro de operaciones y el rótulo impropio «alerta SSPD» pasa a «indicador técnico del modelo
-  (simulado)». Los registros JSON viejos con `alerta_sspd` siguen funcionando gracias a la traducción en `stored_json.py`.
+  retiró el `1500` sin fuente en el centro de operaciones y el rótulo impropio «alerta SSPD» pasa a «umbral técnico». Los registros JSON viejos con `alerta_sspd` siguen funcionando gracias a la traducción en `stored_json.py`.
 - **Corrección del balance de entrada con tanques:** el cálculo de `compute_water_balance` ahora usa la entrada neta
-  (`-demand`) de embalses y tanques en lugar de `ABS(demand)`, evitando inflar el IANC simulado cuando un tanque se está llenando
+  (`-demand`) de embalses y tanques en lugar de `ABS(demand)`, evitando inflar la entrada cuando un tanque se está llenando
   (como ocurría en Net3 y en modelos con tanques).
 - **Pantallas de analítica:** Pronóstico (`/nhits`) ahora consume `GET /api/v1/analytics/forecast` (accesible para los cuatro
   roles), muestra MAE frente a repetir la semana anterior, WAPE, sMAPE, MASE, ventanas y aviso cuando no supera la referencia.
@@ -819,7 +825,7 @@ uso. Si quiere conservar algo de esto, haga antes un respaldo.
   confirmar la licencia y las sumas SHA-256 reales de Zenodo 4017659.
 - **`ANALYTICS_ENABLED` sigue apagado por defecto.** No hay variables nuevas en `.env` ni librerías nuevas.
 - **Migración:** `0029_ipuf_balance`. Crea `ipuf_balances` (solo `SELECT`/`INSERT` para la aplicación y RLS por red), agrega las
-  tres reglas técnicas y actualiza `aq_grant_bi()`.
+  tres reglas técnicas y la columna `water_balance.nrw_source`, recrea `mv_network_nrw_daily` y actualiza `aq_grant_bi()`.
 
 ### 14.2 Pasos
 
@@ -855,5 +861,5 @@ git checkout <versión anterior> && $DC build && $DC up -d
 ```
 
 **Se pierden** las filas de `ipuf_balances` y las tres reglas técnicas (con cualquier cambio que hubiera hecho el ingeniero).
-`aq_grant_bi()` vuelve exactamente a la versión de `0025_bi_views` (revoca `networks.is_demo` a `grafana_bi`). Los datos de
+`aq_grant_bi()` y `mv_network_nrw_daily` vuelven exactamente a la versión de `0025_bi_views` (se revoca `networks.is_demo` a `grafana_bi`). Los datos de
 migraciones anteriores no cambian. Si necesita conservar los agregados IPUF, haga un respaldo antes.

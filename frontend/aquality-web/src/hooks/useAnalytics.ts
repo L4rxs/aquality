@@ -96,6 +96,9 @@ export type DetectionsResponse = {
   message: string | null;
 };
 
+/** What the form sends; the network is added by the hook. */
+export type IpufBalanceInput = Omit<IpufBalanceCreate, "network_id">;
+
 export type IpufBalanceCreate = {
   network_id: number;
   sector_id?: number | null;
@@ -225,7 +228,7 @@ export function useIpufBalances(networkId: number | null, includeReplaced = fals
 
 export function useCreateIpufBalance(networkId: number | null) {
   const queryClient = useQueryClient();
-  return useMutation<IpufBalanceRecord, unknown, Omit<IpufBalanceCreate, "network_id">>({
+  return useMutation<IpufBalanceRecord, unknown, IpufBalanceInput>({
     mutationFn: async (body) => {
       if (networkId == null) throw new Error("Elija una red antes de registrar el balance IPUF.");
       const { data } = await apiClient.post<IpufBalanceRecord>("/analytics/ipuf-balance", {

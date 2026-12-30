@@ -8,9 +8,10 @@ import {
   useCreateIpufBalance,
   useIpufBalances,
   type IpufBalanceRecord,
+  type IpufBalanceInput,
 } from "@/hooks/useAnalytics";
 import { can, useCurrentUser } from "@/hooks/useCurrentUser";
-import { NO_DATA, fmtFullDateTime, fmtInt, fmtNum } from "@/lib/format";
+import { NO_DATA, fmtFullDateTime, fmtInt, fmtNum, parseNum } from "@/lib/format";
 
 const EDITOR_ROLES = ["admin", "ingeniero"];
 const PENDING_FORMULA_FALLBACK = "IPUF: fórmula pendiente de confirmar contra el texto oficial";
@@ -24,12 +25,11 @@ function formatPeriod(start: string, end: string): string {
   return `${toCo(start)} — ${toCo(end)}`;
 }
 
-function parsePositiveNumber(raw: string): number | null {
-  const normalized = raw.trim().replace(",", ".");
-  if (!normalized) return null;
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
-}
+const NUMBER_HELP = "Escriba los miles con punto y los decimales con coma, por ejemplo 12.500,5.";
+/** A stored figure as it is typed in the form: 10500.5 -> "10500,5". */
+const toTyped = (value: number) => String(value).replace(".", ",");
+/** Up to 3 decimals, what is stored. */
+const fmtVolume = (value: number) => `${value.toLocaleString("es-CO", { maximumFractionDigits: 3 })} m³`;
 
 type Props = {
   networkId: number | null;
@@ -56,13 +56,16 @@ export default function IpufBalancePanel({ networkId }: Props) {
   const [replacesRecord, setReplacesRecord] = useState<IpufBalanceRecord | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  /** What is about to be stored: records are never deleted, so the figures are shown as understood first. */
+  const [review, setReview] = useState<IpufBalanceInput | null>(null);
 
   const startCorrection = (record: IpufBalanceRecord) => {
     setReplacesRecord(record);
+    setReview(null);
     setPeriodStart(record.period_start);
     setPeriodEnd(record.period_end);
-    setInflowM3(String(record.inflow_m3));
-    setBilledM3(String(record.billed_m3));
+    setInflowM3(toTyped(record.inflow_m3));
+    setBilledM3(toTyped(record.billed_m3));
     setBilledSubscribers(String(record.billed_subscribers));
     setSectorId(record.sector_id != null ? String(record.sector_id) : "");
     setNote("");
@@ -72,6 +75,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
 
   const resetForm = () => {
     setReplacesRecord(null);
+    setReview(null);
     setPeriodStart("");
     setPeriodEnd("");
     setInflowM3("");
@@ -82,7 +86,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
     setFormError(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setSavedMessage(null);
@@ -91,21 +95,21 @@ export default function IpufBalancePanel({ networkId }: Props) {
       setFormError("Indique la fecha inicial y la fecha final del periodo.");
       return;
     }
-    if (periodEnd < periodStart) {
-      setFormError("La fecha final no puede ser anterior a la fecha inicial.");
+    if (periodEnd <= periodStart) {
+      setFormError("La fecha final debe ser posterior a la fecha inicial.");
       return;
     }
-    const inflow = parsePositiveNumber(inflowM3);
+    const inflow = parseNum(inflowM3);
     if (inflow == null || inflow <= 0) {
-      setFormError("El volumen de entrada por macromedición debe ser un número mayor que 0.");
+      setFormError(`El volumen de entrada por macromedición debe ser un número mayor que 0. ${NUMBER_HELP}`);
       return;
     }
-    const billed = parsePositiveNumber(billedM3);
+    const billed = parseNum(billedM3);
     if (billed == null || billed < 0) {
-      setFormError("El volumen facturado agregado debe ser un número mayor o igual a 0.");
+      setFormError(`El volumen facturado agregado debe ser un número mayor o igual a 0. ${NUMBER_HELP}`);
       return;
     }
-    const subscribers = parsePositiveNumber(billedSubscribers);
+    const subscribers = parseNum(billedSubscribers);
     if (subscribers == null || !Number.isInteger(subscribers) || subscribers <= 0) {
       setFormError("El número de suscriptores facturados debe ser un entero mayor que 0.");
       return;
@@ -116,18 +120,23 @@ export default function IpufBalancePanel({ networkId }: Props) {
       return;
     }
 
+    setReview({
+      period_start: periodStart,
+      period_end: periodEnd,
+      inflow_m3: inflow,
+      inflow_source: "macromedicion",
+      billed_m3: billed,
+      billed_subscribers: subscribers,
+      sector_id: parsedSector,
+      replaces_id: replacesRecord?.id ?? null,
+      note: note.trim() ? note.trim() : null,
+    });
+  };
+
+  const save = async () => {
+    if (!review) return;
     try {
-      const created = await createBalance.mutateAsync({
-        period_start: periodStart,
-        period_end: periodEnd,
-        inflow_m3: inflow,
-        inflow_source: "macromedicion",
-        billed_m3: billed,
-        billed_subscribers: subscribers,
-        sector_id: parsedSector,
-        replaces_id: replacesRecord?.id ?? null,
-        note: note.trim() ? note.trim() : null,
-      });
+      const created = await createBalance.mutateAsync(review);
       setSavedMessage(
         replacesRecord
           ? `Corrección registrada (#${created.id}, reemplaza #${replacesRecord.id}). ${created.message}`
@@ -135,6 +144,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
       );
       resetForm();
     } catch (err) {
+      setReview(null);
       setFormError(classifyAnalyticsError(err).message);
     }
   };
@@ -288,7 +298,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <fieldset disabled={review != null} className="grid grid-cols-1 gap-3 disabled:opacity-60 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-[13px] text-fg-muted">
               Fecha inicial
               <input
@@ -323,7 +333,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
               <input
                 type="text"
                 inputMode="decimal"
-                placeholder="Ej: 12000"
+                placeholder="Ej: 12.500"
                 value={inflowM3}
                 onChange={(e) => setInflowM3(e.target.value)}
                 required
@@ -335,7 +345,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
               <input
                 type="text"
                 inputMode="decimal"
-                placeholder="Ej: 8500"
+                placeholder="Ej: 8.500"
                 value={billedM3}
                 onChange={(e) => setBilledM3(e.target.value)}
                 required
@@ -376,7 +386,7 @@ export default function IpufBalancePanel({ networkId }: Props) {
                 className={INPUT_CLASS}
               />
             </label>
-          </div>
+          </fieldset>
 
           {formError && (
             <p role="alert" className="text-[13px] text-status-alarm">
@@ -390,18 +400,47 @@ export default function IpufBalancePanel({ networkId }: Props) {
             </p>
           )}
 
-          <div className="flex justify-end">
+          {review && (
+            <div role="group" aria-label="Revise antes de guardar" data-testid="ipuf-review" className="rounded-md border border-line-strong px-3 py-2 text-[13px]">
+              <p className="font-bold">Revise antes de guardar: este registro no se puede borrar, solo corregir con otro.</p>
+              <ul className="mt-1 tabular-nums">
+                <li>Periodo: {formatPeriod(review.period_start, review.period_end)}</li>
+                <li>Entrada: <strong>{fmtVolume(review.inflow_m3)}</strong></li>
+                <li>Facturado: <strong>{fmtVolume(review.billed_m3)}</strong></li>
+                <li>Suscriptores: <strong>{fmtInt(review.billed_subscribers)}</strong></li>
+              </ul>
+              {review.billed_m3 > review.inflow_m3 && (
+                <p className="mt-1 font-bold text-status-warning">
+                  <span aria-hidden>▲ </span>
+                  Lo facturado es mayor que lo que entró. Revise las cifras y que las dos sean del mismo periodo.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            {review ? (
+              <>
+                <button type="button" onClick={() => setReview(null)} disabled={createBalance.isPending} className={BUTTON_CLASS}>
+                  Volver a editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={createBalance.isPending}
+                  className="min-h-11 cursor-pointer rounded-md bg-fg px-4 text-[13px] font-bold text-surface-base transition-colors hover:bg-fg/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {createBalance.isPending ? "Guardando…" : "Confirmar y guardar"}
+                </button>
+              </>
+            ) : (
             <button
               type="submit"
-              disabled={createBalance.isPending}
               className="min-h-11 cursor-pointer rounded-md bg-fg px-4 text-[13px] font-bold text-surface-base transition-colors hover:bg-fg/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {createBalance.isPending
-                ? "Guardando…"
-                : replacesRecord
-                  ? "Guardar corrección"
-                  : "Registrar balance"}
+              {replacesRecord ? "Revisar corrección" : "Revisar balance"}
             </button>
+            )}
           </div>
         </form>
       )}

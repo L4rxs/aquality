@@ -232,6 +232,7 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
     with engine.begin() as conn:
         # Later revisions add tables of their own, 0027 six rules, 0028 three and 0029 three: without exactly those, every row is the same
         added = conn.begin_nested()
+        conn.execute(text("ALTER TABLE water_balance DROP COLUMN nrw_source CASCADE"))  # 0029
         seeded = (
             *("CUSUM_K", "CUSUM_H", "CUSUM_H_RESIDUO", "MNF_VENTANA", "MNF_HORAS_MIN", "DESVIACION_TELEMETRIA_PCT"),
             *("RUGOSIDAD_FACTOR", "RUGOSIDAD_C_HW", "RUIDO_MANOMETRO"),

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -333,6 +334,63 @@ def test_ipuf_api_stores_null_formula_and_handles_corrections(client, role_token
     assert by_id[second["id"]]["replaces_id"] == first["id"]
 
 
+def _create(client, headers, network_id, start, end, **overrides):
+    return client.post(URL, json=_payload(network_id, period_start=start, period_end=end, **overrides), headers=headers)
+
+
+def test_a_correction_never_leaves_two_current_balances_of_a_period(client, admin_token, network_id, clean_ipuf):
+    headers = _headers(admin_token)
+    january, february = ("2024-01-01", "2024-01-31"), ("2024-02-01", "2024-02-29")
+    march = ("2024-03-01", "2024-03-31")
+    first = _create(client, headers, network_id, *january).json()["id"]
+    second = _create(client, headers, network_id, *february).json()["id"]
+
+    taken = _create(client, headers, network_id, *february, replaces_id=first)
+    assert taken.status_code == 409 and f"#{second}" in taken.json()["detail"]
+
+    # It was really of March: January is free again and can be registered
+    moved = _create(client, headers, network_id, *march, replaces_id=first)
+    assert moved.status_code == 201, moved.text
+    again = _create(client, headers, network_id, *january)
+    assert again.status_code == 201, again.text
+    assert _create(client, headers, network_id, *january).status_code == 409
+
+    rows = client.get(
+        URL,
+        params={"network_id": network_id, "period_start": "2024-01-01", "period_end": "2024-03-31"},
+        headers=headers,
+    ).json()["balances"]
+    assert sorted(r["period_start"] for r in rows) == ["2024-01-01", "2024-02-01", "2024-03-01"]
+
+
+def test_simultaneous_requests_leave_one_balance(client, admin_token, network_id, clean_ipuf):
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(
+            pool.map(
+                lambda _: _create(client, _headers(admin_token), network_id, "2023-01-01", "2023-01-31").status_code,
+                range(4),
+            )
+        )
+    assert sorted(answers) == [201, 409, 409, 409]
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("inflow_m3", 1e20),
+        ("inflow_m3", 0.0001),
+        ("billed_m3", 1e13),
+        ("billed_subscribers", 3_000_000_000),
+        ("replaces_id", 10**20),
+        ("sector_id", 10**12),
+        ("network_id", 10**12),
+    ],
+)
+def test_figures_that_do_not_fit_are_a_clear_error(client, admin_token, network_id, field, value):
+    r = client.post(URL, json={**_payload(network_id), field: value}, headers=_headers(admin_token))
+    assert r.status_code == 422, r.text
+
+
 # ─── Dynamic thresholds & Net3 tank-filling mass balance ────────────────────
 
 
@@ -384,12 +442,32 @@ def test_dynamic_thresholds_and_net3_balance_without_fake_nrw(restore_rules, tmp
         )
 
     try:
-        # Run compute_water_balance on Net3 (pumps + filling tanks): net inflow == consumption -> 0.0 % NRW
+        # Net3 has pumps and filling tanks. The model conserves mass: it can never tell a loss, so there is no NRW (not 0 %)
         with rls.context(rls.for_organization(1)):
             result = balance_tasks.compute_water_balance()
         net3_entry = next(d for d in result["detalle"] if d["codigo"] == code)
-        assert net3_entry["ianc_pct"] == 0.0
-        assert net3_entry["alerta_tecnica"] is False
+        assert net3_entry["entrada_ls"] == pytest.approx(net3_entry["consumido_ls"], rel=1e-3)
+        assert net3_entry["ianc_pct"] is None and net3_entry["alerta_tecnica"] is False
+        with owner_session() as db:
+            # What the calculation of before E1c2 left: it is kept, and never shown as a measurement
+            db.execute(
+                text("""
+                INSERT INTO water_balance (network_id, timestamp, inflow_ls, billed_flow_ls, lost_flow_ls, nrw_pct,
+                                           real_losses_pct, authorized_consumption_pct)
+                VALUES (:r, NOW() - INTERVAL '1 minute', 990.06, 680.14, 309.92, 31.3, 0, 68.7)
+                """),
+                {"r": net3_id},
+            )
+        with rls.context(rls.for_organization(1)), task_session() as db:
+            shown = water_balance.nrw_history(db, code)["data"]
+            assert len(shown) == 2
+            assert {(d["nrw_pct"], d["lost_ls"], d["technical_alert"]) for d in shown} == {(None, None, False)}
+            dash = overview.dashboard(db, net3_id)
+            assert dash["nrw_pct"] is None and dash["balance"]["history_7d"] == []
+            assert dash["balance"]["real_losses_pct"] is None and dash["balance"]["authorized_consumption_pct"] is None
+            assert "el modelo no puede medirlas" in dash["balance"]["recommendations"][0]
+            metadata = {e["metadata"] for e in overview.timeline(db, net3_id, 10)["events"] if e["type"] == "balance"}
+            assert metadata == {"IANC: Sin datos"}
 
         # Insert synthetic balance rows across BOTH cerete and Net3 to test dynamic rule thresholds
         with owner_session() as db:
@@ -397,8 +475,8 @@ def test_dynamic_thresholds_and_net3_balance_without_fake_nrw(restore_rules, tmp
                 text("""
                 INSERT INTO water_balance (network_id, timestamp, inflow_ls, billed_flow_ls, lost_flow_ls,
                                            nrw_pct, real_losses_pct, apparent_losses_pct,
-                                           authorized_consumption_pct, min_night_flow_l_conn_day)
-                VALUES (:r, NOW(), 100, 75, 25, 25.0, 12.0, 13.0, 75.0, 5000.0)
+                                           authorized_consumption_pct, min_night_flow_l_conn_day, nrw_source)
+                VALUES (:r, NOW(), 100, 75, 25, 25.0, 12.0, 13.0, 75.0, 5000.0, 'macromedicion')
                 """),
                 [{"r": cerete_id}, {"r": net3_id}],
             )

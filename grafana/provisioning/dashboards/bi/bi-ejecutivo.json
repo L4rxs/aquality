@@ -85,8 +85,8 @@
     },
     {
       "id": 1,
-      "title": "IANC según el modelo, último día con balance (%)",
-      "description": "Promedio del día del balance hídrico calculado con el modelo. No viene de macromedidores ni de la facturación. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
+      "title": "IANC medido, último día con datos (%)",
+      "description": "Promedio del día, solo con macromedición y facturación. El modelo no puede medir pérdidas; sin mediciones dice Sin datos. Se actualiza cada hora, al minuto 30, y en cada arranque de la plataforma.",
       "type": "stat",
       "datasource": {
         "type": "postgres",

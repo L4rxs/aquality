@@ -106,13 +106,14 @@ class TestWeeklyReport:
         if node is None:
             pytest.skip("La red de prueba no tiene nodos importados")
         yesterday = datetime.now(UTC) - timedelta(days=1)
-        for v in (20.0, 30.0):
+        # The one of the model (without source) must not count
+        for v, source in ((20.0, "macromedicion"), (30.0, "macromedicion"), (99.0, None)):
             isolated_reports["balance"].append(
                 db.execute(
                     text("""
-                INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:m, :t, :v) RETURNING id
+                INSERT INTO water_balance (network_id, timestamp, nrw_pct, nrw_source) VALUES (:m, :t, :v, :s) RETURNING id
             """),
-                    {"m": mid, "t": yesterday, "v": v},
+                    {"m": mid, "t": yesterday, "v": v, "s": source},
                 ).scalar()
             )
         for v, ok in ((0.4, True), (0.1, False)):
@@ -129,7 +130,7 @@ class TestWeeklyReport:
         out = report_tasks.generate_weekly_pdf(NETWORK)
         rep = next(r for r in _history(client, admin_token) if r["id"] == out["reporte_id"])
         nrw, cl = rep["indicators"]["nrw_pct"], rep["indicators"]["residual_chlorine_mg_l"]
-        assert nrw["records"] >= 2 and nrw["minimum"] <= 20.0 and nrw["maximum"] >= 30.0
+        assert nrw["records"] >= 2 and nrw["minimum"] <= 20.0 and 30.0 <= nrw["maximum"] < 99.0
         assert cl["records"] >= 2 and cl["non_compliant_records"] >= 1
 
     def test_download_verifies_integrity(self, client, admin_token, isolated_reports):

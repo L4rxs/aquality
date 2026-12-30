@@ -152,34 +152,38 @@ def record(db: Session, entry: IpufBalanceCreate, user_id: int) -> dict[str, Any
                 409,
                 "Ese registro ya fue corregido anteriormente; envíe replaces_id apuntando al registro vigente",
             )
-    else:
-        existing = db.execute(
-            text("""
-                SELECT b.id
-                  FROM ipuf_balances b
-                 WHERE b.network_id = :network
-                   AND b.sector_id IS NOT DISTINCT FROM CAST(:sector AS integer)
-                   AND b.period_start = :period_start
-                   AND b.period_end = :period_end
-                   AND NOT EXISTS (
-                       SELECT 1 FROM ipuf_balances c WHERE c.network_id = b.network_id AND c.replaces_id = b.id
-                   )
-                 ORDER BY b.id DESC
-                 LIMIT 1
-            """),
-            {
-                "network": entry.network_id,
-                "sector": entry.sector_id,
-                "period_start": entry.period_start,
-                "period_end": entry.period_end,
-            },
-        ).scalar()
-        if existing is not None:
-            raise DomainError(
-                409,
-                f"Ya existe un balance registrado para ese periodo (#{existing}). "
-                f"Para corregirlo sin borrar, indique replaces_id={existing}",
-            )
+
+    # The period may be free, or taken by the very row that is corrected, but never by another current one: a
+    # correction that changes the dates could otherwise leave two current balances for the same period
+    existing = db.execute(
+        text("""
+            SELECT b.id
+              FROM ipuf_balances b
+             WHERE b.network_id = :network
+               AND b.sector_id IS NOT DISTINCT FROM CAST(:sector AS integer)
+               AND b.period_start = :period_start
+               AND b.period_end = :period_end
+               AND b.id IS DISTINCT FROM CAST(:replaces AS bigint)
+               AND NOT EXISTS (
+                   SELECT 1 FROM ipuf_balances c WHERE c.network_id = b.network_id AND c.replaces_id = b.id
+               )
+             ORDER BY b.id DESC
+             LIMIT 1
+        """),
+        {
+            "network": entry.network_id,
+            "sector": entry.sector_id,
+            "period_start": entry.period_start,
+            "period_end": entry.period_end,
+            "replaces": entry.replaces_id,
+        },
+    ).scalar()
+    if existing is not None:
+        raise DomainError(
+            409,
+            f"Ya existe un balance registrado para ese periodo (#{existing}). "
+            f"Para corregirlo sin borrar, indique replaces_id={existing}",
+        )
 
     ipuf_value, formula_version = compute_ipuf(
         entry.inflow_m3,
