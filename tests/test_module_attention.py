@@ -36,6 +36,18 @@ def _by_module(db, network_id, role="admin"):
 
 
 def _alert(db, network_id, origin, severity, *, active=True, attended=False):
+    if origin == "analitica":
+        db.execute(
+            text("""
+            INSERT INTO alerts (network_id, node_id, type, severity, description, origin, detail, is_active,
+                                acknowledged_at)
+            VALUES (:r, (SELECT id FROM nodes WHERE network_id = :r ORDER BY id LIMIT 1), 'caudal_nocturno_alto',
+                    :s, 'prueba', :o, CAST('{"tipo_sensor": "caudal", "metodo": "cusum_mnf"}' AS jsonb), :a,
+                    CASE WHEN :t THEN NOW() END)
+        """),
+            {"r": network_id, "s": severity, "o": origin, "a": active, "t": attended},
+        )
+        return
     db.execute(
         text("""
         INSERT INTO alerts (network_id, type, severity, description, origin, is_active, acknowledged_at)
@@ -92,10 +104,11 @@ def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_i
     _alert(db, network_id, "simulacion", "critical", attended=True)
     _alert(db, network_id, "simulacion", "info")
     _alert(db, network_id, "ia_telemetria", "warning")
+    _alert(db, network_id, "analitica", "warning")
     items = _by_module(db, network_id)
     assert (items["map"].level, items["map"].count) == ("alarm", 2)
     assert items["map"].message == "2 alertas sin atender"
-    assert (items["stumpy"].level, items["stumpy"].message) == ("warning", "1 alerta sin atender")
+    assert (items["stumpy"].level, items["stumpy"].message) == ("warning", "2 alertas sin atender")
 
 
 @pytest.mark.parametrize(("high_risk", "level"), [(False, "notice"), (True, "warning")])

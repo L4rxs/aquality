@@ -12,7 +12,7 @@ const get = vi.mocked(apiClient.get);
 
 function answer(forecast: unknown) {
   get.mockImplementation(async (url: string) => {
-    if (url === "/kpis/demand-forecast") return { data: forecast };
+    if (url === "/analytics/forecast") return { data: forecast };
     // The simulation ended two days before the forecast
     return { data: { points: [{ timestamp: "2026-01-01T00:00:00Z", demand_lps: 99 }] } };
   });
@@ -20,17 +20,33 @@ function answer(forecast: unknown) {
 
 beforeEach(() => get.mockReset());
 
-describe("useForecast (E1a)", () => {
+describe("useForecast (E1a / E1c2)", () => {
   it("usa las horas del servidor, no las cuenta desde la última simulación", async () => {
     answer({
-      model_trained: true,
-      trained_at: "2026-01-03T10:40:00Z",
+      network_id: 7,
+      is_available: true,
+      analytics_enabled: false,
       message: null,
-      forecasts: [
+      sensors: [
         {
-          node_id: "N-SYN", model: "seasonal_naive_168", mae: 1.5, baseline_mae: 1.5, beats_baseline: false,
+          node_id: "N-SYN",
           message: "Ningún modelo supera repetir la semana anterior",
-          forecasts: [{ hour: 0, demand_ls: 12.5, timestamp: "2026-01-03T10:00:00Z" }],
+          run: {
+            id: 42,
+            node_id: "N-SYN",
+            model: "seasonal_naive_168",
+            baseline_model: "seasonal_naive_168",
+            validation_windows: 7,
+            mae: 1.5,
+            baseline_mae: 1.5,
+            beats_baseline: false,
+            message: "Ningún modelo supera repetir la semana anterior",
+            metrics: {
+              seasonal_naive_168: { mae: 1.5, wape: 0.125, smape: 0.14, mase: 1.0 },
+            },
+            created_at: "2026-01-03T10:40:00Z",
+          },
+          hours: [{ timestamp: "2026-01-03T10:00:00Z", demand_ls: 12.5 }],
         },
       ],
     });
@@ -40,26 +56,44 @@ describe("useForecast (E1a)", () => {
     const data = result.current.data!;
     expect(data.prediction.map((p) => [p.timestamp, p.predicted_demand_ls])).toEqual([["2026-01-03T10:00:00Z", 12.5]]);
     expect(data.modelVersion).toBe("Repetir la semana anterior");
+    expect(data.analytics_enabled).toBe(false);
     expect([data.validation_mae, data.baseline_mae, data.beats_baseline]).toEqual([1.5, 1.5, false]);
+    expect(data.validation_wape_pct).toBeCloseTo(12.5);
+    expect(data.validation_smape_pct).toBeCloseTo(14.0);
+    expect(data.validation_mase).toBe(1.0);
+    expect(data.validation_windows).toBe(7);
     expect(data.message).toMatch(/Ningún modelo supera/);
     expect(data.validation_rmse).toBeNull();
   });
 
   it("sin pronóstico entrega el motivo y ninguna cifra", async () => {
     const reason = "Sin datos suficientes: el pronóstico necesita 672 horas seguidas de caudal medido y hay 24";
-    answer({ model_trained: false, without_telemetry: true, message: reason, forecasts: [] });
+    answer({
+      network_id: 7,
+      is_available: false,
+      analytics_enabled: false,
+      message: reason,
+      sensors: [{ node_id: "N-SYN", run: null, hours: [], message: reason }],
+    });
     const { Wrapper } = createWrapper();
     const { result } = renderHook(() => useForecast("N-SYN"), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     const data = result.current.data!;
     expect(data.prediction).toEqual([]);
+    expect(data.analytics_enabled).toBe(false);
     expect([data.modelVersion, data.validation_mae, data.beats_baseline]).toEqual([null, null, null]);
+    expect([data.validation_wape_pct, data.validation_smape_pct, data.validation_mase, data.validation_windows]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(data.message).toBe(reason);
   });
 
   it("si la API falla, queda en error y no muestra un pronóstico", async () => {
     get.mockImplementation(async (url: string) => {
-      if (url === "/kpis/demand-forecast") throw errorHttp(500);
+      if (url === "/analytics/forecast") throw errorHttp(500);
       return { data: { points: [] } };
     });
     const { Wrapper } = createWrapper();

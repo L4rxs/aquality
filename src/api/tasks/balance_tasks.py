@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Phase 6A: Celery task for the water balance (NRW).
-Input = reservoirs/tanks (ABS of the demand).
+Input = reservoirs/tanks (net supply into the network: -demand).
 Consumed = junctions (demand).
 NRW% = ((input - consumed) / input) * 100.
 
@@ -14,6 +14,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
+from api.services.analytics.rules import balance_thresholds
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ def compute_water_balance():
     results = []
 
     with task_session() as db:
+        thresholds = balance_thresholds(db)
         # Get EVERY network with simulations (without depending on the configuration)
         networks = db.execute(
             text("""
@@ -70,7 +72,7 @@ def compute_water_balance():
                 text("""
                 SELECT
                     SUM(CASE WHEN n.type IN ('reservoir', 'tank')
-                        THEN ABS(rs.demand) ELSE 0 END) AS inflow,
+                        THEN -rs.demand ELSE 0 END) AS inflow,
                     SUM(CASE WHEN n.type = 'junction'
                         THEN rs.demand ELSE 0 END) AS consumed
                 FROM simulation_results rs
@@ -80,21 +82,22 @@ def compute_water_balance():
                 {"m": network_id, "t": last_ts},
             ).fetchone()
 
-            if not bal or not bal[0]:
+            if not bal or bal[0] is None or float(bal[0]) <= 0:
                 logger.info("[BALANCE] %s: sin datos para ts=%s", network_code, last_ts)
                 continue
 
             input_value = float(bal[0])
             used_up = float(bal[1]) if bal[1] else 0.0
-            lost = input_value - used_up
+            # Clamp tiny floating-point residuals (e.g. -1e-13) so loss/NRW are never -0.0 or negative.
+            lost = max(0.0, input_value - used_up)
             nrw = round((lost / input_value) * 100, 2) if input_value > 0 else 0.0
-            alert = nrw > 30.0
+            alert = thresholds.critical_nrw_pct is not None and nrw > thresholds.critical_nrw_pct
             # Honest breakdown of the model: without modelled leaks everything consumed is authorized (real/apparent =
             # 0, no made-up split).
             authorized_consumption = round((used_up / input_value) * 100, 2) if input_value > 0 else 0.0
 
-            # Real minimum night flow: lowest total hourly flow (junctions) in the previous 24 h.
-            min_night_flow_row = db.execute(
+            # Lowest total hourly simulated demand across junctions in the previous 24 h (not measured night flow).
+            min_demand_row = db.execute(
                 text("""
                 SELECT MIN(total) FROM (
                     SELECT SUM(rs.demand) AS total
@@ -108,9 +111,7 @@ def compute_water_balance():
             """),
                 {"m": network_id, "t": last_ts},
             ).fetchone()
-            min_night_flow = (
-                float(min_night_flow_row[0]) if min_night_flow_row and min_night_flow_row[0] is not None else 0.0
-            )
+            min_simulated_demand = float(min_demand_row[0]) if min_demand_row and min_demand_row[0] is not None else 0.0
 
             db.execute(
                 text("""
@@ -132,7 +133,7 @@ def compute_water_balance():
                     "i": nrw,
                     "a": alert,
                     "aut": authorized_consumption,
-                    "cmn": min_night_flow,
+                    "cmn": min_simulated_demand,
                 },
             )
 
@@ -143,16 +144,16 @@ def compute_water_balance():
                     "ianc_pct": nrw,
                     "entrada_ls": input_value,
                     "consumido_ls": used_up,
-                    "alerta_sspd": alert,
+                    "alerta_tecnica": alert,
                 }
             )
             logger.info(
-                "[BALANCE] %s: IANC=%.2f%% (entrada=%.4f, consumido=%.4f)%s",
+                "[BALANCE] %s: IANC simulado=%.2f%% (entrada=%.4f, consumido=%.4f)%s",
                 network_code,
                 nrw,
                 input_value,
                 used_up,
-                " ⚠️ ALERTA REGULATORIA" if alert else "",
+                " [sobre umbral técnico]" if alert else "",
             )
 
         db.commit()

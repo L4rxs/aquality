@@ -115,7 +115,7 @@ def _map(db: Session, network_id: int | None) -> AttentionItem | None:
 
 
 def _anomalies(db: Session, network_id: int | None) -> AttentionItem | None:
-    return _alerts(db, "stumpy", network_id, ["ia_telemetria"])
+    return _alerts(db, "stumpy", network_id, ["ia_telemetria", "analitica"])
 
 
 def _sensor_detail(sensor: dict[str, Any], network: str) -> AttentionDetail:

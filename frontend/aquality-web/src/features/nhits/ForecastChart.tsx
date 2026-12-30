@@ -17,7 +17,7 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 import { HistoryPoint, ForecastPoint } from "@/hooks/useForecast";
 import { CHART_THEME } from "@/lib/echarts/theme";
-import { fmtDateTime, fmtDayMonth } from "@/lib/format";
+import { fmtDateTime, fmtDayMonth, fmtNum } from "@/lib/format";
 
 // Register components to comply strictly with rule R5 (Canvas renderer)
 echarts.use([
@@ -143,28 +143,29 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             timestamp = fmtDateTime(new Date(item.value[0]).toISOString());
 
             if (item.seriesName === "Demanda simulada (48 h)") {
-              histVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
+              histVal = `<b>${fmtNum(item.value[1], 2)} L/s</b>`;
             } else if (item.seriesName === "Pronóstico de caudal medido (24 h)") {
-              predVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
+              predVal = `<b>${fmtNum(item.value[1], 2)} L/s</b>`;
             } else if (item.seriesName === "interval_lower_series") {
-              lowerVal = item.value[1].toFixed(2);
+              lowerVal = fmtNum(item.value[1], 2);
             } else if (item.seriesName === "Intervalo Confianza (95%)") {
               // The accumulated value in the stack is interval_lower + diff = interval_upper;
               // item.value[1] is the difference, and interval_upper has to be rebuilt
-              const lower = parseFloat(lowerVal) || 0;
+              const basePoint = params.find((p) => p.seriesName === "interval_lower_series");
+              const lower = basePoint ? basePoint.value[1] : 0;
               const diff = item.value[1] || 0;
-              upperVal = (lower + diff).toFixed(2);
+              upperVal = fmtNum(lower + diff, 2);
             }
           });
 
-          let html = `<span style="color:${c.fgMuted}; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
+          let html = `<span style="color:${c.fgMuted}; font-size:12px;">Fecha: ${timestamp}</span><br/>`;
           if (histVal !== "N/A") {
             html += `<span style="color:${c.fg};">● Demanda simulada: ${histVal}</span><br/>`;
           }
           if (predVal !== "N/A") {
             html += `<span style="color:${c.dataAlt};">● Pronóstico: ${predVal}</span><br/>`;
             if (lowerVal !== "N/A" && upperVal !== "N/A") {
-              html += `<span style="color:${c.fgMuted}; font-size:9px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
+              html += `<span style="color:${c.fgMuted}; font-size:12px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
             }
           }
           return html;

@@ -131,7 +131,7 @@ const ACTIONS = [
   { href: "/scenarios", label: "Simular un escenario" },
   { href: "/watermain", label: "Analizar un cierre" },
   { href: "/remote-control", label: "Maniobra de válvulas" },
-  { href: "/reports", label: "Reporte SSPD" },
+  { href: "/reports", label: "Reportes" },
 ];
 
 /** Shortcuts to the tasks of the shift. */

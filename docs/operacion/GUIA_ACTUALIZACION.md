@@ -4,15 +4,16 @@ Para una instalación que ya está en servicio. Una instalación nueva no necesi
 
 | Versión instalada | Qué seguir |
 |---|---|
-| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1, 11.3, 12.1, 12.3, 13.1 y 13.3 |
-| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10, 11, 12 y 13, en una sola actualización |
-| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10, 11, 12 y 13, en una sola actualización |
-| E0a | Secciones 8, 9, 10, 11, 12 y 13, en una sola actualización |
-| E0b | Secciones 9, 10, 11, 12 y 13, en una sola actualización |
-| E0c | Secciones 10, 11, 12 y 13, en una sola actualización |
-| E0c2 o E0e | Secciones 11, 12 y 13, en una sola actualización |
-| E1a | Secciones 12 y 13, en una sola actualización |
-| E1b | Sección 13 |
+| Anterior a E0i3 | El paso previo de la sección 8.2, las secciones 1 a 5 y, sin volver a actualizar, las secciones 6.1, 6.3, 7.1, 7.3, 8.1, 8.3, 9.1, 9.3, 10.1, 10.3, 11.1, 11.3, 12.1, 12.3, 13.1, 13.3, 14.1 y 14.3 |
+| E0i3 | El paso previo de la sección 8.2 y las secciones 6, 7, 8, 9, 10, 11, 12, 13 y 14, en una sola actualización |
+| E0i4 | El paso previo de la sección 8.2 y las secciones 7, 8, 9, 10, 11, 12, 13 y 14, en una sola actualización |
+| E0a | Secciones 8, 9, 10, 11, 12, 13 y 14, en una sola actualización |
+| E0b | Secciones 9, 10, 11, 12, 13 y 14, en una sola actualización |
+| E0c | Secciones 10, 11, 12, 13 y 14, en una sola actualización |
+| E0c2 o E0e | Secciones 11, 12, 13 y 14, en una sola actualización |
+| E1a | Secciones 12, 13 y 14, en una sola actualización |
+| E1b | Secciones 13 y 14, en una sola actualización |
+| E1c | Sección 14 |
 
 **Antes de actualizar el código, agregue al `.env` las claves que falten:** `APP_DB_PASSWORD` en cualquier versión anterior
 a E0c2 (sección 10.2, paso 2), `GRAFANA_BI_PASSWORD` si es anterior a E0c (sección 9.2, paso 2) y `REDIS_PASSWORD` si es
@@ -791,3 +792,68 @@ git checkout <versión anterior> && $DC build && $DC up -d
 **Se pierden** las calibraciones de rugosidad, aprobadas o no, con sus grupos y errores, y las tres reglas, con los valores que
 haya cambiado el ingeniero. Las calibraciones de demanda se conservan. Los archivos de los candidatos quedan en el almacén, sin
 uso. Si quiere conservar algo de esto, haga antes un respaldo.
+
+## 14. Actualizar a E1c2
+
+### 14.1 Qué cambia y qué no
+
+- **Balance IPUF agregado (`POST` y `GET /api/v1/analytics/ipuf-balance`):** aparece dentro de «Balance hídrico». Solo recibe
+  totales por periodo y macromedición, sin filas por suscriptor ni datos personales. Las correcciones no borran ni editan la fila
+  anterior: crean una nueva enlazada por `replaces_id`.
+- **La fórmula oficial del IPUF sigue pendiente de confirmar:** el sistema guarda `ipuf` vacío y `formula_version` vacía, y
+  muestra «IPUF: fórmula pendiente de confirmar contra el texto oficial». No se sembraron reglas `IPUF_REF_*`.
+- **Los umbrales fijos del IANC simulado (30 %, 20 %, 15 %) pasan a tres reglas operativas en `audit_rules`**, pendientes de
+  revisión del ingeniero: `IANC_TECNICO_CRITICO` (30 %), `IANC_TECNICO_ELEVADO` (20 %) y `PERDIDAS_REALES_TECNICO` (15 %). Se
+  retiró el `1500` sin fuente en el centro de operaciones y el rótulo impropio «alerta SSPD» pasa a «indicador técnico del modelo
+  (simulado)». Los registros JSON viejos con `alerta_sspd` siguen funcionando gracias a la traducción en `stored_json.py`.
+- **Corrección del balance de entrada con tanques:** el cálculo de `compute_water_balance` ahora usa la entrada neta
+  (`-demand`) de embalses y tanques en lugar de `ABS(demand)`, evitando inflar el IANC simulado cuando un tanque se está llenando
+  (como ocurría en Net3 y en modelos con tanques).
+- **Pantallas de analítica:** Pronóstico (`/nhits`) ahora consume `GET /api/v1/analytics/forecast` (accesible para los cuatro
+  roles), muestra MAE frente a repetir la semana anterior, WAPE, sMAPE, MASE, ventanas y aviso cuando no supera la referencia.
+  Anomalías (`/stumpy`) agrega la pestaña «Caudal nocturno» y muestra los rótulos en español de las alertas de E1b.
+- **Grafana rotula los datos de demostración:** `aq_grant_bi()` concede a `grafana_bi` lectura únicamente de la columna
+  `networks.is_demo` (además de lo que ya leía en `0025_bi_views`). Los cinco tableros muestran el origen de los datos y añaden
+  `[DEMOSTRACIÓN]` a las redes marcadas como demostración.
+- **Flujo manual de BattLeDIM:** `.github/workflows/battledim-benchmark.yml` queda solo de ejecución manual y desactivado hasta
+  confirmar la licencia y las sumas SHA-256 reales de Zenodo 4017659.
+- **`ANALYTICS_ENABLED` sigue apagado por defecto.** No hay variables nuevas en `.env` ni librerías nuevas.
+- **Migración:** `0029_ipuf_balance`. Crea `ipuf_balances` (solo `SELECT`/`INSERT` para la aplicación y RLS por red), agrega las
+  tres reglas técnicas y actualiza `aq_grant_bi()`.
+
+### 14.2 Pasos
+
+Los mismos de la sección 11.2: respaldo, código e imágenes nuevas, detener lo que usa la base, arrancar (`init` aplica la
+migración y actualiza los permisos de `grafana_bi`) y correr el humo de producción. No hay que vaciar las colas.
+
+### 14.3 Comprobar
+
+```bash
+# Debe decir 0029_ipuf_balance
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# Deben salir tres reglas activas pendientes de revisión
+$DC exec postgres psql -U aquality_app -d aquality -c "SELECT code, max_value, unit, confirmation_status, is_active
+  FROM audit_rules WHERE code IN ('IANC_TECNICO_CRITICO', 'IANC_TECNICO_ELEVADO', 'PERDIDAS_REALES_TECNICO')
+  ORDER BY code"
+# grafana_bi debe poder leer networks.is_demo, pero no SELECT * FROM networks
+$DC exec postgres psql -U aquality_app -d aquality -Atc \
+  "SELECT has_column_privilege('grafana_bi', 'networks', 'is_demo', 'SELECT'),
+          has_column_privilege('grafana_bi', 'networks', 'population', 'SELECT')"
+```
+
+Debe responder `t|f`. En la pantalla, abra `/water-balance` (aviso de fórmula pendiente del IPUF y umbral leído desde la API),
+`/nhits` (métricas de validación) y `/stumpy` (pestaña «Caudal nocturno»).
+
+### 14.4 Volver a la versión anterior
+
+Primero la migración, con el código nuevo todavía instalado, y después el código:
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0028_roughness_calibration
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden** las filas de `ipuf_balances` y las tres reglas técnicas (con cualquier cambio que hubiera hecho el ingeniero).
+`aq_grant_bi()` vuelve exactamente a la versión de `0025_bi_views` (revoca `networks.is_demo` a `grafana_bi`). Los datos de
+migraciones anteriores no cambian. Si necesita conservar los agregados IPUF, haga un respaldo antes.

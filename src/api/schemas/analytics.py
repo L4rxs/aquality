@@ -2,6 +2,7 @@
 """Schemas of the analytics on measured telemetry (E1a: demand forecast; E1b: possible leaks)."""
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -55,6 +56,7 @@ class SensorForecast(BaseModel):
 class NetworkForecast(BaseModel):
     network_id: int
     is_available: bool
+    analytics_enabled: bool = Field(False, description="Si el cálculo automático de analítica está encendido")
     message: str | None = Field(None, description="Motivo cuando ningún sensor tiene pronóstico vigente")
     sensors: list[SensorForecast]
 
@@ -148,6 +150,7 @@ class NotEvaluated(BaseModel):
 
 class Detections(BaseModel):
     network_id: int
+    analytics_enabled: bool = Field(False, description="Si el cálculo automático de analítica está encendido")
     total: int
     detections: list[Detection]
     last_run_at: datetime | None = Field(None, description="Cuándo terminó la última detección de la red")
@@ -178,8 +181,65 @@ class SensorNightFlow(BaseModel):
 
 class NetworkNightFlow(BaseModel):
     network_id: int
+    analytics_enabled: bool = Field(False, description="Si el cálculo automático de analítica está encendido")
     unit: str
     cusum_k: float | None = None
     cusum_h: float | None = None
     message: str | None = None
     sensors: list[SensorNightFlow]
+
+
+# ─── E1c2: IPUF balance (aggregates without PII) ────────────────────────────
+
+
+class IpufBalanceCreate(BaseModel):
+    """Datos agregados de un periodo para el balance IPUF (nunca filas por suscriptor)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    network_id: int = Field(..., ge=1)
+    sector_id: int | None = Field(None, ge=1, description="Opcional: sector hidráulico de la misma red")
+    period_start: date
+    period_end: date
+    inflow_m3: float = Field(..., gt=0, allow_inf_nan=False, description="Volumen de entrada por macromedición (m³)")
+    inflow_source: Literal["macromedicion"] = "macromedicion"
+    billed_m3: float = Field(..., ge=0, allow_inf_nan=False, description="Volumen facturado agregado (m³)")
+    billed_subscribers: int = Field(..., gt=0, description="Número total de suscriptores facturados")
+    replaces_id: int | None = Field(None, ge=1, description="Registro anterior de la misma red que se corrige")
+    note: str | None = Field(None, max_length=1000)
+
+
+class IpufBalance(BaseModel):
+    """Registro guardado de balance IPUF agregado."""
+
+    id: int
+    network_id: int
+    sector_id: int | None = None
+    sector_name: str | None = None
+    period_start: date
+    period_end: date
+    inflow_m3: float
+    inflow_source: str
+    billed_m3: float
+    billed_subscribers: int
+    ipuf: float | None = Field(None, description="Nulo mientras no se confirme la fórmula oficial")
+    formula_version: str | None = None
+    ipuf_reference: float | None = Field(None, description="Nulo hasta transcribir las reglas IPUF_REF_* oficiales")
+    reference_rule: str | None = None
+    replaces_id: int | None = None
+    replaced_by_id: int | None = None
+    is_current: bool
+    note: str | None = None
+    created_by: int
+    created_at: datetime
+    message: str
+
+
+class IpufBalances(BaseModel):
+    """Consulta de balances IPUF agregados de una red."""
+
+    network_id: int
+    analytics_enabled: bool = Field(False, description="Si el cálculo automático de analítica está encendido")
+    formula_available: bool = False
+    message: str
+    balances: list[IpufBalance]

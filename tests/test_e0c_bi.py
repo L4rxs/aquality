@@ -263,6 +263,11 @@ class TestRole:
         ):
             with grafana.connect() as conn, pytest.raises(DBAPIError, match="permission denied"):
                 conn.execute(text(sql))
+        with grafana.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(is_demo) FROM networks")).scalar() >= 0
+        for file in sorted((ROOT / "grafana/provisioning/dashboards").glob("*/*.json")):
+            text_json = file.read_text(encoding="utf-8")
+            assert "is_demo" in text_json and "DEMOSTRACIÓN" in text_json, file.name
 
     def test_a_new_start_takes_back_what_was_granted_by_hand(self, grafana):
         with owner_session() as db:

@@ -456,7 +456,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["revision_reglas_rugosidad_ruido_manometro"]
     migraciones: ["0028_roughness_calibration"]
-    estado: "en curso"
+    estado: "hecha"
     pr: 40
     r_ids: ["R-ETA-01", "R-CON-16", "R-PRI-01", "R-PRI-05"]
     g_ids:
@@ -476,7 +476,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["formula_ipuf_oficial_o_null", "revision_reglas_ianc"]
     migraciones: ["0029_ipuf_balance"]
-    estado: "pendiente"
+    estado: "en curso"
     pr: null
     r_ids: ["R-ETA-01", "R-BRE-05", "R-BRE-09", "R-MER-08", "R-PRI-01", "R-PRI-05"]
     g_ids:

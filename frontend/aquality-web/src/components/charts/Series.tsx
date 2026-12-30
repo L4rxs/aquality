@@ -21,7 +21,7 @@ export type SeriesProps = {
   /** Second neutral series (comparison), optional. */
   comparison?: (number | null)[];
   band?: Band;
-  /** Reference line (e.g. the SSPD limit), with its label. */
+  /** Reference line (e.g. a technical threshold), with its label. */
   reference?: { value: number; label: string };
   /** Severity below the minimum and above the maximum of the band. */
   outOfBand?: { low: Severity; high: Severity };

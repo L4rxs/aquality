@@ -501,3 +501,75 @@ def test_the_groups_and_the_base_of_the_other_cannot_be_used(client, orgs, rough
         with pytest.raises(DomainError):
             roughness_runs.groups_of(db, new_b)
         db.rollback()
+
+
+# ─── E1c2: IPUF balances ───────────────────────────────────────────────────
+
+
+def test_ipuf_balances_do_not_cross_organizations(client, orgs):
+    url = "/api/v1/analytics/ipuf-balance"
+    payload_a = {
+        "network_id": orgs.net_a,
+        "period_start": "2026-02-01",
+        "period_end": "2026-02-28",
+        "inflow_m3": 12000,
+        "inflow_source": "macromedicion",
+        "billed_m3": 9000,
+        "billed_subscribers": 400,
+    }
+    payload_b = {**payload_a, "network_id": orgs.net_b, "inflow_m3": 99000}
+    try:
+        ra = client.post(url, json=payload_a, headers={"Authorization": f"Bearer {orgs.token_a}"})
+        rb = client.post(url, json=payload_b, headers={"Authorization": f"Bearer {orgs.token_b}"})
+        assert ra.status_code == 201 and rb.status_code == 201
+        id_a, id_b = ra.json()["id"], rb.json()["id"]
+
+        for token, own, other, other_id in (
+            (orgs.token_a, orgs.net_a, orgs.net_b, id_b),
+            (orgs.token_b, orgs.net_b, orgs.net_a, id_a),
+        ):
+            headers = {"Authorization": f"Bearer {token}"}
+            assert client.get(url, params={"network_id": own}, headers=headers).status_code == 200
+            assert client.get(url, params={"network_id": other}, headers=headers).status_code == 404
+            assert client.post(url, json={**payload_a, "network_id": other}, headers=headers).status_code == 404
+            bad_replace = {
+                **payload_a,
+                "network_id": own,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "replaces_id": other_id,
+            }
+            assert client.post(url, json=bad_replace, headers=headers).status_code == 404
+
+        query = text("SELECT DISTINCT network_id FROM ipuf_balances WHERE network_id IN (:a, :b)")
+        for context, expected in (
+            (rls.for_organization(orgs.a), {orgs.net_a}),
+            (rls.for_organization(orgs.b), {orgs.net_b}),
+            (rls.CLOSED, set()),
+            (rls.SYSTEM, {orgs.net_a, orgs.net_b}),
+        ):
+            with rls.context(context), SessionLocal() as db:
+                assert set(db.execute(query, {"a": orgs.net_a, "b": orgs.net_b}).scalars()) == expected, context
+
+        # Composite FK prevents cross-network replaces_id even in system mode
+        for context in (rls.for_organization(orgs.a), rls.SYSTEM):
+            with (
+                rls.context(context),
+                SessionLocal() as db,
+                pytest.raises(DBAPIError, match="fk_ipuf_balances_replaces"),
+            ):
+                db.execute(
+                    text("""
+                    INSERT INTO ipuf_balances (network_id, period_start, period_end, inflow_m3, inflow_source,
+                                               billed_m3, billed_subscribers, replaces_id, created_by)
+                    VALUES (:r, '2026-04-01', '2026-04-30', 1000, 'macromedicion', 700, 10, :other,
+                            (SELECT MIN(id) FROM users))
+                """),
+                    {"r": orgs.net_a, "other": id_b},
+                )
+    finally:
+        with owner_session() as db:
+            db.execute(
+                text("DELETE FROM ipuf_balances WHERE network_id IN (:a, :b)"),
+                {"a": orgs.net_a, "b": orgs.net_b},
+            )

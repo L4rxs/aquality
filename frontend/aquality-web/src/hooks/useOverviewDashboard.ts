@@ -9,6 +9,7 @@ export type OverviewData = {
   no_data?: boolean;
   /** S0: in the indicators, null = no data (never 0) */
   nrw_pct: number | null;
+  nrw_limit_pct: number | null;
   nrw_delta: number | null;
   current_demand_lps: number | null;
   demand_trend: 'up' | 'down' | 'stable' | null;
@@ -58,6 +59,7 @@ export type OverviewData = {
     apparent_losses_pct: number | null;
     authorized_consumption_pct: number | null;
     min_night_flow_l_conn_day: number | null;
+    simulated_min_demand_lps?: number | null;
     history_7d: number[];
     recommendations: string[];
   };
@@ -75,6 +77,7 @@ export type OverviewData = {
 const defaultMockData: OverviewData = {
   no_data: true,
   nrw_pct: null,
+  nrw_limit_pct: null,
   nrw_delta: null,
   current_demand_lps: null,
   demand_trend: null,
@@ -110,6 +113,7 @@ const defaultMockData: OverviewData = {
     apparent_losses_pct: null,
     authorized_consumption_pct: null,
     min_night_flow_l_conn_day: null,
+    simulated_min_demand_lps: null,
     history_7d: [],
     recommendations: ["Sin datos suficientes en base de datos para generar recomendaciones."],
   },

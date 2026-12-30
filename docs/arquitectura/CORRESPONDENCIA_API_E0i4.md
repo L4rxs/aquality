@@ -276,7 +276,8 @@ Una clave se traduce igual en todas las respuestas y peticiones. **Guardada** ma
 | `alerta_id` | `alert_id` | sí |
 | `alerta_ids` | `alert_ids` | sí |
 | `alerta_regulatoria` | `regulatory_alert` |  |
-| `alerta_sspd` | `sspd_alert` | sí |
+| `alerta_sspd` | `technical_alert` | sí (antes `sspd_alert`, retirado en E1c2) |
+| `alerta_tecnica` | `technical_alert` | sí (E1c2) |
 | `alertas` | `alerts` | sí |
 | `alertas_activas` | `active_alerts` |  |
 | `alertas_desviacion` | `deviation_alerts` | sí |

@@ -24,10 +24,65 @@
     {
       "collapsed": false,
       "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 5,
+      "title": "Origen de las redes activas",
+      "description": "Indica si las redes activas incluyen datos de demostración.",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN COUNT(*) = 0 THEN NULL WHEN BOOL_AND(is_demo) THEN 'SOLO DATOS DE DEMOSTRACIÓN' WHEN BOOL_OR(is_demo) THEN 'INCLUYE REDES DE DEMOSTRACIÓN' ELSE 'Sin redes de demostración' END AS \"Origen\"\nFROM networks\nWHERE is_active = TRUE",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [],
+          "noValue": "Sin datos"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 3
       },
       "id": 1,
       "title": "Redes activas",
@@ -89,7 +144,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 3
       },
       "id": 2,
       "title": "Última Simulación Completada",
@@ -142,7 +197,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 9
       },
       "id": 3,
       "title": "Alertas Recientes por Severidad (Últimas 24 Horas)",
@@ -191,7 +246,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 9
       },
       "id": 4,
       "title": "Registro de Alertas (Últimas 24 Horas)",
@@ -209,7 +264,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT created_at as \"Fecha\", type as \"Tipo\", severity as \"Severidad\", description as \"Descripción\" FROM alerts WHERE created_at > NOW() - INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 20;",
+          "rawSql": "SELECT a.created_at as \"Fecha\", CASE WHEN m.is_demo THEN m.name || ' [DEMOSTRACIÓN]' ELSE m.name END as \"Red\", a.type as \"Tipo\", a.severity as \"Severidad\", a.description as \"Descripción\" FROM alerts a LEFT JOIN networks m ON m.id = a.network_id WHERE a.created_at > NOW() - INTERVAL '24 hours' ORDER BY a.created_at DESC LIMIT 20;",
           "refId": "A"
         }
       ],

@@ -18,7 +18,7 @@ from sqlalchemy.exc import DBAPIError
 QUERY_CANCELED = "57014"  # SQLSTATE of a statement cut by statement_timeout (E0b)
 
 RESTRICT_VIOLATION = "23001"  # SQLSTATE of an ON DELETE RESTRICT (PostgreSQL 18)
-NETWORK_HISTORY_CONSTRAINTS = ("fk_forecast_runs_network", "fk_night_flows_network")
+NETWORK_HISTORY_CONSTRAINTS = ("fk_forecast_runs_network", "fk_night_flows_network", "fk_ipuf_balances_network")
 
 
 class DomainError(Exception):
@@ -45,7 +45,7 @@ def is_statement_timeout(exc: BaseException) -> bool:
 
 
 def is_network_with_history(exc: BaseException) -> bool:
-    """True if the database refused to delete a network because of its forecasts (``0026``) or nights (``0027``)."""
+    """True if the database refused to delete a network because of its forecasts (``0026``), nights (``0027``) or IPUF balances (``0029``)."""
     if not isinstance(exc, DBAPIError) or getattr(exc.orig, "sqlstate", None) != RESTRICT_VIOLATION:
         return False
     return getattr(getattr(exc.orig, "diag", None), "constraint_name", None) in NETWORK_HISTORY_CONSTRAINTS

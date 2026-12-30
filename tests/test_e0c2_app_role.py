@@ -256,7 +256,8 @@ def test_the_system_role_only_works_with_the_data(owner):
     restricted = {"access_logs": ["SELECT", "INSERT"], "service_accounts": ["SELECT", "INSERT", "UPDATE"],
                   "organizations": ["SELECT"], "forecast_runs": ["SELECT", "INSERT"],
                   "night_flows": ["SELECT", "INSERT", "UPDATE"],
-                  "calibration_roughness_groups": ["SELECT", "INSERT"]}  # fmt: skip
+                  "calibration_roughness_groups": ["SELECT", "INSERT"],
+                  "ipuf_balances": ["SELECT", "INSERT"]}  # fmt: skip
     for name, kind, partition, held in rows:
         if name == "alembic_version" or name == "migraciones_sql" or name.startswith("aq_") or partition:
             expected = []

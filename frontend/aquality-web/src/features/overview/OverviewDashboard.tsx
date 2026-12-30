@@ -115,7 +115,7 @@ export default function OverviewDashboard() {
 
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
               <NetworkVariables data={data} series={series} />
-              <SectorLosses sectors={balance?.sectors} />
+              <SectorLosses sectors={balance?.sectors} nrwLimitPct={data.nrw_limit_pct} />
             </div>
 
             <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-3.5">
