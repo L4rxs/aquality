@@ -354,7 +354,7 @@ function ModuleTile({
       style={
         mark && !active ? ({ "--icon-accent": mark.accent } as React.CSSProperties) : undefined
       }
-      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:ring-fg lg:min-h-14 lg:flex-col lg:items-start lg:justify-center lg:gap-2 xl:flex-row xl:items-center xl:justify-start xl:gap-4 xl:px-4 ${
+      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-fg lg:min-h-14 lg:flex-col lg:items-start lg:justify-center lg:gap-2 xl:flex-row xl:items-center xl:justify-start xl:gap-4 xl:px-4 ${
         active ? "pastilla-modulo" : "border border-line bg-surface-base hover:border-line-strong hover:bg-surface-raised"
       }`}
     >
