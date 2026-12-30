@@ -477,7 +477,7 @@ fases:
     confirmaciones_previas: ["formula_ipuf_oficial_o_null", "revision_reglas_ianc"]
     migraciones: ["0029_ipuf_balance"]
     estado: "en curso"
-    pr: null
+    pr: 41
     r_ids: ["R-ETA-01", "R-BRE-05", "R-BRE-09", "R-MER-08", "R-PRI-01", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-23"
