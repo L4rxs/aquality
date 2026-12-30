@@ -13,7 +13,15 @@ export type AlertDto = {
   created_at: string;
   lat: number | null;
   lon: number | null;
-  detail: { score?: number; reference?: number; affected_nodes?: number } | null;
+  detail: {
+    score?: number;
+    reference?: number;
+    affected_nodes?: number;
+    cusum?: number;
+    limit?: number;
+    evidence?: { cusum?: number };
+    parameters?: { h?: number };
+  } | null;
 };
 
 /** Active alert of any origin (GET /alerts?is_active=true). */

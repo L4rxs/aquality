@@ -39,8 +39,8 @@ TIMEOUT_MESSAGE = (
     "La consulta tardó demasiado y se detuvo. Intente de nuevo o pida menos datos, por ejemplo un periodo más corto."
 )
 NETWORK_HISTORY_MESSAGE = (
-    "No se puede borrar la red porque tiene historial de pronósticos o de caudales nocturnos, que se conserva como "
-    "evidencia. "
+    "No se puede borrar la red porque tiene historial de pronósticos, caudales nocturnos o balances IPUF, que se "
+    "conserva como evidencia. "
     "Desactívela en lugar de borrarla."
 )
 

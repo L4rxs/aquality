@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Analytics on measured telemetry (stage E1). E1a: demand forecast. E1b: possible leaks."""
 
+from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -8,8 +9,19 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.schemas.analytics import Detections, ForecastRequested, ForecastRuns, NetworkForecast, NetworkNightFlow
-from api.services.analytics import detection, forecast
+from api.schemas.analytics import (
+    MAX_INTEGER,
+    Detections,
+    ForecastRequested,
+    ForecastRuns,
+    IpufBalance,
+    IpufBalanceCreate,
+    IpufBalances,
+    NetworkForecast,
+    NetworkNightFlow,
+)
+from api.services.analytics import detection, forecast, ipuf_balance
+from core.config import settings
 
 router = APIRouter(prefix="/analytics", tags=["Analítica"])
 
@@ -95,3 +107,50 @@ def list_detections(
     return detection.list_detections(
         db, network_id, method=method, node_id=node_id, is_anomaly=is_anomaly, limit=limit, offset=offset
     )
+
+
+@router.post("/ipuf-balance", status_code=201, response_model=IpufBalance, summary="Registrar Balance Ipuf")
+def create_ipuf_balance(
+    body: IpufBalanceCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+) -> dict[str, Any]:
+    """
+    Registra agregados de un periodo para el balance IPUF (sin filas por suscriptor ni datos personales).
+
+    Mientras no se confirme la fórmula oficial, se guarda `ipuf` vacío y `formula_version` vacía.
+    Para corregir un registro sin borrarlo, indique `replaces_id`.
+    """
+    return ipuf_balance.record(db, body, int(current_user["id"]))
+
+
+@router.get("/ipuf-balance", response_model=IpufBalances, summary="Consultar Balance Ipuf")
+def get_ipuf_balance(
+    network_id: int = Query(..., ge=1, le=MAX_INTEGER),
+    period_start: date | None = Query(None, description="Filtra periodos que terminen desde esta fecha"),
+    period_end: date | None = Query(None, description="Filtra periodos que empiecen hasta esta fecha"),
+    sector_id: int | None = Query(None, ge=1, le=MAX_INTEGER),
+    include_replaced: bool = Query(False, description="Incluir registros reemplazados por una corrección"),
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
+) -> dict[str, Any]:
+    """
+    Lee los balances IPUF agregados guardados para la red.
+
+    No recalcula ni inventa cifras: mientras la fórmula oficial esté pendiente de confirmar, devuelve `ipuf` nulo.
+    """
+    rows = ipuf_balance.query(
+        db,
+        network_id,
+        period_start=period_start,
+        period_end=period_end,
+        sector_id=sector_id,
+        include_replaced=include_replaced,
+    )
+    return {
+        "network_id": network_id,
+        "analytics_enabled": settings.analytics_enabled,
+        "formula_available": False,
+        "message": ipuf_balance.PENDING_FORMULA_MESSAGE,
+        "balances": rows,
+    }

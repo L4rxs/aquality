@@ -347,6 +347,26 @@ def list_runs(
     return [_run(r) for r in rows]
 
 
+def latest_run(db: Session, network_id: int, node_id: str) -> dict[str, Any] | None:
+    """Most recent forecast run for one flow sensor (read contract for E2); None if none exists."""
+    require_network(db, network_id)
+    row = (
+        db.execute(
+            text(f"""
+        SELECT {_RUN_COLUMNS}
+          FROM forecast_runs r
+         WHERE r.network_id = :network AND r.node_id = :node
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT 1
+    """),
+            {"network": network_id, "node": node_id},
+        )
+        .mappings()
+        .first()
+    )
+    return _run(row) if row is not None else None
+
+
 def latest_forecast(db: Session, network_id: int, node_ids: list[str] | None = None) -> dict[str, Any]:
     """
     Last forecast of each flow sensor that is still valid: only its hours that have not ended.
@@ -398,4 +418,10 @@ def latest_forecast(db: Session, network_id: int, node_ids: list[str] | None = N
         message = ai_telemetry.forecast_message(list(coverage.values()))
         if message is None:
             message = EXPIRED_MESSAGE if runs else NOT_GENERATED_MESSAGE
-    return {"network_id": network_id, "is_available": is_available, "message": message, "sensors": sensors}
+    return {
+        "network_id": network_id,
+        "is_available": is_available,
+        "analytics_enabled": settings.analytics_enabled,
+        "message": message,
+        "sensors": sensors,
+    }

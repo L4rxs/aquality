@@ -502,6 +502,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | llevados | carried |
 | longitud | length |
 | lote | batch |
+| macromedicion | bulk metering |
 | macromedidor | bulk meter |
 | manana | morning |
 | mano | hand |

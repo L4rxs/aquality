@@ -3,20 +3,34 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import type { AlertDto } from "@/hooks/useActiveAlerts";
 
-// AI alerts over real telemetry (GET /alerts?origin=ia_telemetria). F5: the alerts of the
-// simulation (result of the model) and the historical ones of the AI run over the simulation are
-// not anomalies detected in sensors and are not shown here. If the API fails, the query stays in
-// error.
+// Alerts over real telemetry: STUMPY (origin=ia_telemetria) and E1b analytics (origin=analitica).
+// Alerts of the simulation are not telemetry anomalies and are not shown here.
+
+const TELEMETRY_TYPES = [
+  "presion_baja",
+  "rotura_probable",
+  "demanda_anomala",
+  "patron_atipico",
+  "caudal_nocturno_alto",
+  "residuo_persistente",
+];
 
 export type Anomaly = {
   id: number;
   node_id: string;
-  type: "presion_baja" | "rotura_probable" | "demanda_anomala" | "patron_atipico";
+  origin: "ia_telemetria" | "analitica";
+  type:
+    | "presion_baja"
+    | "rotura_probable"
+    | "demanda_anomala"
+    | "patron_atipico"
+    | "caudal_nocturno_alto"
+    | "residuo_persistente";
   severity: "critical" | "warning" | "info";
   description: string;
-  /** STUMPY discord score (Matrix Profile distance) */
+  /** STUMPY discord score or analytics CUSUM value */
   discord_score: number | null;
-  /** Reference: largest distance within the historical pattern of the sensor */
+  /** Reference: pattern distance reference (STUMPY) or CUSUM limit h (analytics) */
   reference: number | null;
   created_at: string;
   /** Coordinates of the node (null if the node has no geometry) */
@@ -24,34 +38,78 @@ export type Anomaly = {
   lon: number | null;
 };
 
-// STUMPY alerts (Matrix Profile) over real telemetry
+function mapAlert(a: AlertDto, fallbackOrigin: Anomaly["origin"]): Anomaly {
+  const origin: Anomaly["origin"] = a.origin === "analitica" ? "analitica" : fallbackOrigin;
+  const detail = a.detail;
+  const score =
+    typeof detail?.score === "number"
+      ? detail.score
+      : typeof detail?.evidence?.cusum === "number"
+      ? detail.evidence.cusum
+      : typeof detail?.cusum === "number"
+      ? detail.cusum
+      : null;
+  const reference =
+    typeof detail?.reference === "number"
+      ? detail.reference
+      : typeof detail?.parameters?.h === "number"
+      ? detail.parameters.h
+      : typeof detail?.limit === "number"
+      ? detail.limit
+      : null;
+
+  return {
+    id: a.id,
+    node_id: a.node_id ?? "",
+    origin,
+    type: a.type as Anomaly["type"],
+    severity:
+      a.severity === "critical" || a.severity === "alta"
+        ? "critical"
+        : a.severity === "warning"
+        ? "warning"
+        : "info",
+    description: a.description,
+    discord_score: score,
+    reference,
+    created_at: a.created_at,
+    lat: typeof a.lat === "number" ? a.lat : null,
+    lon: typeof a.lon === "number" ? a.lon : null,
+  };
+}
+
+// STUMPY and analytics alerts over real telemetry
 export function useAnomalies(networkId: number | null) {
   return useQuery<Anomaly[]>({
     queryKey: ["anomalies", networkId],
     queryFn: async () => {
-      const response = await apiClient.get<{ alerts: AlertDto[] }>("/alerts", {
-        params: { is_acknowledged: false, is_active: true, limit: 100, network_id: networkId, origin: "ia_telemetria" },
+      const common = { is_acknowledged: false, is_active: true, limit: 100, network_id: networkId };
+      const [aiRes, analyticsRes] = await Promise.all([
+        apiClient.get<{ alerts: AlertDto[] }>("/alerts", {
+          params: { ...common, origin: "ia_telemetria" },
+        }),
+        apiClient.get<{ alerts: AlertDto[] }>("/alerts", {
+          params: { ...common, origin: "analitica" },
+        }),
+      ]);
+
+      const merged = [
+        ...(aiRes.data.alerts ?? [])
+          .filter((a) => a.origin === "ia_telemetria")
+          .filter((a) => TELEMETRY_TYPES.includes(a.type))
+          .map((a) => mapAlert(a, "ia_telemetria")),
+        ...(analyticsRes.data.alerts ?? [])
+          .filter((a) => a.origin === "analitica")
+          .filter((a) => TELEMETRY_TYPES.includes(a.type))
+          .map((a) => mapAlert(a, "analitica")),
+      ];
+
+      const seen = new Set<number>();
+      return merged.filter((a) => {
+        if (seen.has(a.id)) return false;
+        seen.add(a.id);
+        return true;
       });
-      return (response.data.alerts ?? [])
-        .filter((a) => a.origin === "ia_telemetria")
-        .filter((a) => ["presion_baja", "rotura_probable", "demanda_anomala", "patron_atipico"].includes(a.type))
-        .map((a) => ({
-          id: a.id,
-          node_id: a.node_id ?? "",
-          type: a.type as Anomaly["type"],
-          severity:
-            a.severity === "critical" || a.severity === "alta"
-              ? "critical"
-              : a.severity === "warning"
-              ? "warning"
-              : "info",
-          description: a.description,
-          discord_score: typeof a.detail?.score === "number" ? a.detail.score : null,
-          reference: typeof a.detail?.reference === "number" ? a.detail.reference : null,
-          created_at: a.created_at,
-          lat: typeof a.lat === "number" ? a.lat : null,
-          lon: typeof a.lon === "number" ? a.lon : null,
-        }));
     },
     enabled: networkId != null, // without a network none is assumed
     refetchInterval: 60000, // Refresh automatically every minute (rule R12 / smart polling)

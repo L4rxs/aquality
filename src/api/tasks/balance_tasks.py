@@ -1,9 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Phase 6A: Celery task for the water balance (NRW).
-Input = reservoirs/tanks (ABS of the demand).
+Phase 6A: Celery task for the water balance of the model.
+Input = reservoirs/tanks (net supply into the network: -demand).
 Consumed = junctions (demand).
-NRW% = ((input - consumed) / input) * 100.
+
+**The model cannot measure losses.** EPANET conserves mass: what enters always equals what leaves through the
+junctions, leaks included, so input - consumed is 0 in every network. The NRW stays NULL ("Sin datos"): a stored 0 %
+would tell a utility that loses water that it is fine. It needs bulk metering and billing (`nrw_source`).
 
 Queue: default (it does not use WNTR).
 """
@@ -21,14 +24,14 @@ logger = logging.getLogger(__name__)
 @shared_task(name="api.tasks.balance_tasks.compute_water_balance")
 def compute_water_balance():
     """
-    Computes the water balance (NRW) for EVERY active network.
+    Computes the simulated water balance of EVERY active network.
 
     Pipeline:
         1. Query every network that has simulations.
         2. For each network, get the last simulated timestamp.
         3. Composite JOIN with the nodes to separate input (reservoir/tank) from consumed
            (junction).
-        4. Compute NRW% and store it in water_balance.
+        4. Store both in water_balance, without NRW nor losses.
 
     Returns:
         dict with status and detail per network.
@@ -70,7 +73,7 @@ def compute_water_balance():
                 text("""
                 SELECT
                     SUM(CASE WHEN n.type IN ('reservoir', 'tank')
-                        THEN ABS(rs.demand) ELSE 0 END) AS inflow,
+                        THEN -rs.demand ELSE 0 END) AS inflow,
                     SUM(CASE WHEN n.type = 'junction'
                         THEN rs.demand ELSE 0 END) AS consumed
                 FROM simulation_results rs
@@ -80,21 +83,15 @@ def compute_water_balance():
                 {"m": network_id, "t": last_ts},
             ).fetchone()
 
-            if not bal or not bal[0]:
+            if not bal or bal[0] is None or float(bal[0]) <= 0:
                 logger.info("[BALANCE] %s: sin datos para ts=%s", network_code, last_ts)
                 continue
 
             input_value = float(bal[0])
             used_up = float(bal[1]) if bal[1] else 0.0
-            lost = input_value - used_up
-            nrw = round((lost / input_value) * 100, 2) if input_value > 0 else 0.0
-            alert = nrw > 30.0
-            # Honest breakdown of the model: without modelled leaks everything consumed is authorized (real/apparent =
-            # 0, no made-up split).
-            authorized_consumption = round((used_up / input_value) * 100, 2) if input_value > 0 else 0.0
 
-            # Real minimum night flow: lowest total hourly flow (junctions) in the previous 24 h.
-            min_night_flow_row = db.execute(
+            # Lowest total hourly simulated demand across junctions in the previous 24 h (not measured night flow).
+            min_demand_row = db.execute(
                 text("""
                 SELECT MIN(total) FROM (
                     SELECT SUM(rs.demand) AS total
@@ -108,31 +105,24 @@ def compute_water_balance():
             """),
                 {"m": network_id, "t": last_ts},
             ).fetchone()
-            min_night_flow = (
-                float(min_night_flow_row[0]) if min_night_flow_row and min_night_flow_row[0] is not None else 0.0
+            min_simulated_demand = (
+                float(min_demand_row[0]) if min_demand_row and min_demand_row[0] is not None else None
             )
 
             db.execute(
                 text("""
                 INSERT INTO water_balance
                     (network_id, timestamp, inflow_ls,
-                     billed_flow_ls, lost_flow_ls,
-                     nrw_pct, regulatory_alert,
-                     real_losses_pct, apparent_losses_pct,
-                     authorized_consumption_pct, min_night_flow_l_conn_day)
-                VALUES (:m, :t, :e, :c, :p, :i, :a,
-                        0.0, 0.0, :aut, :cmn)
+                     billed_flow_ls, regulatory_alert,
+                     min_night_flow_l_conn_day)
+                VALUES (:m, :t, :e, :c, FALSE, :cmn)
             """),
                 {
                     "m": network_id,
                     "t": last_ts,
                     "e": input_value,
                     "c": used_up,
-                    "p": lost,
-                    "i": nrw,
-                    "a": alert,
-                    "aut": authorized_consumption,
-                    "cmn": min_night_flow,
+                    "cmn": min_simulated_demand,
                 },
             )
 
@@ -140,19 +130,17 @@ def compute_water_balance():
                 {
                     "red": network_name,
                     "codigo": network_code,
-                    "ianc_pct": nrw,
+                    "ianc_pct": None,
                     "entrada_ls": input_value,
                     "consumido_ls": used_up,
-                    "alerta_sspd": alert,
+                    "alerta_tecnica": False,
                 }
             )
             logger.info(
-                "[BALANCE] %s: IANC=%.2f%% (entrada=%.4f, consumido=%.4f)%s",
+                "[BALANCE] %s: entrada=%.4f, consumido=%.4f (el modelo no mide pérdidas)",
                 network_code,
-                nrw,
                 input_value,
                 used_up,
-                " ⚠️ ALERTA REGULATORIA" if alert else "",
             )
 
         db.commit()

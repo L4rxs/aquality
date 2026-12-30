@@ -202,11 +202,11 @@ Los diseños nuevos y ampliaciones se acoplan a la red existente y se evalúan e
 
 ### Balance hídrico, calidad del agua y reportes regulatorios
 
-El seguimiento gerencial y regulatorio integra el cálculo de **IANC** frente a la banda de la SSPD (señalando explícitamente cuando es una estimación por falta de macromedición), la simulación de **cloro residual y edad del agua** (diferenciada de muestras de laboratorio) y la generación de **reportes semanales en PDF firmados e inmutables** con huella SHA-256.
+El seguimiento gerencial y regulatorio integra el **balance hídrico** (el IANC dice «Sin datos» mientras no haya macromedición y facturación, porque el modelo no puede medir pérdidas), la simulación de **cloro residual y edad del agua** (diferenciada de muestras de laboratorio) y la generación de **reportes semanales en PDF firmados e inmutables** con huella SHA-256.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/assets/capturas/f24b/03-balance.webp" alt="Balance hídrico con IANC"><br><sub><b>Balance (<code>/balance</code>):</b> IANC frente a la banda de la SSPD; sin macromedición aclara que es estimación.</sub></td>
+    <td width="33%"><img src="docs/assets/capturas/f24b/03-balance.webp" alt="Balance hídrico con IANC"><br><sub><b>Balance (<code>/balance</code>):</b> caudales del modelo e IPUF agregado. La captura es anterior: hoy el IANC dice «Sin datos» sin macromedición.</sub></td>
     <td width="33%"><img src="docs/assets/capturas/f24b/04-calidad.webp" alt="Calidad del agua por punto de muestreo"><br><sub><b>Calidad (<code>/calidad</code>):</b> cloro residual y edad del agua de la simulación de calidad (no son muestras de laboratorio).</sub></td>
     <td width="34%"><img src="docs/assets/capturas/f24b/05-reportes.webp" alt="Reportes regulatorios firmados"><br><sub><b>Reportes (<code>/reportes</code>):</b> PDF semanal firmado e inmutable con su huella SHA-256.</sub></td>
   </tr>

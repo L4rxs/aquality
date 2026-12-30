@@ -15,6 +15,8 @@ const TYPE_BY_NAME: Record<Anomaly["type"], string> = {
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
   patron_atipico: "Patrón atípico",
+  caudal_nocturno_alto: "Caudal nocturno alto",
+  residuo_persistente: "Posible fuga por diferencia con el modelo",
 };
 
 // Operating priority: 1 critical, 2 warning, 3 informative.

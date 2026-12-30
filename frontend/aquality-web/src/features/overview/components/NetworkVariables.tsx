@@ -6,8 +6,6 @@ import type { SectorBalance } from "@/hooks/useWaterBalance";
 import { fmtHour, fmtNum } from "@/lib/format";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 
-// Regulatory limit of non-revenue water (SSPD).
-const NRW_LIMIT_PCT = 30;
 // Minimum pressure considered normal in the network (same reference as the map legend).
 const NORMAL_PRESSURE_MWC = 20;
 
@@ -34,23 +32,40 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
   const { min: pMin, max: pMax } = m.pressure_range;
   const range = pMin != null && pMax != null ? { from: pMin, to: pMax } : null;
   const withSeries = series && !series.no_data && series.hours.length > 1;
+  const nrwLimit = data.nrw_limit_pct;
   return (
     <section aria-label="Variables de red" className="rounded-lg bg-surface-card px-4 pt-3 pb-4">
       <h2 className="mb-1 text-lg font-bold">Variables de red</h2>
 
-      <RangeIndicator
-        label="IANC global"
-        display={data.nrw_pct == null ? "Sin datos" : `${fmtNum(data.nrw_pct, 2)} %`}
-        value={data.nrw_pct}
-        min={0}
-        max={50}
-        bandFrom={0}
-        bandTo={NRW_LIMIT_PCT}
-        outOfBand="alarm"
-        outLabel="sobre el límite"
-        caption={`banda hasta ${NRW_LIMIT_PCT} % (SSPD)`}
-      />
-      <p className="mt-1.5 mb-2 text-xs text-fg-muted">Sale de la simulación del modelo, no de macromedición.</p>
+      {nrwLimit != null ? (
+        <RangeIndicator
+          label="IANC global"
+          display={data.nrw_pct == null ? "Sin datos" : `${fmtNum(data.nrw_pct, 2)} %`}
+          value={data.nrw_pct}
+          min={0}
+          max={Math.max(50, Math.ceil(nrwLimit / 10) * 10 + 10)}
+          bandFrom={0}
+          bandTo={nrwLimit}
+          outOfBand="alarm"
+          outLabel="sobre umbral técnico"
+          caption={`umbral técnico hasta ${fmtNum(nrwLimit, 0)} %`}
+        />
+      ) : (
+        <div className="border-b border-surface-raised py-2.5">
+          <div className="flex items-baseline justify-between gap-2.5">
+            <span>IANC global</span>
+            <span className="metric-value text-[26px] font-bold">
+              {data.nrw_pct == null ? "Sin datos" : `${fmtNum(data.nrw_pct, 2)} %`}
+            </span>
+          </div>
+          <div className="mt-0.5 text-right text-[13px] text-fg-muted">Sin umbral técnico configurado</div>
+        </div>
+      )}
+      <p className="mt-1.5 mb-2 text-xs text-fg-muted">
+        {data.nrw_pct == null
+          ? "El modelo no puede medir pérdidas: el IANC necesita macromedición y facturación."
+          : "Medido con macromedición y facturación."}
+      </p>
 
       <RangeIndicator
         label="Presión media"
@@ -130,8 +145,14 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
   );
 }
 
-/** Losses per sector. The sectors above the SSPD limit go first and in red. */
-export function SectorLosses({ sectors }: { sectors: SectorBalance[] | undefined }) {
+/** Losses per sector. Sectors flagged by the backend technical threshold go first. */
+export function SectorLosses({
+  sectors,
+  nrwLimitPct,
+}: {
+  sectors: SectorBalance[] | undefined;
+  nrwLimitPct?: number | null;
+}) {
   const sorted = sectors ? [...sectors].sort((a, b) => b.nrw_pct - a.nrw_pct) : [];
 
   return (
@@ -160,7 +181,7 @@ export function SectorLosses({ sectors }: { sectors: SectorBalance[] | undefined
             </thead>
             <tbody>
               {sorted.map((s) => {
-                const alarm = s.sspd_alert || s.nrw_pct > NRW_LIMIT_PCT;
+                const alarm = s.technical_alert || (nrwLimitPct != null && s.nrw_pct > nrwLimitPct);
                 return (
                   <tr key={s.id} className={`border-t border-surface-raised text-right ${alarm ? "" : "text-fg-muted"}`}>
                     <th scope="row" className={`py-2 text-left ${alarm ? "font-bold text-status-alarm" : "font-normal"}`}>

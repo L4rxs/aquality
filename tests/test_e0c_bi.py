@@ -46,9 +46,10 @@ INSERT INTO simulation_results (network_id, node_id, timestamp, pressure)
       FROM unnest(ARRAY[901, 902, 904]) r,
            (VALUES ('A', time '00:30', 4), ('A', time '23:30', 40), ('B', time '23:30', 30), ('E', time '23:30', 0))
                AS v(node, hour, pressure);
-INSERT INTO water_balance (network_id, timestamp, inflow_ls, billed_flow_ls, nrw_pct) VALUES
-    (901, now() - interval '3 days', 10, 7, 30), (902, now() - interval '3 days', 10, 5, 50),
-    (901, now() - interval '200 days', 10, 1, 90);
+INSERT INTO water_balance (network_id, timestamp, inflow_ls, billed_flow_ls, nrw_pct, nrw_source) VALUES
+    (901, now() - interval '3 days', 10, 7, 30, 'macromedicion'), (902, now() - interval '3 days', 10, 5, 50, 'macromedicion'),
+    (901, now() - interval '3 days', 10, 1, 90, NULL),  -- of the model: it does not count
+    (901, now() - interval '200 days', 10, 1, 90, 'macromedicion');
 INSERT INTO quality_results (network_id, node_id, timestamp, residual_chlorine, is_compliant)
     SELECT 901, 'A', date_trunc('week', now() - interval '14 days') + interval '2 days' + h * interval '1 hour', 0.5, ok
       FROM (VALUES (1, TRUE), (2, TRUE), (3, FALSE), (4, NULL)) q(h, ok);
@@ -263,6 +264,11 @@ class TestRole:
         ):
             with grafana.connect() as conn, pytest.raises(DBAPIError, match="permission denied"):
                 conn.execute(text(sql))
+        with grafana.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(is_demo) FROM networks")).scalar() >= 0
+        for file in sorted((ROOT / "grafana/provisioning/dashboards").glob("*/*.json")):
+            text_json = file.read_text(encoding="utf-8")
+            assert "is_demo" in text_json and "DEMOSTRACIÓN" in text_json, file.name
 
     def test_a_new_start_takes_back_what_was_granted_by_hand(self, grafana):
         with owner_session() as db:

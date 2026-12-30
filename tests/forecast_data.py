@@ -89,6 +89,13 @@ def synthetic_network(code: str, nodes: list[str], organization_id: int = 1) -> 
         yield int(network_id)
     finally:
         with owner_session() as db:
-            for table in ("demand_forecasts", "forecast_runs", "async_tasks", "telemetry_averages", "nodes"):
+            for table in (
+                "ipuf_balances",
+                "demand_forecasts",
+                "forecast_runs",
+                "async_tasks",
+                "telemetry_averages",
+                "nodes",
+            ):
                 db.execute(text(f"DELETE FROM {table} WHERE network_id = :r"), {"r": network_id})
             db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network_id})

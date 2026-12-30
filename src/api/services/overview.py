@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from api.services import ai_telemetry
 from api.services.analytics.detection import NIGHT_METHOD, RESIDUAL_METHOD
+from api.services.analytics.rules import BalanceThresholds, balance_thresholds
 
 
 def _number(value: Any, decimals: int | None = None) -> float | None:
@@ -24,33 +25,57 @@ def _number(value: Any, decimals: int | None = None) -> float | None:
     return float(value) if decimals is None else round(float(value), decimals)
 
 
-def _recommendations(nrw_pct: float | None, real_losses: float | None, min_night_flow: float | None) -> list[str]:
-    """Recommendations of the balance; without any indicator it never claims the network is fine."""
-    if nrw_pct is None and real_losses is None and min_night_flow is None:
-        return ["Sin datos suficientes en base de datos para generar recomendaciones."]
-    items = []
-    if nrw_pct is not None and nrw_pct > 30:
-        items.append("IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores.")
-    elif nrw_pct is not None and nrw_pct > 20:
-        items.append("IANC Elevado (>20%). Optimizar gestión de presiones en sectores críticos.")
-    if real_losses is not None and real_losses > 15:
-        items.append("Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas.")
-    if min_night_flow is not None and min_night_flow > 1500:
-        items.append("Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas.")
+NO_NRW_MESSAGE = "Sin datos de pérdidas: el modelo no puede medirlas. El IANC necesita macromedición y facturación del mismo periodo."
+
+
+def _fmt_pct(value: float) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
+def _recommendations(
+    nrw_pct: float | None,
+    real_losses: float | None,
+    thresholds: BalanceThresholds,
+) -> list[str]:
+    """Recommendations of the measured balance using thresholds from ``audit_rules``."""
+    if nrw_pct is None and real_losses is None:
+        return [NO_NRW_MESSAGE]
+    items: list[str] = []
+    critical = thresholds.critical_nrw_pct
+    elevated = thresholds.elevated_nrw_pct
+    real_limit = thresholds.real_losses_pct
+
+    if nrw_pct is not None and critical is not None and nrw_pct > critical:
+        items.append(
+            f"IANC sobre el umbral técnico crítico (>{_fmt_pct(critical)} %). "
+            "Priorizar la detección activa de fugas y revisar los macromedidores."
+        )
+    elif nrw_pct is not None and elevated is not None and nrw_pct > elevated:
+        items.append(f"IANC elevado (>{_fmt_pct(elevated)} %). Revisar la gestión de presiones en sectores críticos.")
+    if real_losses is not None and real_limit is not None and real_losses > real_limit:
+        items.append(
+            f"Las pérdidas reales exceden el umbral técnico ({_fmt_pct(real_limit)} %). "
+            "Inspeccionar tramos con mayor índice de roturas."
+        )
     if items:
         return items
     if nrw_pct is None:
         return ["Sin IANC calculado: no se puede evaluar el nivel de pérdidas."]
-    return ["Parámetros dentro de los estándares operativos. Mantener monitoreo."]
+    if critical is None and elevated is None:
+        return ["Sin umbral técnico activo para evaluar el IANC."]
+    return ["IANC dentro de los umbrales técnicos configurados."]
 
 
 def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     """Aggregated KPIs of the overview for the network ``m_id``."""
+    thresholds = balance_thresholds(db)
     # 1. Balance and NRW (last 7 records)
     balance_rows = db.execute(
         text("""
-        SELECT nrw_pct, real_losses_pct,
-               apparent_losses_pct, authorized_consumption_pct,
+        SELECT CASE WHEN nrw_source = 'macromedicion' THEN nrw_pct END AS nrw_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN real_losses_pct END AS real_losses_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN apparent_losses_pct END AS apparent_losses_pct,
+               CASE WHEN nrw_source = 'macromedicion' THEN authorized_consumption_pct END AS authorized_consumption_pct,
                min_night_flow_l_conn_day
         FROM water_balance
         WHERE network_id = :m
@@ -64,7 +89,7 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     current = balance_rows[0] if balance_rows else None
     nrw_pct = _number(current.nrw_pct) if current else None
     real_losses = _number(current.real_losses_pct) if current else None
-    min_night_flow = _number(current.min_night_flow_l_conn_day) if current else None
+    min_simulated_demand = _number(current.min_night_flow_l_conn_day) if current else None
     previous_nrw = _number(balance_rows[1].nrw_pct) if len(balance_rows) > 1 else None
     nrw_delta = round(nrw_pct - previous_nrw, 2) if nrw_pct is not None and previous_nrw is not None else None
     balance_data = {
@@ -72,10 +97,10 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
         "real_losses_pct": real_losses,
         "apparent_losses_pct": _number(current.apparent_losses_pct) if current else None,
         "authorized_consumption_pct": _number(current.authorized_consumption_pct) if current else None,
-        "min_night_flow_l_conn_day": min_night_flow,
+        "min_night_flow_l_conn_day": min_simulated_demand,
         # Chronological history (oldest to newest)
         "history_7d": [float(r.nrw_pct) for r in reversed(balance_rows) if r.nrw_pct is not None],
-        "recommendations": _recommendations(nrw_pct, real_losses, min_night_flow),
+        "recommendations": _recommendations(nrw_pct, real_losses, thresholds),
     }
 
     # 2. Total demand of this network's most recent simulation. Averaging per node and limiting it to a moving one-hour
@@ -267,6 +292,7 @@ def dashboard(db: Session, m_id: int) -> dict[str, Any]:
     return {
         "no_data": not balance_rows,
         "nrw_pct": nrw_pct,
+        "nrw_limit_pct": thresholds.critical_nrw_pct,
         "nrw_delta": nrw_delta,
         "current_demand_lps": current_demand_lps,
         "demand_trend": trend_demand,
@@ -352,7 +378,7 @@ def timeline(db: Session, m_id: int, limit: int) -> dict[str, Any]:
     # 4. Balance runs
     balances = db.execute(
         text("""
-        SELECT id, nrw_pct, timestamp FROM water_balance
+        SELECT id, CASE WHEN nrw_source = 'macromedicion' THEN nrw_pct END AS nrw_pct, timestamp FROM water_balance
         WHERE network_id = :m ORDER BY timestamp DESC LIMIT 3
     """),
         {"m": m_id},

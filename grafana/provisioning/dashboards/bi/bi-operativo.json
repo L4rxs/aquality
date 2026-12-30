@@ -22,7 +22,7 @@
           "type": "postgres",
           "uid": "PDFA5061322C50911"
         },
-        "query": "SELECT id AS __value, name AS __text FROM networks WHERE is_active ORDER BY name",
+        "query": "SELECT id AS __value, CASE WHEN is_demo THEN name || ' [DEMOSTRACIÓN]' ELSE name END AS __text FROM networks WHERE is_active ORDER BY is_demo, name",
         "refresh": 1,
         "hide": 0,
         "includeAll": false,
@@ -32,6 +32,57 @@
     ]
   },
   "panels": [
+    {
+      "id": 3,
+      "title": "Origen de los datos de la red",
+      "description": "Indica si la red elegida usa datos de demostración. Las redes marcadas como demostración no representan un operador real.",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "PDFA5061322C50911"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Sin datos",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "PDFA5061322C50911"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE WHEN is_demo THEN 'DATOS DE DEMOSTRACIÓN' ELSE 'Red sin marca de demostración' END AS \"Origen\"\nFROM networks\nWHERE id = $red_id"
+        }
+      ]
+    },
     {
       "id": 1,
       "title": "Presión simulada por día (m.c.a.)",
@@ -45,7 +96,7 @@
         "h": 9,
         "w": 16,
         "x": 0,
-        "y": 0
+        "y": 3
       },
       "fieldConfig": {
         "defaults": {
@@ -103,7 +154,7 @@
         "h": 9,
         "w": 8,
         "x": 16,
-        "y": 0
+        "y": 3
       },
       "fieldConfig": {
         "defaults": {

@@ -24,6 +24,9 @@ NIGHT_HOURS = "MNF_HORAS_MIN"
 ROUGHNESS_FACTOR = "RUGOSIDAD_FACTOR"
 ROUGHNESS_C = "RUGOSIDAD_C_HW"
 GAUGE_NOISE = "RUIDO_MANOMETRO"
+NRW_CRITICAL = "IANC_TECNICO_CRITICO"
+NRW_ELEVATED = "IANC_TECNICO_ELEVADO"
+REAL_LOSSES_TECHNICAL = "PERDIDAS_REALES_TECNICO"
 
 
 class RuleUnavailable(ValueError):
@@ -105,3 +108,28 @@ def roughness_rules(db: Session) -> RoughnessRules:
         raise RuleUnavailable(f"Sin evaluar: la regla {GAUGE_NOISE} debe ser mayor que cero")
     limits = Limits(factor["valor_min"], factor["valor_max"], c["valor_min"], c["valor_max"])
     return RoughnessRules(limits, noise["valor_max"], _used(factor, c, noise))
+
+
+@dataclass(frozen=True)
+class BalanceThresholds:
+    critical_nrw_pct: float | None
+    elevated_nrw_pct: float | None
+    real_losses_pct: float | None
+
+
+def _optional_max(regulatory: RegulatoryService, code: str) -> float | None:
+    rule = regulatory.rule(code)
+    if rule is None or rule["valor_max"] is None:
+        return None
+    value = float(rule["valor_max"])
+    return value if value > 0 else None
+
+
+def balance_thresholds(db: Session) -> BalanceThresholds:
+    """Technical thresholds of the simulated water balance; missing/inactive rules return None."""
+    regulatory = RegulatoryService(db)
+    return BalanceThresholds(
+        critical_nrw_pct=_optional_max(regulatory, NRW_CRITICAL),
+        elevated_nrw_pct=_optional_max(regulatory, NRW_ELEVATED),
+        real_losses_pct=_optional_max(regulatory, REAL_LOSSES_TECHNICAL),
+    )

@@ -1,0 +1,56 @@
+# Flujo manual de evaluación con BattLeDIM 2020 (L-Town, G-E1-27, G-ANA-11).
+# Solo ejecución manual (workflow_dispatch). Desactivado por defecto hasta verificar
+# licencia CC BY 4.0, nombres exactos y sumas SHA-256 en https://zenodo.org/api/records/4017659.
+# Nunca descargar ni subir estos archivos al repositorio ni a imágenes Docker.
+# Atribución (CC BY 4.0, pendiente de confirmar en Zenodo):
+# "BattLeDIM 2020 (L-Town), S. G. Vrachimis et al., KIOS Center of Excellence,
+# University of Cyprus, Zenodo 10.5281/zenodo.4017659, CC BY 4.0"
+# Artículo: Journal of Water Resources Planning and Management,
+# 10.1061/(ASCE)WR.1943-5452.0001601
+
+name: BattLeDIM Benchmark (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_zenodo_verified:
+        description: "Confirmar que licencia CC BY 4.0 y sumas SHA-256 de Zenodo 4017659 fueron verificadas"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: battledim-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Mantener en "false" hasta verificar sumas SHA-256 reales y licencia oficial en Zenodo.
+  ZENODO_VERIFIED: "false"
+  ZENODO_RECORD_ID: "4017659"
+
+jobs:
+  battledim-disabled:
+    name: Banco BattLeDIM (desactivado hasta confirmar sumas y licencia)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verificar compuerta de licencia y sumas SHA-256
+        env:
+          CONFIRMED: ${{ inputs.confirm_zenodo_verified }}
+        run: |
+          if [[ "$ZENODO_VERIFIED" != "true" || "$CONFIRMED" != "true" ]]; then
+            echo "Flujo BattLeDIM desactivado: licencia CC BY 4.0, nombres exactos y sumas SHA-256 de Zenodo ${ZENODO_RECORD_ID} están pendientes de verificación."
+            echo "No se descargó ningún archivo ni se usaron sumas inventadas."
+            exit 0
+          fi
+          echo "Faltan las sumas SHA-256 verificadas y los nombres exactos del registro Zenodo ${ZENODO_RECORD_ID} en este flujo."
+          exit 1

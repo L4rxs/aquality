@@ -12,12 +12,13 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Anomaly } from "@/hooks/useAnomalies";
+import { alertTypeName } from "@/hooks/useActiveAlerts";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { AlertOctagon, ShieldAlert, Info, Locate } from "lucide-react";
-import { fmtTimeOfDay } from "@/lib/format";
+import { fmtNum, fmtTimeOfDay } from "@/lib/format";
 
 type AnomalyTableProps = {
   data: Anomaly[];
@@ -46,20 +47,19 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         header: "Tipo",
         cell: ({ row }) => {
           const val = row.original.type;
-          let label = "Anomalía";
+          const label = alertTypeName(val);
           let color = "text-fg-muted";
-          
+
           if (val === "presion_baja") {
-            label = "Presión baja";
             color = "text-status-alarm";
           } else if (val === "rotura_probable") {
-            label = "Rotura probable";
             color = "text-status-alarm font-bold";
-          } else if (val === "demanda_anomala") {
-            label = "Demanda anómala";
-            color = "text-status-warning";
-          } else if (val === "patron_atipico") {
-            label = "Patrón atípico";
+          } else if (
+            val === "demanda_anomala" ||
+            val === "patron_atipico" ||
+            val === "caudal_nocturno_alto" ||
+            val === "residuo_persistente"
+          ) {
             color = "text-status-warning";
           }
 
@@ -81,19 +81,25 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
       },
       {
         accessorKey: "discord_score",
-        header: "Puntaje",
+        header: "Puntaje / CUSUM",
         cell: ({ row }) => {
           const score = row.original.discord_score;
           if (score == null) {
-            return <span className="text-xs text-fg-subtle" title="El backend aún no persiste el puntaje STUMPY">—</span>;
+            return <span className="text-xs text-fg-subtle" title="El backend aún no persiste el puntaje">—</span>;
           }
-          let color = "text-fg"; // < 3
-          if (score >= 6) color = "text-status-alarm"; // > 6
-          else if (score >= 3) color = "text-status-warning"; // 3 - 6
+          const isAnalytics = row.original.origin === "analitica";
+          let color = "text-fg";
+          if (isAnalytics) {
+            color = row.original.reference != null && score > row.original.reference ? "text-status-warning" : "text-fg";
+          } else if (score >= 6) {
+            color = "text-status-alarm";
+          } else if (score >= 3) {
+            color = "text-status-warning";
+          }
 
           return (
-            <span className={`tabular-nums font-bold text-xs tabular-nums ${color}`}>
-              {score.toFixed(1)}
+            <span className={`tabular-nums font-bold text-xs ${color}`}>
+              {fmtNum(score, 1)}
             </span>
           );
         },
@@ -106,14 +112,14 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
           if (sev === "critical") {
             return (
               <Badge className="bg-status-alarm/15 text-status-alarm border border-status-alarm/25 text-xs font-bold py-0.5 px-2 hover:bg-status-alarm/15">
-                Crítica
+                ■ Crítica
               </Badge>
             );
           }
           if (sev === "warning") {
             return (
               <Badge className="bg-status-warning/15 text-status-warning border border-status-warning/25 text-xs font-bold py-0.5 px-2 hover:bg-status-warning/15">
-                Media
+                ▲ Media
               </Badge>
             );
           }
@@ -145,8 +151,9 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
               e.stopPropagation(); // Avoid the click on the row
               onSelectAnomaly(row.original);
             }}
-            className="p-1 rounded bg-steel/10 hover:bg-steel text-steel hover:text-surface-base border border-steel/20 transition-all"
+            className="grid h-11 w-11 place-items-center rounded bg-steel/10 hover:bg-steel text-steel hover:text-surface-base border border-steel/20 transition-all"
             title="Localizar en Mapa"
+            aria-label={`Localizar ${row.original.node_id} en el mapa`}
           >
             <Locate className="h-3.5 w-3.5" />
           </button>
@@ -163,13 +170,14 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
       if (severityFilter !== "all" && item.severity !== severityFilter) {
         return false;
       }
-      // Global text filter (search by node id or description)
+      // Global text filter (search by node id, description, raw type or label)
       if (globalFilter) {
         const query = globalFilter.toLowerCase();
         const inNode = item.node_id.toLowerCase().includes(query);
         const inDesc = item.description.toLowerCase().includes(query);
         const inType = item.type.toLowerCase().includes(query);
-        return inNode || inDesc || inType;
+        const inLabel = alertTypeName(item.type).toLowerCase().includes(query);
+        return inNode || inDesc || inType || inLabel;
       }
       return true;
     });
@@ -198,7 +206,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 40, // Estimated row height in px
+    estimateSize: () => 50,
     overscan: 10,
   });
 
@@ -210,10 +218,10 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
           placeholder="Buscar nodo o tipo..."
           value={globalFilter}
           onChange={(e) => setGlobalFilter(e.target.value)}
-          className="flex-1 bg-surface-base/40 border-fg/10 text-xs placeholder-fg-muted h-8 text-fg focus-visible:ring-steel"
+          className="flex-1 bg-surface-base/40 border-fg/10 text-xs placeholder-fg-muted min-h-11 text-fg focus-visible:ring-steel"
         />
         <Select value={severityFilter} onValueChange={(val) => setSeverityFilter(val ?? "all")}>
-          <SelectTrigger className="w-32 bg-surface-base/40 border-fg/10 text-xs text-fg h-8 focus:ring-steel">
+          <SelectTrigger className="w-32 bg-surface-base/40 border-fg/10 text-xs text-fg min-h-11 focus:ring-steel">
             <SelectValue placeholder="Severidad">
               {(value: string) => SEVERITY_FILTER[value] ?? "Todas"}
             </SelectValue>
@@ -230,7 +238,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
       {/* Virtualised table */}
       <div className="flex-1 border border-fg/10 bg-surface-base/35 rounded-lg overflow-hidden flex flex-col" data-testid="anomaly-table">
         {/* Static header */}
-        <div className="bg-surface-base/60 border-b border-fg/10 text-xs font-bold text-fg-muted grid grid-cols-[1.1fr_1.6fr_0.6fr_0.8fr_1.2fr_44px] px-4 py-2 text-left">
+        <div className="bg-surface-base/60 border-b border-fg/10 text-xs font-bold text-fg-muted grid grid-cols-[1.3fr_1.3fr_0.8fr_0.8fr_1.1fr_52px] px-4 py-2 text-left">
           {table.getFlatHeaders().map((header) => (
             <div key={header.id} className="truncate">
               {header.isPlaceholder
@@ -265,7 +273,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
                     key={row.id}
                     onClick={() => onSelectAnomaly(row.original)}
                     data-testid={`anomaly-row-${virtualRow.index}`}
-                    className="absolute left-0 top-0 w-full grid grid-cols-[1.1fr_1.6fr_0.6fr_0.8fr_1.2fr_44px] px-4 items-center border-b border-fg/5 hover:bg-fg/5 text-xs text-fg cursor-pointer transition-colors"
+                    className="absolute left-0 top-0 w-full grid grid-cols-[1.3fr_1.3fr_0.8fr_0.8fr_1.1fr_52px] px-4 items-center border-b border-fg/5 hover:bg-fg/5 text-xs text-fg cursor-pointer transition-colors"
                     style={{
                       height: `${virtualRow.size}px`,
                       transform: `translateY(${virtualRow.start}px)`,

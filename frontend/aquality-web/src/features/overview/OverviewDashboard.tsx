@@ -101,7 +101,7 @@ export default function OverviewDashboard() {
           {data.no_data && (
             <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
               <span aria-hidden>▲ </span>
-              Esta red aún no tiene balance hídrico: el IANC y las pérdidas por sector dicen «Sin datos».
+              Esta red aún no tiene balance hídrico.
             </p>
           )}
 
@@ -115,7 +115,7 @@ export default function OverviewDashboard() {
 
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
               <NetworkVariables data={data} series={series} />
-              <SectorLosses sectors={balance?.sectors} />
+              <SectorLosses sectors={balance?.sectors} nrwLimitPct={data.nrw_limit_pct} />
             </div>
 
             <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-3.5">

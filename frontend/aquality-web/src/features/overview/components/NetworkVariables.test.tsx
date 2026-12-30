@@ -34,4 +34,20 @@ describe("NetworkVariables (S0, P1-04)", () => {
     expect(screen.getByText(/^0(,00)? %$/)).toBeTruthy();
     expect(screen.getAllByTestId("puntero")).toHaveLength(1);
   });
+
+  it("usa el umbral técnico dinámico que entrega la API y no menciona SSPD", () => {
+    const { container } = render(
+      <NetworkVariables data={{ ...noData(), nrw_pct: 22, nrw_limit_pct: 18 }} />
+    );
+    expect(screen.getByText(/umbral técnico hasta 18 %/)).toBeTruthy();
+    expect(screen.getByText(/sobre umbral técnico/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/SSPD/i);
+  });
+
+  it("sin umbral técnico configurado no dibuja puntero ni banda para el IANC", () => {
+    render(<NetworkVariables data={{ ...noData(), nrw_pct: 22, nrw_limit_pct: null }} />);
+    expect(screen.getByText("Sin umbral técnico configurado")).toBeTruthy();
+    expect(screen.getByText("22,00 %")).toBeTruthy();
+    expect(screen.queryAllByTestId("puntero")).toHaveLength(0);
+  });
 });

@@ -51,7 +51,7 @@ def compute_indicators(db, network_id: int, start: date, end: date) -> dict:
         text("""
         SELECT COUNT(*), AVG(nrw_pct), MIN(nrw_pct), MAX(nrw_pct), MIN(timestamp), MAX(timestamp)
         FROM water_balance
-        WHERE network_id = :m AND nrw_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
+        WHERE network_id = :m AND nrw_source = 'macromedicion' AND nrw_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
     """),
         p,
     ).fetchone()
@@ -200,9 +200,9 @@ def _build_pdf(
         )
     story.append(
         Paragraph(
-            "IANC: promedio de los balances hídricos que la plataforma calcula con la simulación del modelo "
-            "(tabla balance_hidrico): no es macromedición. Se usan los que tienen "
-            "fecha dentro del periodo. Cloro residual: resultados de calidad registrados (tabla resultados_calidad). "
+            "IANC: promedio de los balances hídricos medidos con macromedición y facturación (tabla water_balance) "
+            "con fecha dentro del periodo. El modelo hidráulico no puede medir pérdidas y no se usa para este índice. "
+            "Cloro residual: resultados de calidad registrados (tabla quality_results). "
             "La huella SHA-256 de este archivo queda registrada en el historial de reportes y no puede incluirse "
             "dentro del propio documento.",
             nor,

@@ -406,3 +406,135 @@ def test_the_permissions_of_the_groups_are_the_same_after_every_start(temporary_
     assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
         (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT")
     }
+
+
+# ─── E1c2: IPUF balance and Grafana demo flag ──────────────────────────────
+
+IPUF = "0029_ipuf_balance"
+IPUF_CODES = ("IANC_TECNICO_CRITICO", "IANC_TECNICO_ELEVADO", "PERDIDAS_REALES_TECNICO")
+IPUF_ABOUT = (
+    "ipuf_balances",
+    "audit_rules",
+    "aq_rls_permissions",
+    "aq_grant_bi",
+    "networks",
+    "water_balance",
+    "mv_network_nrw_daily",
+)
+
+IPUF_ROWS = """
+    INSERT INTO ipuf_balances (network_id, period_start, period_end, inflow_m3, inflow_source,
+                               billed_m3, billed_subscribers, created_by)
+        SELECT id, '2026-01-01'::date, '2026-01-31'::date, 10000, 'macromedicion', 7500, 300,
+               (SELECT MIN(id) FROM users)
+          FROM networks WHERE code = 'sintetico_e1a'
+"""
+
+
+def test_the_ipuf_balance_goes_up_down_and_up_with_data(temporary_database):  # noqa: F811
+    url = temporary_database()
+    config = mig.configuration(url)
+    command.upgrade(config, ROUGHNESS)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    bare = build_engine(url)
+    try:
+        with bare.begin() as conn:
+            conn.execute(text(DATA))
+            conn.execute(text(DEMAND_ROWS))
+            conn.execute(text(ROUGHNESS_ROWS))
+            conn.execute(
+                text("""
+                INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active, organization_id)
+                SELECT id, 'sintetico_e1c2', 'sintetico_e1c2@prueba.invalid', 'SINTETICO', 'x', TRUE, 1
+                  FROM roles WHERE name = 'admin'
+            """)
+            )
+            data_before = _rows(conn)
+            bi_before = conn.execute(
+                text("SELECT has_column_privilege('grafana_bi', 'networks', 'is_demo', 'SELECT')")
+            ).scalar()
+            assert bi_before is False
+        photo_before = _photo(url)
+
+        command.upgrade(config, IPUF)
+        photo_after = _photo(url)
+        for part, lines in _changes(photo_before, photo_after).items():
+            assert all(any(name in line for name in IPUF_ABOUT) for line in lines), (part, lines)
+        with bare.begin() as conn:
+            assert _bad_policies(conn) == {}
+            untouched = {
+                t: v for t, v in data_before.items() if t not in ("ipuf_balances", "audit_rules", "aq_rls_permissions")
+            }
+            assert _rows(conn, ("ipuf_balances", "audit_rules", "aq_rls_permissions")) == untouched
+            seeded = {
+                r.code: (r.max_value, r.confirmation_status, r.is_active)
+                for r in conn.execute(
+                    text(
+                        "SELECT code, max_value::float8, confirmation_status, is_active "
+                        "FROM audit_rules WHERE code = ANY(:c)"
+                    ),
+                    {"c": list(IPUF_CODES)},
+                )
+            }
+            assert seeded == {
+                "IANC_TECNICO_CRITICO": (30.0, "pendiente_revision_ingeniero", True),
+                "IANC_TECNICO_ELEVADO": (20.0, "pendiente_revision_ingeniero", True),
+                "PERDIDAS_REALES_TECNICO": (15.0, "pendiente_revision_ingeniero", True),
+            }
+            assert (
+                conn.execute(
+                    text("SELECT has_column_privilege('grafana_bi', 'networks', 'is_demo', 'SELECT')")
+                ).scalar()
+                is True
+            )
+            assert conn.execute(text("SELECT count(*) FROM water_balance WHERE nrw_source IS NOT NULL")).scalar() == 0
+            with pytest.raises(DBAPIError), conn.begin_nested():
+                conn.execute(
+                    text(
+                        "INSERT INTO water_balance (network_id, timestamp, nrw_source) "
+                        "SELECT id, now(), 'modelo' FROM networks WHERE code = 'sintetico_e1a'"
+                    )
+                )
+            conn.execute(text(IPUF_ROWS))
+            with pytest.raises(DBAPIError) as refused, conn.begin_nested():
+                conn.execute(text("DELETE FROM networks WHERE code = 'sintetico_e1a'"))
+            assert is_network_with_history(refused.value)
+
+        command.downgrade(config, ROUGHNESS)
+        with bare.begin() as conn:
+            assert _rows(conn) == data_before
+            assert (
+                conn.execute(
+                    text("SELECT has_column_privilege('grafana_bi', 'networks', 'is_demo', 'SELECT')")
+                ).scalar()
+                is False
+            )
+        changes = _changes(photo_before, _photo(url))
+        assert set(changes) <= {"secuencias"}, changes
+
+        command.upgrade(config, IPUF)
+        for part, lines in _changes(photo_after, _photo(url)).items():
+            assert part in ("secuencias", "columnas", "comentarios"), (part, lines)
+        with bare.begin() as conn:
+            conn.execute(text(IPUF_ROWS))
+            assert conn.execute(text("SELECT count(*) FROM ipuf_balances")).scalar() == 1
+    finally:
+        bare.dispose()
+
+
+def test_the_permissions_of_ipuf_balances_are_the_same_after_every_start(temporary_database):  # noqa: F811
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), ROUGHNESS)
+    mig.prepare_rls(url)
+    mig.prepare_bi(url)
+    command.upgrade(mig.configuration(url), IPUF)
+    first = _photo(url)["permisos"]
+    for _ in range(2):
+        mig.prepare_rls(url)
+        mig.prepare_bi(url)
+        assert _photo(url)["permisos"] == first
+    held = {(who, what) for kind, name, who, what in first if name == "ipuf_balances" and kind == "table"}
+    assert {x for x in held if x[0] in ("aquality_rls", "aquality_system")} == {
+        (role, what) for role in ("aquality_rls", "aquality_system") for what in ("SELECT", "INSERT")
+    }

@@ -542,6 +542,7 @@ def night_flow(
         message = reason or (NOT_RUN_MESSAGE if settings.analytics_enabled else DISABLED_MESSAGE)
     return {
         "network_id": network_id,
+        "analytics_enabled": settings.analytics_enabled,
         "unit": UNIT["caudal"],
         "cusum_k": cusum.k if cusum else None,
         "cusum_h": cusum.h if cusum else None,
@@ -596,6 +597,7 @@ def list_detections(
         message = NOT_RUN_MESSAGE if settings.analytics_enabled else DISABLED_MESSAGE
     return {
         "network_id": network_id,
+        "analytics_enabled": settings.analytics_enabled,
         "total": detections[0]["total"] if detections else 0,
         "detections": detections,
         "last_run_at": finished_at,

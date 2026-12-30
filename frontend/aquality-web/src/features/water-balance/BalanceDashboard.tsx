@@ -8,21 +8,19 @@ import RangeIndicator from "@/components/scada/RangeIndicator";
 import Series from "@/components/charts/Series";
 import { useWaterBalance, type NetworkBalance } from "@/hooks/useWaterBalance";
 import { useNetworkCode, useNetworks } from "@/hooks/useNetworks";
+import IpufBalancePanel from "@/features/analytics/IpufBalancePanel";
 import FlowZones from "./FlowZones";
-import { describeApiError } from "@/lib/api/errors";
-import { fmtDayMonth, fmtFullDateTime, fmtNum } from "@/lib/format";
-
-// Regulatory limit of non-revenue water (SSPD), the same as in the operations centre.
-const NRW_LIMIT_PCT = 30;
+import { asApiError, describeApiError } from "@/lib/api/errors";
+import { NO_DATA, fmtDayMonth, fmtFullDateTime, fmtNum } from "@/lib/format";
 
 /**
  * Composition of the inflow: authorised consumption plus loss. Neutral; the loss only takes colour
- * if the non-revenue water exceeds the limit.
+ * if the backend flags it against the operational threshold rule. Without a measured loss there is no bar.
  */
-function BalanceBar({ record }: { record: NetworkBalance }) {
+function BalanceBar({ record, nrwLimitPct }: { record: NetworkBalance; nrwLimitPct: number | null }) {
   const total = Math.max(record.inflow_ls, 1e-9);
   const consumptionPct = Math.min(100, Math.max(0, (record.billed_ls / total) * 100));
-  const alarm = record.nrw_pct > NRW_LIMIT_PCT;
+  const alarm = record.technical_alert || (nrwLimitPct != null && record.nrw_pct != null && record.nrw_pct > nrwLimitPct);
   return (
     <section aria-label="Composición del caudal de entrada" className="rounded-lg bg-surface-base px-4 py-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -32,6 +30,7 @@ function BalanceBar({ record }: { record: NetworkBalance }) {
           <span className="ml-1 text-fg-muted">L/s</span>
         </span>
       </div>
+      {record.lost_ls != null && (
       <div className="mt-2 flex h-3 w-full overflow-hidden rounded-sm" role="img" aria-label={`Consumo ${fmtNum(consumptionPct)} %, pérdida ${fmtNum(100 - consumptionPct)} %`}>
         <div className="h-full bg-fg/80" style={{ width: `${consumptionPct}%` }} />
         <div
@@ -39,6 +38,7 @@ function BalanceBar({ record }: { record: NetworkBalance }) {
           style={{ width: `${100 - consumptionPct}%` }}
         />
       </div>
+      )}
       <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
         <div>
           <dt className="flex items-center gap-1.5 text-fg-muted">
@@ -56,18 +56,24 @@ function BalanceBar({ record }: { record: NetworkBalance }) {
           </dt>
           <dd className={`metric-value text-[15px] font-bold ${alarm ? "text-status-alarm" : ""}`}>
             {alarm && <span aria-hidden>■ </span>}
-            {fmtNum(record.lost_ls, 2)} L/s
+            {record.lost_ls == null ? NO_DATA : `${fmtNum(record.lost_ls, 2)} L/s`}
           </dd>
         </div>
       </dl>
+      <p className="mt-2 text-xs text-fg-muted">
+        Demanda mínima simulada:{" "}
+        <span className="tabular-nums font-semibold text-fg">
+          {record.simulated_min_demand_lps == null ? NO_DATA : `${fmtNum(record.simulated_min_demand_lps, 2)} L/s`}
+        </span>{" "}
+        (no es caudal nocturno medido por sensores).
+      </p>
     </section>
   );
 }
 
 /**
- * Water balance (F24b): non-revenue water with its normal band, composition of the inflow, trend
- * and losses per stretch. Today the non-revenue water is estimated from the simulation (no bulk
- * metering or billing is connected) and it is labelled so.
+ * Water balance: flows of the model, measured NRW (threshold from audit_rules), aggregate IPUF
+ * balances (formula pending official confirmation), and flow losses per stretch.
  */
 export default function BalanceDashboard() {
   const activeNetworkId = useActiveNetworkId();
@@ -79,42 +85,66 @@ export default function BalanceDashboard() {
   if (isLoading) return <ModulePanelSkeleton width={880} />;
 
   const last = balance?.lastRecord;
-  const history = [...(balance?.history ?? [])].reverse();
+  const nrwLimit = balance?.nrw_limit_pct ?? null;
+  // Only measured values: the balances of the model come without NRW
+  const history = [...(balance?.history ?? [])]
+    .reverse()
+    .flatMap((h) => (h.nrw_pct == null ? [] : [{ timestamp: h.timestamp, nrw_pct: h.nrw_pct }]));
+  const forbidden = asApiError(error).response?.status === 403;
 
   return (
     <ModulePanel title={`Balance hídrico · ${networkName}`} width={880}>
       <div className="flex flex-col gap-4 text-fg">
         {!last ? (
           <p role="status" className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
-            {error
+            {forbidden
+              ? "No tienes permiso para consultar el balance hídrico global. Solo administración, gerencia e ingeniería pueden verlo."
+              : error
               ? `No se pudo cargar el balance de toda la red. ${describeApiError(error)}`
               : "Sin balance de toda la red todavía: se calcula después de cada simulación."}
           </p>
         ) : (
           <>
             <p className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
-              El balance de toda la red es una estimación desde la simulación, no de medidores ni facturación. Último
-              cálculo: {fmtFullDateTime(last.timestamp)}.
+              {last.nrw_pct == null
+                ? "Caudales del modelo (simulados). El modelo no puede medir pérdidas: todo lo que entra a la red simulada sale en los nudos. El IANC necesita macromedición y facturación."
+                : "IANC medido con macromedición y facturación."}{" "}
+              Último cálculo: {fmtFullDateTime(last.timestamp)}.
             </p>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section aria-label="IANC global" className="rounded-lg bg-surface-base px-4 pb-1">
-                <RangeIndicator
-                  label="IANC global"
-                  display={`${fmtNum(last.nrw_pct, 2)} %`}
-                  value={last.nrw_pct}
-                  min={0}
-                  max={Math.max(50, Math.ceil(last.nrw_pct / 10) * 10)}
-                  bandFrom={0}
-                  bandTo={NRW_LIMIT_PCT}
-                  outOfBand="alarm"
-                  outLabel="sobre el límite"
-                  caption={`banda normal hasta ${NRW_LIMIT_PCT} % (SSPD)`}
-                />
+                {last.nrw_pct == null ? (
+                  <div className="py-3">
+                    <div className="text-[13px] text-fg-muted">IANC global</div>
+                    <div className="metric-value text-[26px] font-bold">{NO_DATA}</div>
+                    <p className="text-xs text-fg-muted">Falta macromedición y facturación del mismo periodo.</p>
+                  </div>
+                ) : nrwLimit != null ? (
+                  <RangeIndicator
+                    label="IANC global"
+                    display={`${fmtNum(last.nrw_pct, 2)} %`}
+                    value={last.nrw_pct}
+                    min={0}
+                    max={Math.max(50, Math.ceil(Math.max(last.nrw_pct, nrwLimit) / 10) * 10)}
+                    bandFrom={0}
+                    bandTo={nrwLimit}
+                    outOfBand="alarm"
+                    outLabel="sobre umbral técnico"
+                    caption={`umbral técnico hasta ${fmtNum(nrwLimit, 0)} %`}
+                  />
+                ) : (
+                  <div className="py-3">
+                    <div className="text-[13px] text-fg-muted">IANC global</div>
+                    <div className="metric-value text-[26px] font-bold">{fmtNum(last.nrw_pct, 2)} %</div>
+                    <p className="text-xs text-fg-muted">Sin umbral técnico configurado en las reglas.</p>
+                  </div>
+                )}
               </section>
-              <BalanceBar record={last} />
+              <BalanceBar record={last} nrwLimitPct={nrwLimit} />
             </div>
 
+            {history.length > 0 && (
             <section aria-label="Tendencia del IANC" className="rounded-lg bg-surface-base px-4 py-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-bold">Tendencia del IANC</h3>
@@ -128,9 +158,9 @@ export default function BalanceDashboard() {
                 <Series
                   className="mt-2"
                   values={history.map((h) => h.nrw_pct)}
-                  band={{ min: null, max: NRW_LIMIT_PCT }}
+                  band={nrwLimit != null ? { min: null, max: nrwLimit } : undefined}
                   outOfBand={{ low: "alarm", high: "alarm" }}
-                  reference={{ value: NRW_LIMIT_PCT, label: `Límite SSPD ${NRW_LIMIT_PCT} %` }}
+                  reference={nrwLimit != null ? { value: nrwLimit, label: `Umbral técnico ${fmtNum(nrwLimit, 0)} %` } : undefined}
                   domain={[0, Math.max(50, ...history.map((h) => h.nrw_pct + 5))]}
                   height={170}
                   axes={{ labelsX: history.map((h) => fmtDayMonth(h.timestamp)), unit: "%" }}
@@ -140,9 +170,11 @@ export default function BalanceDashboard() {
                 />
               )}
             </section>
-
+            )}
           </>
         )}
+
+        <IpufBalancePanel key={activeNetworkId ?? "none"} networkId={activeNetworkId} />
 
         <FlowZones networkId={activeNetworkId} />
       </div>
