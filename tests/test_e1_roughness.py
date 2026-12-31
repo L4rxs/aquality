@@ -576,13 +576,27 @@ def test_two_workers_with_the_same_task_store_it_once(client, network, queued, h
     save_pressures(network_id, measure(tmp_path, 1))
     new_id = client.post(f"{URL}/{base_id}/roughness", headers=headers).json()["calibration_id"]
     barrier, results = threading.Barrier(2), []
+    # Each worker is its own process; here they are threads, and WNTR/EPANET is not thread-safe: they calculate in turns
+    epanet = threading.Lock()
 
     def work() -> None:
-        with rls.context(ORG):
-            # Both have already read that it is running when they arrive at the end
-            results.append(
-                roughness_runs.run(new_id, task_session, lambda p, *_: barrier.wait(60) if p == 95 else None)["estado"]
-            )
+        holds = False
+
+        def progress(percent: int, *_) -> None:
+            nonlocal holds
+            if percent == 5:  # it has already read that the calibration is running
+                holds = epanet.acquire(timeout=60)
+            elif percent == 95:
+                epanet.release()
+                holds = False
+                barrier.wait(60)  # both save at the same time
+
+        try:
+            with rls.context(ORG):
+                results.append(roughness_runs.run(new_id, task_session, progress)["estado"])
+        finally:
+            if holds:
+                epanet.release()
 
     threads = [threading.Thread(target=work) for _ in range(2)]
     for t in threads:
