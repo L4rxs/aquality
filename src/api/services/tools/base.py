@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
@@ -455,6 +456,7 @@ class ToolRegistry:
         execution_id: uuid.UUID | str | None = None,
         user_id: int | None = None,
         service_account_id: int | None = None,
+        aborted: threading.Event | None = None,
     ) -> ToolOutput:
         """Validates scope + input, executes inside organization RLS, enforces anti-PII & size,
         and records the event in ``agent_ledger`` fail-closed (no ledger write => no output).
@@ -562,6 +564,13 @@ class ToolRegistry:
         finally:
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             detail: dict[str, Any] = {"duration_ms": duration_ms}
+            if aborted is not None and aborted.is_set():
+                # The caller already received a timeout error; never record a misleading "success"
+                event_type = agent_ledger.EVENT_ERROR
+                is_error = True
+                detail["completed_after_timeout"] = True
+                if error_code is None:
+                    error_code = "timeout_late_completion"
             if error_code is not None:
                 detail["error_code"] = error_code
             # Fail-closed: if recording raises AgentLedgerWriteError, it overrides any result

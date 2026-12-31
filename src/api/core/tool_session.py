@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from sqlalchemy.orm import Session
 
 from api.core import rls
-from api.core.database import task_session
+from api.core.database import system_session, task_session
 
 
 @contextmanager
@@ -33,4 +33,11 @@ def organization_session(
         user_id, service_account_id = current.user_id, current.service_account_id
     ctx = rls.for_organization(organization_id, user_id=user_id, service_account_id=service_account_id)
     with rls.context(ctx), task_session() as db:
+        yield db
+
+
+@contextmanager
+def ledger_system_session() -> Iterator[Session]:
+    """Opens a system-mode session exclusively for ``agent_ledger.verify`` (reads ``aq_agent_ledger_heads``)."""
+    with system_session() as db:
         yield db

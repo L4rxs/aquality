@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
+from api.schemas.tool_endpoint_contracts import FieldMetricsOut
 from api.services import field_measurements as svc
 
 router = APIRouter(prefix="/field-measurements", tags=["Mediciones de campo"])
@@ -136,7 +137,7 @@ def list_measurements(
     return svc.list_measurements(db, network_id, node_id, limit)
 
 
-@router.get("/metrics", summary="Metricas Campo")
+@router.get("/metrics", response_model=FieldMetricsOut, summary="Metricas Campo")
 def field_metrics(
     network_id: int = Query(...),
     db: Session = Depends(get_db),

@@ -26,3 +26,4 @@ otra la marca como "Reemplazada por".
 | [0018](0018-codigo-y-esquema-en-ingles.md) | El código nuevo se escribe en inglés, con glosario y comprobación automática; lo anterior se traduce una sola vez | Aceptada (HorizonF1) |
 | [0019](0019-teselas-por-la-api.md) | Las teselas del mapa las sirve la API, con autorización y RLS; Martin sale | Aceptada (HorizonF9, `E0b`) |
 | [0020](0020-usuario-de-la-aplicacion.md) | La aplicación entra a la base con su propio usuario, no con el dueño | Aceptada (`E0c2`) |
+| [0022](0022-servidor-mcp-interno.md) | Servidor MCP interno (`/mcp/`) montado en la API, sin estado, con cuentas de servicio, RLS por hilo y tasa en Valkey *(0021 reservado para E3p)* | Aceptada (HorizonF18, `E2b`) |

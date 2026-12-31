@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.simulation import SimulationLaunched, SimulationOut
+from api.schemas.tool_endpoint_contracts import SimulationResultRowOut
 from api.services import simulations
 
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
@@ -40,7 +41,11 @@ def api_list_latest_simulations(
     return simulations.list_latest(db, network_id)
 
 
-@router.get("/simulations/{sim_id}/results", summary="Api Obtener Resultados")
+@router.get(
+    "/simulations/{sim_id}/results",
+    response_model=list[SimulationResultRowOut],
+    summary="Api Obtener Resultados",
+)
 def api_get_results(
     sim_id: int,
     db: Session = Depends(get_db),

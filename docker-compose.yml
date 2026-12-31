@@ -107,6 +107,12 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - TZ=America/Bogota
       - INP_DIR=/app/epanet/modelos
+      - MCP_ENABLED=${MCP_ENABLED:-true}
+      - MCP_ALLOWED_HOSTS=${MCP_ALLOWED_HOSTS:-app:8000,api:8000,127.0.0.1:*}
+      - MCP_MAX_BODY_BYTES=${MCP_MAX_BODY_BYTES:-262144}
+      - MCP_CALLS_PER_MINUTE=${MCP_CALLS_PER_MINUTE:-60}
+      - MCP_SYNC_TIMEOUT_S=${MCP_SYNC_TIMEOUT_S:-30}
+      - MCP_INTERNAL_ISSUER=${MCP_INTERNAL_ISSUER:-http://api.interno}
     networks:
       - aq_red
     healthcheck:

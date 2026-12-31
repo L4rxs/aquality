@@ -21,7 +21,7 @@ const REGULATIONS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 export const SCREENS = [
   "/overview", "/map", "/telemetry", "/stumpy", "/nhits", "/scenarios", "/watermain", "/contingency", "/remote-control",
   "/visits", "/field", "/calibrations", "/audits", "/water-balance", "/quality", "/reports",
-  "/signatures", "/users", "/access-logs", "/add-network",
+  "/signatures", "/tools", "/users", "/access-logs", "/add-network",
 ];
 
 type Violation = { id: string; impact: string | null; help: string; nodes: Array<{ target: string[] }> };

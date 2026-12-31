@@ -232,3 +232,11 @@ export const AccessIcon = moduleIcon(
     <path stroke={ACCENT} d="M12 12.6v3.4" />
   </>
 );
+
+export const ToolsIcon = moduleIcon(
+  "ToolsIcon",
+  <>
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3-3a5.5 5.5 0 0 1-7.4 7.4l-6.6 6.6a2 2 0 0 1-2.8-2.8l6.6-6.6a5.5 5.5 0 0 1 7.4-7.4z" />
+    <circle stroke={ACCENT} cx="6.2" cy="17.8" r="1.4" />
+  </>
+);

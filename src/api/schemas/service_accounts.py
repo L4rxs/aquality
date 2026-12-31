@@ -14,7 +14,7 @@ class ServiceAccountIn(BaseModel):
         ...,
         min_length=1,
         max_length=3,
-        description="Lo que la clave puede hacer; hoy solo sirve para enviar telemetría",
+        description="Alcances permitidos para la clave: envío de telemetría o consulta y cálculo mediante herramientas MCP",
     )
     expires_at: AwareDatetime | None = Field(None, description="Vencimiento con zona horaria; sin él, no vence")
     password: str = Field(..., min_length=1, max_length=100, description="Contraseña de quien crea la cuenta")

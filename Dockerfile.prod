@@ -40,9 +40,13 @@ RUN pip install --prefix=/install --require-hashes --no-deps -r requirements-api
          -not -path "*/numpy/testing" -not -path "*/pandas/_testing" -not -path "*/sklearn/externals/*" -exec rm -rf {} + \
     # E1a: statsforecast importa pyarrow, pero no su servidor Flight ni sus cabeceras de C++ (38 MB)
     && cd /install/lib/python3*/site-packages/pyarrow \
-    && rm -rf include libarrow_flight.* libarrow_python_flight.* _flight.*
-# Lo que se borró no hacía falta: el pronóstico (E1a) ajusta de verdad con lo que queda
-RUN PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import holidays, mlforecast, statsforecast, numpy; from sklearn.ensemble import HistGradientBoostingRegressor as H; H().fit(numpy.eye(50), numpy.arange(50)); print('api: statsforecast', statsforecast.__version__, 'mlforecast', mlforecast.__version__)"
+    && rm -rf include libarrow_flight.* libarrow_python_flight.* _flight.* \
+    # E2b: Aquality solo usa boto3 con S3 (src/api/services/storage/s3.py; sts se conserva para roles IAM en AWS).
+    # Los ~400 descriptores de otros servicios de AWS en botocore/data ocupan ~28 MB sin usarse.
+    && find /install/lib/python3*/site-packages/botocore/data -mindepth 1 -maxdepth 1 -type d \
+         -not -name s3 -not -name sts -exec rm -rf {} +
+# Lo que se borró no hacía falta: el pronóstico (E1a), S3 (F11) y MCP (E2b) cargan con lo que queda
+RUN PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import boto3, holidays, mlforecast, statsforecast, numpy; from mcp.server.mcpserver import MCPServer; from sklearn.ensemble import HistGradientBoostingRegressor as H; boto3.client('s3', region_name='us-east-1', aws_access_key_id='k', aws_secret_access_key='s'); H().fit(numpy.eye(50), numpy.arange(50)); print('api: statsforecast', statsforecast.__version__, 'mlforecast', mlforecast.__version__, 'MCPServer', MCPServer.__name__)"
 
 # ── Etapa 2: imagen `api` ─────────────────────────────────────
 FROM ${PYTHON_IMAGE} AS api

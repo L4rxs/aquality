@@ -58,6 +58,13 @@ x-entorno-backend: &entorno-backend
   ML_HABILITADO: ${ML_HABILITADO:-false}
   # E1a y E1b: pronóstico de demanda y posibles fugas sobre telemetría. Apagado hasta que R-COMP-01 lo permita
   ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-false}
+  # E2b (G-E2-09): servidor MCP interno montado en /mcp/ (no publicado por Caddy)
+  MCP_ENABLED: ${MCP_ENABLED:-true}
+  MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-api:8000,app:8000,127.0.0.1:*}
+  MCP_MAX_BODY_BYTES: ${MCP_MAX_BODY_BYTES:-262144}
+  MCP_CALLS_PER_MINUTE: ${MCP_CALLS_PER_MINUTE:-60}
+  MCP_SYNC_TIMEOUT_S: ${MCP_SYNC_TIMEOUT_S:-30}
+  MCP_INTERNAL_ISSUER: ${MCP_INTERNAL_ISSUER:-http://api.interno}
   # F8: particiones mensuales que se crean por adelantado y retención en meses
   # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.
   PARTICIONES_MESES_ADELANTE: ${PARTICIONES_MESES_ADELANTE:-3}

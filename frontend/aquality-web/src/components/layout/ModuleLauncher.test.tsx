@@ -67,7 +67,7 @@ describe("ModuleLauncher", () => {
     const menu = screen.getByRole("menu", { name: "Módulos" });
     for (const name of ["Operación", "Campo", "Gestión", "Modelo", "Administración"])
       expect(within(menu).getByRole("group", { name })).toBeTruthy();
-    expect(within(menu).getAllByRole("menuitem")).toHaveLength(19);
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(20);
     expect(screen.getByRole("menuitem", { name: "Telemetría" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByText(/Red de prueba/)).toBeTruthy();
   });
@@ -175,7 +175,7 @@ describe("ModuleLauncher", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(attention.value.refetch).toHaveBeenCalled();
     expect(screen.queryByText("No hay nada pendiente.")).toBeNull();
-    expect(screen.getAllByRole("menuitem")).toHaveLength(19);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(20);
   });
 
   it("con movimiento reducido el primer cuadro ya es el final", () => {
@@ -188,8 +188,11 @@ describe("ModuleLauncher", () => {
 });
 
 describe("catálogo de módulos", () => {
-  it("Administración depende del rol", () => {
+  it("Administración y Herramientas dependen del rol", () => {
     expect(groupsForRole("operador").map((g) => g.id)).not.toContain("administration");
+    expect(groupsForRole("operador")[0]?.modules.map((m) => m.name)).not.toContain("Herramientas");
+    expect(groupsForRole("ingeniero")[0]?.modules.map((m) => m.name)).toContain("Herramientas");
+    expect(groupsForRole("admin")[0]?.modules.map((m) => m.name)).toContain("Herramientas");
     expect(groupsForRole("ingeniero").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma"]);
     expect(groupsForRole("admin").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma", "Usuarios", "Accesos"]);
   });

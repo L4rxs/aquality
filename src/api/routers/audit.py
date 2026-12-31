@@ -27,6 +27,7 @@ from api.core.security import require_role
 from api.core.stored_json import to_api, to_stored
 from api.deps import get_db
 from api.schemas.audit import ConnectionsIn, ExceptionIn, RuleIn
+from api.schemas.tool_endpoint_contracts import AuditRulesListOut, AuditRunResultOut, AuditVerificationOut
 from api.services.audit import ingestion, justified_exception, projects, service
 from api.services.regulatory import RegulatoryService
 
@@ -203,7 +204,7 @@ def execute(
     return projects.enqueue_execution(db, pid, current_user["id"])
 
 
-@router.get("/projects/{pid}/runs/{run_id}", response_model=None, summary="Resultado")
+@router.get("/projects/{pid}/runs/{run_id}", response_model=AuditRunResultOut, summary="Resultado")
 def result(
     pid: int,
     run_id: int,
@@ -271,7 +272,7 @@ def opinion_pdf(
     )
 
 
-@router.get("/rules", response_model=None, summary="Listar Reglas")
+@router.get("/rules", response_model=AuditRulesListOut, summary="Listar Reglas")
 def list_rules(db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))) -> dict[str, Any]:
     """Todas las reglas, incluidas las operativas (escenarios y telecontrol, F5)."""
     return {"rules": to_api(list(RegulatoryService(db).rules().values()))}
@@ -312,12 +313,9 @@ def update_rule(
     return to_api(RegulatoryService(db).rules()[code])
 
 
-@router.get("/verify/{fingerprint}", response_model=None, summary="Verificar")
+@router.get("/verify/{fingerprint}", response_model=AuditVerificationOut, summary="Verificar")
 def verify(fingerprint: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """
-    Verificación pública del dictamen (destino del QR). Solo confirma
-    autenticidad: proyecto, veredicto, fecha y SHA-256 del PDF. Sin datos de la red.
-    """
+    """Verificación pública del dictamen (QR): confirma autenticidad y SHA-256 sin datos de la red."""
     # F13: public and with no organization; it only returns the document of that hash
     with rls.context(rls.SYSTEM):
         return projects.verify(db, fingerprint)

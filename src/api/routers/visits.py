@@ -32,6 +32,7 @@ from api.core import access_log, rls
 from api.core.security import require_role
 from api.core.stored_json import to_api
 from api.deps import get_db
+from api.schemas.tool_endpoint_contracts import VisitSuggestionsOut
 from api.schemas.visits import ClosePlanIn, LinkIn, PdfIn, PlanIn, PlanPatch, PointIn, PointPatch, TokenIn
 from api.services import visit_workflow as flow
 from api.services import visits as svc
@@ -45,7 +46,7 @@ READ_ROLES = EDIT_ROLES + ["operador"]
 # committing, so whatever was not committed is discarded.
 
 
-@router.get("/suggestions", response_model=None, summary="Sugerencias")
+@router.get("/suggestions", response_model=VisitSuggestionsOut, summary="Sugerencias")
 def suggestions(
     network_id: int = Query(...),
     limit: int = Query(svc.DEFAULT_SUGGESTIONS, ge=1, le=svc.MAX_POINTS),

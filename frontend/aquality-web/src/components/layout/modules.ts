@@ -15,6 +15,7 @@ import {
   ShutdownsIcon,
   SignatureIcon,
   TelemetryIcon,
+  ToolsIcon,
   UsersIcon,
   VisitsIcon,
   WaterBalanceIcon,
@@ -77,16 +78,32 @@ const GROUPS: ModuleGroup[] = [
 
 /** Groups a role can see. Administration only shows up if the role has something in it. */
 export function groupsForRole(role: string | undefined): ModuleGroup[] {
+  const canSeeTools = role === "admin" || role === "ingeniero";
+  const baseGroups = canSeeTools
+    ? GROUPS.map((g) =>
+        g.id === "operations"
+          ? {
+              ...g,
+              modules: [
+                ...g.modules,
+                { path: "/tools", name: "Herramientas", description: "Catálogo MCP y registro", icon: ToolsIcon },
+              ],
+            }
+          : g
+      )
+    : GROUPS;
+
   const administration: Module[] = [];
-  if (role === "admin" || role === "ingeniero")
+  if (role === "admin" || role === "ingeniero") {
     administration.push({ path: "/signatures", name: "Firma", description: "Firma de documentos", icon: SignatureIcon });
+  }
   if (role === "admin") {
     administration.push({ path: "/users", name: "Usuarios", description: "Personas y roles", icon: UsersIcon });
     administration.push({ path: "/access-logs", name: "Accesos", description: "Ingresos y bloqueos", icon: AccessIcon });
   }
   return administration.length
-    ? [...GROUPS, { id: "administration", label: "Administración", modules: administration }]
-    : GROUPS;
+    ? [...baseGroups, { id: "administration", label: "Administración", modules: administration }]
+    : baseGroups;
 }
 
 /** Module of the current route ("/" is the map). */
