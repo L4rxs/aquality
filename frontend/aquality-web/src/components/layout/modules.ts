@@ -15,6 +15,7 @@ import {
   ShutdownsIcon,
   SignatureIcon,
   TelemetryIcon,
+  ToolsIcon,
   UsersIcon,
   VisitsIcon,
   WaterBalanceIcon,
@@ -78,8 +79,10 @@ const GROUPS: ModuleGroup[] = [
 /** Groups a role can see. Administration only shows up if the role has something in it. */
 export function groupsForRole(role: string | undefined): ModuleGroup[] {
   const administration: Module[] = [];
-  if (role === "admin" || role === "ingeniero")
+  if (role === "admin" || role === "ingeniero") {
     administration.push({ path: "/signatures", name: "Firma", description: "Firma de documentos", icon: SignatureIcon });
+    administration.push({ path: "/tools", name: "Herramientas", description: "Catálogo MCP y registro", icon: ToolsIcon });
+  }
   if (role === "admin") {
     administration.push({ path: "/users", name: "Usuarios", description: "Personas y roles", icon: UsersIcon });
     administration.push({ path: "/access-logs", name: "Accesos", description: "Ingresos y bloqueos", icon: AccessIcon });

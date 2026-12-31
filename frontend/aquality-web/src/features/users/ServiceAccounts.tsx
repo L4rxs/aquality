@@ -88,7 +88,7 @@ function Create() {
         </select>
       </div>
       <p className="text-[13px] text-fg-muted">
-        Solo permite enviar lecturas de telemetría de su organización. No consulta datos ni entra a la plataforma.
+        Este formulario crea claves con alcance de envío de telemetría para su organización (las claves del servidor MCP usan los alcances de herramientas). No inicia sesión de usuario en la plataforma.
       </p>
       <ReauthenticationField id="cs-contrasena" action="crear la clave" value={password} onChange={setPassword}
         error={create.error ?? undefined} />
