@@ -518,7 +518,7 @@ fases:
     confirmaciones_previas: []
     migraciones: []
     estado: "en curso"
-    pr: null
+    pr: 43
     r_ids: ["R-ETA-02", "R-ARQ-02", "R-EST-03.09", "R-PRI-03", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-03..12"
