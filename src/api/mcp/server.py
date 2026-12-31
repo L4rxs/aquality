@@ -50,6 +50,9 @@ logger = structlog.get_logger(__name__)
 
 MCP_SERVER_NAME = "aquality-tools"
 
+# Name stored for a tool that does not exist: the client's text could hold personal data and the ledger is immutable.
+UNKNOWN_TOOL_NAME = "desconocida"
+
 
 def parse_allowed_hosts(raw_hosts: str) -> list[str]:
     """Splits comma-separated ``MCP_ALLOWED_HOSTS`` into a non-empty list of host patterns."""
@@ -105,10 +108,14 @@ def _record_unknown_tool_error(
         execution_id=execution_id,
         event_type=agent_ledger.EVENT_ERROR,
         service_account_id=service_account_id,
-        tool_name=tool_name[:64] if tool_name else "unknown",
+        tool_name=UNKNOWN_TOOL_NAME,
         input_sha256=in_sha,
         is_error=True,
-        detail={"duration_ms": duration_ms, "error_code": "unknown_tool"},
+        detail={
+            "duration_ms": duration_ms,
+            "error_code": "unknown_tool",
+            "requested_name_sha256": agent_ledger.sha256_text(tool_name),
+        },
     )
 
 
@@ -295,7 +302,7 @@ def _build_call_guard_middleware(tool_registry: ToolRegistry, *, sync_timeout_s:
                     is_error=True,
                 )
             return CallToolResult(
-                content=[TextContent(type="text", text=f"Herramienta desconocida: '{tool_name}'.")],
+                content=[TextContent(type="text", text="Herramienta desconocida: consulte tools/list.")],
                 is_error=True,
             )
 
@@ -386,6 +393,11 @@ def build_mcp_server(
             },
             structured_output=True,
         )
+        # The SDK derives the schema from the signature and loses ``additionalProperties: false``: publish the
+        # registry's own schema, which is what ``registry.invoke`` enforces.
+        published = server._tool_manager.get_tool(definition.name)
+        assert published is not None
+        published.parameters = definition.input_model.model_json_schema()
 
     streamable_app = server.streamable_http_app(
         streamable_http_path="/",

@@ -250,6 +250,23 @@ def test_mcp_http_auth_host_body_rate_limit_and_valkey_503(
                 r_redir = await cli.post("/mcp", json=payload, headers={"Host": "api:8000"})
                 assert r_redir.status_code == 307
 
+                # Only POST: an authenticated GET must not leave an event stream open
+                for method in ("GET", "PUT", "DELETE"):
+                    r_405 = await asyncio.wait_for(
+                        cli.request(
+                            method,
+                            "/mcp/",
+                            headers={
+                                "Host": "api:8000",
+                                "Accept": "application/json, text/event-stream",
+                                "Authorization": f"Bearer {mcp_env['key_full']}",
+                            },
+                        ),
+                        timeout=5,
+                    )
+                    assert r_405.status_code == 405, method
+                    assert r_405.headers["allow"] == "POST"
+
                 # 401 without key
                 r_no_key = await cli.post("/mcp/", json=payload, headers={"Host": "api:8000"})
                 assert r_no_key.status_code == 401
@@ -382,6 +399,8 @@ def test_mcp_ip_lockout_and_access_log_recording(mcp_env: dict[str, Any]) -> Non
 
 
 def test_mcp_tools_list_and_is_error_events_recorded_in_ledger(mcp_env: dict[str, Any]) -> None:
+    unknown_name = "persona.ficticia@ejemplo.invalid 3000000000"
+
     async def _run() -> None:
         async with app.router.lifespan_context(app):
             # 1. tools/list with full-scope key
@@ -403,11 +422,9 @@ def test_mcp_tools_list_and_is_error_events_recorded_in_ledger(mcp_env: dict[str
                         assert meta["aquality/scope"] == definition.scope
                         assert meta["aquality/mode"] == definition.mode
                         assert meta["aquality/requires_approval"] == definition.requires_approval
-                        # Input schema properties match registry exactly
-                        reg_in = definition.input_model.model_json_schema()
-                        assert set(tool.input_schema.get("properties", {}).keys()) == set(
-                            reg_in.get("properties", {}).keys()
-                        )
+                        # Published schema is the registry's own, including the ban on unknown arguments
+                        assert tool.input_schema == definition.input_model.model_json_schema()
+                        assert tool.input_schema["additionalProperties"] is False
                         assert tool.output_schema == definition.output_model.model_json_schema()
 
                     # Unknown argument (`cedula`) -> isError + recorded in agent_ledger
@@ -421,8 +438,12 @@ def test_mcp_tools_list_and_is_error_events_recorded_in_ledger(mcp_env: dict[str
                     assert res_invalid.is_error
 
                     # Unknown tool -> isError + recorded in agent_ledger
-                    res_unknown = await client.call_tool("nonexistent_tool", {"foo": "bar"})
+                    res_unknown = await client.call_tool(unknown_name, {"foo": "bar"})
                     assert res_unknown.is_error
+                    # A NUL character cannot be stored as text: it must still leave its event
+                    res_nul = await client.call_tool("a\x00b", {})
+                    assert res_nul.is_error
+                    assert "Herramienta desconocida" in res_nul.content[0].text
 
             # 2. Missing scope (herramientas:calcular) with read-only key -> isError + recorded in agent_ledger
             async with httpx2.AsyncClient(
@@ -440,7 +461,10 @@ def test_mcp_tools_list_and_is_error_events_recorded_in_ledger(mcp_env: dict[str
     codes = [(r["tool_name"], r["is_error"], (r["detail"] or {}).get("error_code")) for r in rows]
     assert ("query_regulation", True, "invalid_arguments") in codes
     assert ("simulate_network", True, "invalid_arguments") in codes
-    assert ("nonexistent_tool", True, "unknown_tool") in codes
+    unknown = [r for r in rows if (r["detail"] or {}).get("error_code") == "unknown_tool"]
+    assert [r["tool_name"] for r in unknown] == ["desconocida", "desconocida"]
+    assert unknown[0]["detail"]["requested_name_sha256"] == agent_ledger.sha256_text(unknown_name)
+    assert "persona.ficticia" not in str(rows), "El texto del cliente nunca queda en el registro inmutable"
     assert ("simulate_network", True, "insufficient_scope") in codes
 
 

@@ -89,6 +89,7 @@ class McpGuardMiddleware:
     2. Translates ``HTTPException`` (403 insufficient scope, 429 lockout/rate limit with
        ``Retry-After``, 503 Valkey unavailable) raised during authentication/rate-limiting into
        clean JSON HTTP responses.
+    3. Answers 405 to anything but POST: the server is stateless and offers no event stream.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -97,6 +98,18 @@ class McpGuardMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
+            return
+
+        # Stateless server: a GET would open an event stream that never sends anything nor ends.
+        if scope["method"] != "POST":
+            await _send_http_exception(
+                send,
+                HTTPException(
+                    status_code=status.HTTP_405_METHOD_NOT_ALLOWED,
+                    detail="El servidor MCP solo admite POST.",
+                    headers={"Allow": "POST"},
+                ),
+            )
             return
 
         req_token = set_current_request(Request(scope))
@@ -132,6 +145,8 @@ async def _send_http_exception(send: Send, exc: HTTPException) -> None:
         error_code = "rate_limit_exceeded"
     elif exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
         error_code = "service_unavailable"
+    elif exc.status_code == status.HTTP_405_METHOD_NOT_ALLOWED:
+        error_code = "method_not_allowed"
     else:
         error_code = "request_rejected"
 

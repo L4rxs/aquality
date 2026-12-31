@@ -19,6 +19,7 @@ from api.core.tool_session import organization_session
 from api.main import app
 from api.services import network_registration
 from api.services.model_versions import ModelStore
+from core.celery_app import celery_app
 from tests.access_log_util import delete_organization_logs
 from tests.owner_db import owner_session
 from tests.test_e2_tool_contracts import _cleanup_org, _seed_org_and_user, _seed_signed_document
@@ -382,3 +383,32 @@ def test_15_endpoints_runtime_responses_preserve_exact_fields(contract_env: dict
         r15_missing = client.get("/api/v1/tasks/00000000-0000-0000-0000-000000000000", headers=h)
         assert r15_missing.status_code == 200
         assert r15_missing.json()["state"] == "PENDING"
+
+
+def test_task_that_ended_in_an_exception_answers_its_reason(contract_env: dict[str, Any]) -> None:
+    """Celery keeps the exception itself as the result: the typed answer must not turn into a 500."""
+    task_id = str(uuid.uuid4())
+    reason = "Escenario ficticio sin modificaciones"
+    with owner_session() as db:
+        db.execute(
+            text(
+                "INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, error, task_name, time_limit_s) "
+                "VALUES (:t, 'simulacion', 1, :n, 'FAILED', :e, 'prueba', 60)"
+            ),
+            {"t": task_id, "n": contract_env["net_id"], "e": reason},
+        )
+        db.commit()
+    celery_app.backend.store_result(task_id, ValueError(reason), "FAILURE")
+    try:
+        with TestClient(app) as client:
+            r = client.get(f"/api/v1/tasks/{task_id}", headers=contract_env["headers"])
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["state"] == "FAILURE"
+        assert body["error"] == reason
+        assert body["result"] == {}
+    finally:
+        celery_app.backend.forget(task_id)
+        with owner_session() as db:
+            db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": task_id})
+            db.commit()

@@ -25,7 +25,7 @@
    - Si el hilo de fondo termina más tarde, `ToolRegistry.invoke` consulta `aborted.is_set()` antes de escribir en el registro: en vez de registrar un «éxito» falso, registra un evento de error con `error_code="timeout_late_completion"` y `completed_after_timeout=True`.
 4. **Rechazo de argumentos desconocidos y herramienta desconocida:**
    - El SDK `mcp` puede ignorar claves extra antes de llamar al manejador. El manejador MCP recibe los argumentos crudos y los pasa íntegros a `registry.invoke(...)` para que Pydantic (`extra="forbid"`) los rechace y deje evento en `agent_ledger`.
-   - Para herramientas inexistentes, el servidor registra un evento de error (`unknown_tool`) en `agent_ledger` y responde `isError=True` en español antes de retornar.
+   - Para herramientas inexistentes, el servidor registra un evento de error (`unknown_tool`) en `agent_ledger` y responde `isError=True` en español antes de retornar. El nombre pedido **no** se guarda (podría traer datos personales y el registro es inmutable): queda `desconocida` y su huella SHA-256 en `detail.requested_name_sha256`.
    - Si falla la escritura en `agent_ledger` (`AgentLedgerWriteError`), el resultado nunca se entrega al cliente (falla cerrada).
 5. **Límite de tasa en Valkey (fail-closed 503):**
    - Contador de ventana fija de 60 s por `service_account_id` (`aq:mcp:rate:<id>:<minuto>`) en Valkey para consistencia entre procesos (producción corre dos trabajadores de `api`). Si Valkey no responde, la petición se rechaza con HTTP 503.
@@ -34,6 +34,12 @@
 7. **Preservación exacta del JSON en los 15 endpoints (`response_model`):**
    - Se capturaron las respuestas reales antes de tipar y se compararon después. En `SimulationResultRowOut` se añadió `@field_serializer("timestamp")` para conservar el sufijo `+00:00` en vez de `Z`, manteniendo igualdad campo a campo y tipo a tipo.
    - Se actualizaron `docs/arquitectura/GLOSARIO_ESQUEMA_INGLES.md` (grupos de ruta `tools` y `agent-ledger`) y `src/api/routers/audit.py` (329 líneas ≤ 330 de F10a).
+
+8. **Correcciones de la revisión del PR:**
+   - `GET /api/v1/tasks/{task_id}` devolvía 500 con el contrato tipado si la tarea había terminado en excepción; vuelve a responder 200 con el motivo.
+   - `/mcp/` solo admite `POST` (405 en lo demás): un `GET` autenticado dejaba abierto un flujo que nunca enviaba nada.
+   - `tools/list` publica el esquema de entrada del registro tal cual, con `additionalProperties: false`; el SDK lo perdía al derivarlo de la firma.
+   - Un cliente que se conecta para una sola llamada gasta 3 peticiones del límite por minuto (inicio, aviso y llamada): conviene reutilizar la sesión.
 
 ## 2. Tamaño de la imagen Docker `api` (antes y después)
 
@@ -55,7 +61,7 @@
 - **Pruebas backend (PostgreSQL 18 + PostGIS 3.6, Valkey 9.0.8, Celery real):**
   - `tests/test_e2_mcp.py`: **8 passed** (401/403/413/421/429/503, bloqueo por IP y `access_logs`, `tools/list` e `isError` registrados, tiempo agotado y finalización tardía, falla cerrada del registro, Caddy + `MCP_ENABLED=false`, endpoints HTTP de herramientas/registro, idempotencia de `analyze_shutdown` + `task_status` con Celery real).
   - `tests/test_e2_tools_rls.py`: **2 passed** (aislamiento A/B secuencial y concurrente mezclado en las 12 herramientas vía MCP).
-  - `tests/test_e2_openapi_contracts.py`: **2 passed** (15 endpoints con `response_model` tipado en OpenAPI y verificación en tiempo de ejecución sin pérdida ni cambio de campos).
+  - `tests/test_e2_openapi_contracts.py`: **3 passed** (15 endpoints con `response_model` tipado en OpenAPI y verificación en tiempo de ejecución sin pérdida ni cambio de campos).
   - Regresión combinada (`test_e2_*`, `test_f10a_services`, `test_schema_glossary`, `test_f10b_data_layer`, `test_f13_organizations`, `test_f26_platform`): **289 passed, 0 failed**.
   - `python -m scripts.verify_agent_ledger`: `OK: cadena íntegra`.
 - **Pruebas frontend (`frontend/aquality-web/`):**

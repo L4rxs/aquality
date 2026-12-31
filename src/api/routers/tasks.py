@@ -3,6 +3,7 @@ import logging
 
 from celery.result import AsyncResult
 from fastapi import APIRouter, Depends
+from fastapi.encoders import jsonable_encoder
 
 from api.core.security import require_role
 from api.core.stored_json import to_api
@@ -95,10 +96,14 @@ def get_task_status(
     elif db_status == "COMPLETED" and state in ("PENDING", "STARTED", "RETRY"):
         state, result = "SUCCESS", row[1]
 
+    # A task that ended in an exception has the exception itself as its Celery result: the reason goes in ``error``.
+    if isinstance(result, BaseException):
+        result = {}
+
     return {
         "task_id": task_id,
         "state": state,
-        "result": to_api(result),
+        "result": jsonable_encoder(to_api(result)),
         "error": error,
         "progress": 100 if state == "SUCCESS" else progress,
         "stage": stage,
