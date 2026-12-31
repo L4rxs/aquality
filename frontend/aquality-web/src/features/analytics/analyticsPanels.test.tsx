@@ -435,6 +435,7 @@ describe("BalanceDashboard (E1c2)", () => {
 });
 
 describe("Rótulos de alertas E1b", () => {
+  // On the simulated day of the scenarioStore mock: with the real date the panel hides them as future ones
   const analyticsAnomalies: Anomaly[] = [
     {
       id: 101,
@@ -445,7 +446,7 @@ describe("Rótulos de alertas E1b", () => {
       description: "Caudal sobre línea base en Q-NOCHE",
       discord_score: 6.2,
       reference: 5.0,
-      created_at: new Date().toISOString(),
+      created_at: "2026-12-30T12:00:00-05:00",
       lat: 8.88,
       lon: -75.79,
     },
@@ -458,7 +459,7 @@ describe("Rótulos de alertas E1b", () => {
       description: "Diferencia sostenida en P-RESIDUO",
       discord_score: 11.4,
       reference: 10.0,
-      created_at: new Date().toISOString(),
+      created_at: "2026-12-30T12:00:00-05:00",
       lat: 8.89,
       lon: -75.8,
     },
