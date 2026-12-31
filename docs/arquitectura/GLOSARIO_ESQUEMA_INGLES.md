@@ -18,6 +18,8 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 | Hoy | En inglés |
 | --- | --- |
+| `agent_ledger` | sin cambio |
+| `agent_ledger_heads` | sin cambio |
 | `alertas` | `alerts` |
 | `aq_access_log_head` | sin cambio |
 | `aq_nombres_red_f13` | sin cambio |
@@ -458,7 +460,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`acknowledged_alerts`, `anomaly_score`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `base_calibration_id`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `billed_m3`, `billed_subscribers`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decade`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evaluation`, `evidence`, `factor`, `formula_version`, `geom`, `hashed_password`, `holdout_mae`, `holdout_pairs`, `id`, `inflow_m3`, `inflow_source`, `inp_base_sha256`, `ip`, `ipuf`, `is_anomaly`, `is_at_limit`, `is_head`, `is_identifiable`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `max_diameter_mm`, `max_factor`, `maximum_pressure_mwc`, `measured_hours`, `method`, `metrics`, `min_diameter_mm`, `min_factor`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `nrw_source`, `observation_count`, `observed_max`, `observed_min`, `pdf_sha256`, `permissions`, `pipe_count`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sensitivity_mwc`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `approval`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `base_calibration_id`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `billed_m3`, `billed_subscribers`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decade`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evaluation`, `event_type`, `evidence`, `execution_id`, `factor`, `formula_version`, `geom`, `hashed_password`, `holdout_mae`, `holdout_pairs`, `id`, `idempotency_key`, `inflow_m3`, `inflow_source`, `inp_base_sha256`, `input_sha256`, `ip`, `ipuf`, `is_anomaly`, `is_at_limit`, `is_error`, `is_head`, `is_identifiable`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `max_diameter_mm`, `max_factor`, `maximum_pressure_mwc`, `measured_hours`, `method`, `metrics`, `min_diameter_mm`, `min_factor`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `model_profile`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `nrw_source`, `observation_count`, `observed_max`, `observed_min`, `output_sha256`, `pdf_sha256`, `permissions`, `pipe_count`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `question_sha256`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sensitivity_mwc`, `service_account_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `tool_name`, `tool_version`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
 
 ## Funciones
 
@@ -466,7 +468,13 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | --- | --- |
 | `access_logs_chain` | sin cambio |
 | `access_logs_immutable` | sin cambio |
+| `agent_ledger_chain` | sin cambio |
+| `agent_ledger_heads_immutable` | sin cambio |
+| `agent_ledger_immutable` | sin cambio |
 | `aq_access_log_fingerprint` | sin cambio |
+| `aq_agent_ledger_canon` | sin cambio |
+| `aq_agent_ledger_fingerprint` | sin cambio |
+| `aq_agent_ledger_heads` | sin cambio |
 | `aq_analyze_network_model` | sin cambio |
 | `aq_asegurar_particion_mes` | `aq_ensure_month_partition` |
 | `aq_codigos_red_ocupados` | `aq_taken_network_codes` |
