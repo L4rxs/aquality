@@ -112,7 +112,7 @@ def _fingerprint_b(db, org: int, networks: list[int]) -> dict[str, str | None]:
     """Picture of every row of B (to see that nothing A did changed them)."""
     photo: dict[str, str | None] = {}
     for t in _tables_with(db, "organization_id"):
-        if t == "access_logs":
+        if t in ("access_logs", "agent_ledger_heads"):
             continue
         photo[t] = db.execute(
             text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x WHERE organization_id = :o"),  # noqa: S608

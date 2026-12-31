@@ -863,3 +863,52 @@ git checkout <versión anterior> && $DC build && $DC up -d
 **Se pierden** las filas de `ipuf_balances` y las tres reglas técnicas (con cualquier cambio que hubiera hecho el ingeniero).
 `aq_grant_bi()` y `mv_network_nrw_daily` vuelven exactamente a la versión de `0025_bi_views` (se revoca `networks.is_demo` a `grafana_bi`). Los datos de
 migraciones anteriores no cambian. Si necesita conservar los agregados IPUF, haga un respaldo antes.
+
+# E2a: registro encadenado de agentes y catálogo de herramientas
+
+## 15. Actualizar a E2a
+
+### 15.1 Qué cambia y qué no
+
+- **No se conecta ningún modelo de lenguaje ni cambia el frontend.** Tampoco se añade ninguna librería ni variable nueva en `.env`, y el tamaño de la imagen `api` no crece por dependencias nuevas.
+- **Registro encadenado de agentes (`agent_ledger` y `agent_ledger_heads`):** cada evento de herramientas o agentes queda enlazado con SHA-256 por organización (`chain_position` sin huecos, `previous_fingerprint` y `row_fingerprint` fijados por el disparador `agent_ledger_chain()`). Solo se guardan huellas de preguntas, entradas y salidas — nunca textos libres — porque la tabla es de solo inserción (`UPDATE`, `DELETE` y `TRUNCATE` fallan incluso para el dueño).
+- **Aislamiento y permisos en cada arranque:** `agent_ledger` queda con `SELECT` e `INSERT` bajo RLS por organización (`aq_isolation` y `aq_system`). `agent_ledger_heads` queda cerrada para toda la aplicación (`aquality_rls` y `aquality_system`); la verificación en modo sistema lee las cabezas solo mediante la función `SECURITY DEFINER` `aq_agent_ledger_heads()`. `aq_rls_permissions` admite arreglos de permisos vacíos para que `aq_grant_rls()` conserve ese cierre en cada arranque.
+- **Catálogo de 11 herramientas + `task_status` (`src/api/services/tools/`):** contratos estrictos Pydantic v2 (`extra="forbid"`, tope de 64 KB, procedencia obligatoria, tres capas contra datos personales y escritura falla cerrada en `agent_ledger`). Todas son de solo lectura y nunca escriben datos del negocio ni tocan `red_activa.inp` ni SCADA/OT.
+- **Dos tareas Celery nuevas de solo lectura (`src/api/tasks/tool_tasks.py`):** `simulate_network` (cola `simulation_interactive`) y `compute_confidence_band` (cola `simulation_batch`). Se ejecutan en los *workers* que ya existen, sin crear colas ni servicios nuevos.
+- **Límite documentado del encadenado:** sin un ancla externa guardada fuera de la base (por ejemplo en almacenamiento inmutable con Object Lock o copia fuera del servidor), un superusuario con control total de PostgreSQL podría reescribir toda la cadena desde la posición 1 sin que la verificación local lo note. El verificador `scripts.verify_agent_ledger` ya soporta `--save-anchor` y `--anchor`; la exportación diaria automática queda para una fase posterior.
+- **Migración:** `0030_agent_ledger`. No modifica ni borra ninguna fila de tablas anteriores.
+
+### 15.2 Pasos
+
+Los mismos de la sección 11.2: respaldo con la versión instalada, código e imágenes nuevas, detener lo que usa la base, arrancar (`init` aplica `0030_agent_ledger` y vuelve a aplicar `prepare_rls`) y correr el humo de producción. No hay que vaciar las colas ni cambiar el `.env`.
+
+### 15.3 Comprobar
+
+```bash
+# Debe decir 0030_agent_ledger
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# Verificar la cadena de punta a punta (debe responder OK y salir con código 0)
+$DC run --rm --no-deps api python -m scripts.verify_agent_ledger
+# Confirmar que agent_ledger_heads queda cerrada para la aplicación (debe responder f|f)
+$DC exec postgres psql -U aquality_app -d aquality -Atc \
+  "SELECT has_table_privilege('aquality_rls', 'agent_ledger_heads', 'SELECT'),
+          has_table_privilege('aquality_system', 'agent_ledger_heads', 'SELECT')"
+```
+
+Opcionalmente, guarde un ancla externa fuera del servidor de base de datos:
+
+```bash
+$DC run --rm --no-deps api python -m scripts.verify_agent_ledger --save-anchor /tmp/ancla_reg.json
+```
+
+### 15.4 Volver a la versión anterior
+
+Primero la migración, con el código nuevo todavía instalado, y después el código:
+
+```bash
+$DC stop $($DC ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0029_ipuf_balance
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden** todas las filas de `agent_ledger` y `agent_ledger_heads`, junto con sus disparadores y funciones de verificación. `aq_rls_permissions` y `aq_grant_rls()` vuelven exactamente a la versión de `0025a_app_role`. Todos los datos de `0029_ipuf_balance` y migraciones anteriores permanecen intactos. Si necesita conservar el historial de eventos de agentes, haga un respaldo antes de devolver la migración.

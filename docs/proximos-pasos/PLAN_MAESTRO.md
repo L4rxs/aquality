@@ -175,8 +175,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; `G-HAL-04` #6–8 cerradas)* | `0026_forecast_runs` | `hecha` | `PR #38` |
 | `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_leak_detection` | `hecha` | `PR #39` |
 | `E1c` | Calibración de rugosidad por grupos (`F16`) y su pantalla | `E1` | `E1b` | `—` | `0028_roughness_calibration` | `hecha` | `PR #40` |
-| `E1c2` | Balance hídrico IPUF, umbrales IANC y pantallas de analítica | `E1` | `E1c` | `—` | `0029_ipuf_balance` | `en curso` | `PR #41` |
-| `E2a` | Registro encadenado de agentes (`REG`) y catálogo de 11 herramientas con contrato (`HER`) | `E2` | `E1c2` | `—` *(`R-DEC-01` aprobada)* | `0030_registro_agente` | `pendiente` | `—` |
+| `E1c2` | Balance hídrico IPUF, umbrales IANC y pantallas de analítica | `E1` | `E1c` | `—` | `0029_ipuf_balance` | `hecha` | `PR #41` |
+| `E2a` | Registro encadenado de agentes (`REG`) y catálogo de 11 herramientas con contrato (`HER`) | `E2` | `E1c2` | `—` *(`R-DEC-01` aprobada)* | `0030_agent_ledger` | `en curso` | `PR #42` |
 | `E2b` | Servidor MCP interno (`/mcp/`), `response_model` en 15 endpoints vinculados y pantalla `/herramientas` | `E2` | `E2a` | `—` | Ninguna | `pendiente` | `—` |
 | `E2c` | Banco de evaluación (`EVA`) en bloqueo aislado (`requirements-eval.lock`), ≥ 100 muestras y `banco-eva` | `E2` | `E2b` | Revisión de ≥ 100 muestras con un ingeniero civil con matrícula | Ninguna | `pendiente` | `—` |
 | `E3p` | Deliberación y elección tecnológica agéntica: hardware/servidor de modelo local, `SEU` y `NUB` *(ADR)* | `E3` | `E2c` | `R-DEC-03` *(y opcional `R-DEC-06`)* | Ninguna | `pendiente` | `—` |

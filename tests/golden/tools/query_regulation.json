@@ -1,0 +1,388 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "$defs": {
+      "ParameterRegulationQuery": {
+        "additionalProperties": false,
+        "description": "First variant of the discriminated union (E5 will add regulation/article variants).",
+        "properties": {
+          "altitude_masl": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Altitud opcional en m s. n. m.",
+            "title": "Altitude Masl"
+          },
+          "parameter": {
+            "description": "Parámetro normativo (ej. presion, velocidad)",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Parameter",
+            "type": "string"
+          },
+          "population": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Población de diseño o servida",
+            "title": "Population"
+          },
+          "query_type": {
+            "const": "parameter",
+            "default": "parameter",
+            "title": "Query Type",
+            "type": "string"
+          },
+          "scenario": {
+            "default": "qmh",
+            "description": "Escenario hidráulico (ej. qmh, estatica, operacion)",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Zona opcional (urbana/rural)",
+            "title": "Zone"
+          }
+        },
+        "required": [
+          "parameter"
+        ],
+        "title": "ParameterRegulationQuery",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Input envelope carrying a discriminated query variant so E5 can extend it cleanly.",
+    "properties": {
+      "query": {
+        "$ref": "#/$defs/ParameterRegulationQuery"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "title": "QueryRegulationInput",
+    "type": "object"
+  },
+  "level": "A0",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "query_regulation",
+  "output_schema": {
+    "$defs": {
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado",
+              "sin_datos"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Selected active regulatory rule for the requested parameter and scenario.",
+    "properties": {
+      "article": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Article"
+      },
+      "confirmation_status": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Confirmation Status"
+      },
+      "found": {
+        "title": "Found",
+        "type": "boolean"
+      },
+      "max_value": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Max Value"
+      },
+      "min_value": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Min Value"
+      },
+      "note": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Note"
+      },
+      "parameter": {
+        "title": "Parameter",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "query_type": {
+        "const": "parameter",
+        "default": "parameter",
+        "title": "Query Type",
+        "type": "string"
+      },
+      "regulation_reference": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Regulation Reference"
+      },
+      "rule_code": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Rule Code"
+      },
+      "rule_title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Rule Title"
+      },
+      "scenario": {
+        "title": "Scenario",
+        "type": "string"
+      },
+      "source_type": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Source Type"
+      },
+      "unit": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Unit"
+      }
+    },
+    "required": [
+      "provenance",
+      "found",
+      "parameter",
+      "scenario"
+    ],
+    "title": "QueryRegulationOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

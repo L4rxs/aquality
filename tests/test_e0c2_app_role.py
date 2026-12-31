@@ -257,7 +257,9 @@ def test_the_system_role_only_works_with_the_data(owner):
                   "organizations": ["SELECT"], "forecast_runs": ["SELECT", "INSERT"],
                   "night_flows": ["SELECT", "INSERT", "UPDATE"],
                   "calibration_roughness_groups": ["SELECT", "INSERT"],
-                  "ipuf_balances": ["SELECT", "INSERT"]}  # fmt: skip
+                  "ipuf_balances": ["SELECT", "INSERT"],
+                  "agent_ledger": ["SELECT", "INSERT"],
+                  "agent_ledger_heads": []}  # fmt: skip
     for name, kind, partition, held in rows:
         if name == "alembic_version" or name == "migraciones_sql" or name.startswith("aq_") or partition:
             expected = []
@@ -291,11 +293,13 @@ def test_each_definer_function_is_fixed_and_closed(owner):
         "aq_taken_network_codes(text)": both,
         "aq_analyze_network_model()": both,
         "aq_verify_access_logs()": system,
+        "aq_agent_ledger_heads()": system,
         "aq_ensure_month_partition(text,date)": system,
         "aq_retain_partitions(text,integer)": system,
         "aq_default_partition_rows(text)": system,
         "aq_fill_organization()": [],
         "access_logs_chain()": [],
+        "agent_ledger_chain()": [],
     }
     for name, config, open_to_public, _ in rows:
         assert config == "search_path=public, pg_temp", name

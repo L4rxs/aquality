@@ -1,0 +1,297 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``compare_field_data``.",
+    "properties": {
+      "network_id": {
+        "description": "Identificador de la red",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Network Id",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "network_id"
+    ],
+    "title": "CompareFieldDataInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "compare_field_data",
+  "output_schema": {
+    "$defs": {
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado",
+              "sin_datos"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Aggregate field measurement vs. model comparison metrics (in mwc).",
+    "properties": {
+      "bias_mwc": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Bias Mwc"
+      },
+      "by_type": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "title": "By Type",
+        "type": "object"
+      },
+      "compared": {
+        "title": "Compared",
+        "type": "integer"
+      },
+      "mae_mwc": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Mae Mwc"
+      },
+      "measured_nodes": {
+        "title": "Measured Nodes",
+        "type": "integer"
+      },
+      "measured_nodes_pct": {
+        "title": "Measured Nodes Pct",
+        "type": "number"
+      },
+      "measurements": {
+        "title": "Measurements",
+        "type": "integer"
+      },
+      "network_id": {
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "pct_within_alarm": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Pct Within Alarm"
+      },
+      "pct_within_warning": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Pct Within Warning"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "rmse_mwc": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Rmse Mwc"
+      },
+      "since": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Since"
+      },
+      "total_nodes": {
+        "title": "Total Nodes",
+        "type": "integer"
+      },
+      "until": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Until"
+      }
+    },
+    "required": [
+      "provenance",
+      "network_id",
+      "measurements",
+      "compared",
+      "mae_mwc",
+      "rmse_mwc",
+      "bias_mwc",
+      "measured_nodes",
+      "total_nodes",
+      "measured_nodes_pct",
+      "by_type",
+      "pct_within_warning",
+      "pct_within_alarm",
+      "since",
+      "until"
+    ],
+    "title": "CompareFieldDataOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

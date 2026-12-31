@@ -79,6 +79,9 @@ LIMITS = {
     # AI (only with the worker of the `ml` profile)
     "api.tasks.ai_tasks.train_nhits": (270, 300),
     "api.tasks.ai_tasks.detect_stumpy_anomalies": (240, 270),  # every 5 min
+    # E2a: read-only tool tasks
+    "api.tasks.tool_tasks.simulate_network": (240, 300),
+    "api.tasks.tool_tasks.compute_confidence_band": (270, 300),
 }
 
 
@@ -94,11 +97,13 @@ TASK_ROUTES = {
     "tasks.simulation_tasks.simulate_all_networks_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.confidence_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.tool_tasks.compute_confidence_band": {"queue": QUEUE_SIM_BATCH},
     # E1a: never in `ml`, whose worker is optional
     "api.tasks.analytics_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.audit_tasks.*": {"queue": QUEUE_AUDIT},
     # WNTR — interactive (started by a user)
     "tasks.simulation_tasks.simulate_network_interactive": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.tool_tasks.simulate_network": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.scenarios.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.contingency_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.visit_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
@@ -144,6 +149,7 @@ celery_app = Celery(
         "api.tasks.maintenance_tasks",
         "api.tasks.partition_tasks",
         "api.tasks.visit_tasks",
+        "api.tasks.tool_tasks",
     ],
 )
 
