@@ -912,4 +912,3 @@ git checkout <versión anterior> && $DC build && $DC up -d
 ```
 
 **Se pierden** todas las filas de `agent_ledger` y `agent_ledger_heads`, junto con sus disparadores y funciones de verificación. `aq_rls_permissions` y `aq_grant_rls()` vuelven exactamente a la versión de `0025a_app_role`. Todos los datos de `0029_ipuf_balance` y migraciones anteriores permanecen intactos. Si necesita conservar el historial de eventos de agentes, haga un respaldo antes de devolver la migración.
-
