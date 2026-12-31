@@ -530,6 +530,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `escenarios` | `scenarios` |
 | `firmas` | `signatures` |
 | `flow-zones` | sin cambio |
+| `herramientas` | `tools` |
 | `ia` | `ai` |
 | `kpis` | sin cambio |
 | `modules` | sin cambio |
@@ -537,6 +538,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `perfil-profesional` | `professional-profile` |
 | `red` | `network-elements` |
 | `redes` | `networks` |
+| `registro-agente` | `agent-ledger` |
 | `reportes` | `reports` |
 | `scada` | sin cambio |
 | `simulations` | sin cambio |
