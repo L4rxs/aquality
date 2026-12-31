@@ -78,6 +78,15 @@ def network_provenance_info(db: Session, network_id: int, *, require_model: bool
     }
 
 
+def model_version_of(db: Session, network_id: int, model_sha256: str) -> int | None:
+    """Version of the network whose file has that SHA-256 (the most recent one, if it was restored)."""
+    found = db.execute(
+        text("SELECT max(id) FROM model_versions WHERE network_id = :r AND sha256 = :s"),
+        {"r": int(network_id), "s": model_sha256},
+    ).scalar()
+    return int(found) if found is not None else None
+
+
 def build_provenance(
     *,
     tool_name: str,

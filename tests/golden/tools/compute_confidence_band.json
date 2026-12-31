@@ -62,7 +62,8 @@
               "medido",
               "importado",
               "simulado",
-              "estimado"
+              "estimado",
+              "sin_datos"
             ],
             "title": "Classification",
             "type": "string"

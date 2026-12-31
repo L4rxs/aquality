@@ -67,13 +67,14 @@ def _execute(inp: CompareFieldDataInput, organization_id: int) -> CompareFieldDa
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
-            classification="medido",
+            classification="medido" if data["measurements"] else "sin_datos",
             engine_version=SQL_ENGINE_VERSION,
             model_version_id=meta["model_version_id"],
             model_sha256=meta["model_sha256"],
             rules_version=rules_ver,
             data_until=until_dt,
             is_demo_network=meta["is_demo"],
+            note=None if data["measurements"] else "Sin datos: la red no tiene mediciones de campo.",
         )
         return CompareFieldDataOutput(
             network_id=int(data["network_id"]),

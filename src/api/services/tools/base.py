@@ -27,14 +27,14 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy.exc import SQLAlchemyError
 
 from api.core import rls
 from api.services import agent_ledger
 
 logger = logging.getLogger(__name__)
 
-Classification = Literal["medido", "importado", "simulado", "estimado"]
+# "sin_datos": the query worked but there was nothing to report; never labelled as measured
+Classification = Literal["medido", "importado", "simulado", "estimado", "sin_datos"]
 AutonomyLevel = Literal["A0", "A1", "A2", "A3"]
 ToolScope = Literal["herramientas:leer", "herramientas:calcular"]
 ExecutionMode = Literal["sincrona", "tarea"]
@@ -149,7 +149,15 @@ _ALLOWED_FIELD_EXCEPTIONS = frozenset(
 # Layer 2: runtime value scanners
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _CO_MOBILE_RE = re.compile(r"(?<!\d)(?:\+?57[\s.-]?)?3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)")
-_CO_ID_RE = re.compile(r"(?i)\b(?:c\.?\s*c\.?|c[eé]dula|nit)\s*[:#.]?\s*\d{6,12}(?:-\d)?\b")
+# With or without thousands separators: "CC 1.020.304.050", "cédula No. 1020304050", "NIT 900.123.456-7"
+_CO_ID_RE = re.compile(
+    r"(?i)\b(?:c\.?\s*c\.?|c[eé]dula(?:\s+de\s+ciudadan[ií]a)?|nit)\s*(?:n(?:o|[uú]m(?:ero)?)?\s*[.°º]?)?\s*[:#.]?\s*"
+    r"(?:\d{6,12}|\d{1,3}(?:[.,\s]\d{3}){2,3})(?:\s*-\s*\d)?(?!\d)"
+)
+# Hashes and task ids: ten digits in a row inside them are not a phone number
+_HASH_OR_UUID_RE = re.compile(
+    r"(?<![0-9A-Za-z])(?:[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9A-Za-z])"
+)
 _CO_LICENSE_RE = re.compile(
     r"(?i)(?:\b(?:matr[ií]cula|copnia|c\.?p\.?n\.?a\.?a\.?|t\.?\s*p\.?)\s*[:#.]?\s*[A-Z0-9]{2,8}[-/]\d{4,10}\b"
     r"|\b\d{5}-\d{5,6}\s*(?:COR|ANT|CUN|ATL|BOL|VAL|SAN|BOY|CAL|CAU|CES|CHO|HUI|MAG|MET|NAR|NDS|QUI|RIS|SUC|TOL|CND)\b)"
@@ -167,6 +175,15 @@ class ToolError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+def public_error(message: str) -> str:
+    """Error text that can be shown: without database internals nor possible personal data."""
+    if "psycopg" in message or "[SQL:" in message or "sqlalche.me" in message:
+        return "Error interno de base de datos"
+    if suspicious_values(message):
+        return "Error interno (detalle omitido: podría contener datos personales)"
+    return message[:500]
 
 
 class ToolInput(BaseModel):
@@ -293,6 +310,7 @@ def suspicious_values(payload: Any, prefix: str = "") -> list[str]:
     findings: list[str] = []
 
     def _scan_text(text_val: str, path: str) -> None:
+        text_val = _HASH_OR_UUID_RE.sub(" ", text_val)
         if _EMAIL_RE.search(text_val):
             findings.append(f"{path}: correo electrónico")
         if _CO_MOBILE_RE.search(text_val):
@@ -529,10 +547,18 @@ class ToolRegistry:
             if event_type == agent_ledger.EVENT_TOOL_CALL and error_code in ("insufficient_scope", "invalid_arguments"):
                 event_type = agent_ledger.EVENT_ERROR
             raised = exc
-        except (SQLAlchemyError, ValueError, TypeError, LookupError, RuntimeError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001 - whatever it is, it is recorded; its text never reaches the caller
             is_error = True
             error_code = "execution_error"
-            raised = ToolError("execution_error", f"Error al ejecutar '{definition.name}': {exc}")
+            logger.error(
+                "Error al ejecutar la herramienta %s (ejecución %s): %s",
+                definition.name,
+                exec_id,
+                public_error(str(exc)),
+            )
+            raised = ToolError(
+                "execution_error", f"No se pudo ejecutar '{definition.name}' por un error interno (ejecución {exec_id})"
+            )
         finally:
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             detail: dict[str, Any] = {"duration_ms": duration_ms}

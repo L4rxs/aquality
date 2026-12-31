@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 from pydantic import Field
+from sqlalchemy import text
 
 from api.core.tool_session import organization_session
+from api.services.agent_ledger import sha256_canonical
 from api.services.confidence import MC_SAMPLES, MC_SAMPLES_MIN
 from api.services.tools.base import (
     PG_INT4_MAX,
@@ -47,6 +49,11 @@ class ComputeConfidenceBandInput(ToolInput):
 def _execute(inp: ComputeConfidenceBandInput, organization_id: int) -> LaunchedTaskOutput:
     with organization_session(organization_id) as db:
         meta = network_provenance_info(db, inp.network_id, require_model=True)
+        # The demand variation of each node depends on its level, which changes with every field measurement
+        levels = db.execute(
+            text("SELECT node_id, level FROM node_confidence WHERE network_id = :r ORDER BY node_id"),
+            {"r": inp.network_id},
+        ).all()
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
@@ -63,6 +70,7 @@ def _execute(inp: ComputeConfidenceBandInput, organization_id: int) -> LaunchedT
             tool_version=TOOL_VERSION,
             organization_id=organization_id,
             normalized_input=inp.model_dump(mode="json"),
+            state={"levels_sha256": sha256_canonical([[str(n), int(level)] for n, level in levels])},
             celery_task=CELERY_TASK,
             kind="confianza_herramienta",
             reference_id=inp.network_id,

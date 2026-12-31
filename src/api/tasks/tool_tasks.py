@@ -19,6 +19,7 @@ from sqlalchemy import text
 from api.core.database import task_session
 from api.services import confidence, documents
 from api.services.regulatory import RegulatoryService
+from api.services.tools.provenance import model_version_of
 from api.tasks.active_model import active_path
 from core.celery_app import celery_app
 
@@ -29,15 +30,7 @@ def _copy_active_inp(network_id: int, tmpdir: str) -> tuple[str, dict[str, Any]]
     """Copies the active ``.inp`` of ``network_id`` under ``pg_advisory_xact_lock`` into ``tmpdir``."""
     with task_session() as db:
         row = (
-            db.execute(
-                text("""
-                SELECT n.id, n.code, n.is_demo, n.model_version_id, mv.sha256 AS model_sha256
-                  FROM networks n
-                  LEFT JOIN model_versions mv ON mv.id = n.model_version_id
-                 WHERE n.id = :rid
-            """),
-                {"rid": int(network_id)},
-            )
+            db.execute(text("SELECT id, code, is_demo FROM networks WHERE id = :rid"), {"rid": int(network_id)})
             .mappings()
             .first()
         )
@@ -52,12 +45,13 @@ def _copy_active_inp(network_id: int, tmpdir: str) -> tuple[str, dict[str, Any]]
 
         dst = Path(tmpdir) / "network_copy.inp"
         shutil.copy2(src, dst)
-        sha = str(row["model_sha256"]) if row["model_sha256"] else documents.sha256_bytes(dst.read_bytes())
+        # Fingerprint of the bytes that are simulated, whatever the network's version was when it was queued
+        sha = documents.sha256_bytes(dst.read_bytes())
         meta = {
             "network_id": int(row["id"]),
             "code": code,
             "is_demo": bool(row["is_demo"]),
-            "model_version_id": int(row["model_version_id"]) if row["model_version_id"] is not None else None,
+            "model_version_id": model_version_of(db, network_id, sha),
             "model_sha256": sha,
         }
     return str(dst), meta

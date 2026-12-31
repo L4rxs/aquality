@@ -23,7 +23,14 @@ def organization_session(
     user_id: int | None = None,
     service_account_id: int | None = None,
 ) -> Iterator[Session]:
-    """Opens a dedicated ``task_session`` pinned to the given organization's RLS context."""
+    """Opens a dedicated ``task_session`` pinned to the given organization's RLS context.
+
+    Without an explicit actor it keeps the one of the current context (set by ``ToolRegistry.invoke``):
+    a user limited to some networks (``user_networks``) must stay limited inside the tool.
+    """
+    current = rls.current()
+    if user_id is None and service_account_id is None and current.organization_id == int(organization_id):
+        user_id, service_account_id = current.user_id, current.service_account_id
     ctx = rls.for_organization(organization_id, user_id=user_id, service_account_id=service_account_id)
     with rls.context(ctx), task_session() as db:
         yield db

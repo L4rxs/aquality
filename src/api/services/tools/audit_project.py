@@ -14,7 +14,6 @@ from api.services.audit import projects as audit_projects
 from api.services.tools.base import PG_INT4_MAX, ToolDefinition, ToolError, ToolInput, ToolOutput
 from api.services.tools.provenance import (
     build_provenance,
-    current_rules_version,
     hydraulic_engine_version,
     network_provenance_info,
 )
@@ -130,7 +129,8 @@ def _execute(inp: AuditProjectInput, organization_id: int) -> AuditProjectOutput
         sig = res.get("signature")
         is_signed = bool(sig and sig.get("status") == "firmado")
         sig_hash = str(sig["signature_hash"]) if (sig and sig.get("signature_hash")) else None
-        rules_ver = str(sig["rules_version"]) if (sig and sig.get("rules_version")) else current_rules_version(db)
+        # Rules of the run (stored with its document), never the current ones
+        rules_ver = str(sig["rules_version"]) if (sig and sig.get("rules_version")) else None
 
         net_meta = None
         if proj["target_network_id"] is not None:
@@ -139,13 +139,26 @@ def _execute(inp: AuditProjectInput, organization_id: int) -> AuditProjectOutput
             except ToolError:
                 net_meta = None
 
+        # The model that this run used, not the network's current one
+        run_model = (
+            db.execute(
+                text("""
+                SELECT r.model_version_id, mv.sha256
+                  FROM audit_runs r LEFT JOIN model_versions mv ON mv.id = r.model_version_id
+                 WHERE r.id = :run
+            """),
+                {"run": run_id},
+            )
+            .mappings()
+            .one()
+        )
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
             classification="simulado",
             engine_version=hydraulic_engine_version(),
-            model_version_id=net_meta["model_version_id"] if net_meta else None,
-            model_sha256=net_meta["model_sha256"] if net_meta else None,
+            model_version_id=run_model["model_version_id"],
+            model_sha256=run_model["sha256"],
             rules_version=rules_ver,
             is_demo_network=net_meta["is_demo"] if net_meta else None,
         )

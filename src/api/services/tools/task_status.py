@@ -10,11 +10,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from api.core.tool_session import organization_session
-from api.services.tools.base import Classification, ToolDefinition, ToolInput, ToolOutput
-from api.services.tools.provenance import SQL_ENGINE_VERSION, build_provenance, hydraulic_engine_version
+from api.services.tools.base import Classification, ToolDefinition, ToolInput, ToolOutput, public_error
+from api.services.tools.provenance import (
+    SQL_ENGINE_VERSION,
+    build_provenance,
+    hydraulic_engine_version,
+    model_version_of,
+)
 
 TOOL_NAME = "task_status"
 TOOL_VERSION = "1.0.0"
+MAX_SHUTDOWN_NODES = 20
 
 
 class TaskStatusInput(ToolInput):
@@ -46,14 +52,17 @@ class SimulateNetworkSummary(BaseModel):
     worst_nodes: list[NodePressureItem]
 
 
-class ShutdownDropItem(BaseModel):
+class ShutdownNodeItem(BaseModel):
+    """Node whose service worsens with the shutdown; ``None`` in a pressure means "Sin datos"."""
+
     model_config = ConfigDict(extra="forbid")
 
     node_id: str
-    base_pressure_mwc: float | None
-    shutdown_pressure_mwc: float | None
-    drop_mwc: float | None
-    status: str | None
+    status: str
+    base_min_pressure_mwc: float | None
+    shutdown_min_pressure_mwc: float | None
+    worst_change_mwc: float | None = Field(description="Cambio más desfavorable en mca (negativo = la presión baja)")
+    worst_hour: float | None
 
 
 class AnalyzeShutdownSummary(BaseModel):
@@ -62,11 +71,16 @@ class AnalyzeShutdownSummary(BaseModel):
     kind: Literal["analyze_shutdown"] = "analyze_shutdown"
     pipe_id: str | None
     isolation_mode: str | None
-    affected_nodes: int | None
-    critical_nodes: int | None
-    warning_nodes: int | None
-    max_drop_mwc: float | None
-    top_drop_nodes: list[ShutdownDropItem]
+    total_nodes: int
+    min_pressure_threshold_mwc: float | None = Field(
+        description="Presión mínima aplicada en mca; null = sin población registrada: affected_nodes solo cuenta "
+        "los nodos sin servicio"
+    )
+    affected_nodes: int
+    nodes_by_status: dict[str, int]
+    unserved_demand_ls: float | None
+    worst_change_mwc: float | None = Field(description="Mayor caída en mca (negativa = la presión baja)")
+    worst_nodes: list[ShutdownNodeItem]
 
 
 class ConfidenceUncertaintyItem(BaseModel):
@@ -200,32 +214,33 @@ def _map_summary(
         return "compute_confidence_band", summary, "estimado", hydraulic_engine_version(), meta
 
     if task_name == "api.tasks.scenarios.analyze_shutdown":
-        raw_resumen = result.get("resumen")
-        resumen: dict[str, Any] = raw_resumen if isinstance(raw_resumen, dict) else {}
-        raw_aislamiento = result.get("aislamiento")
-        aislamiento: dict[str, Any] = raw_aislamiento if isinstance(raw_aislamiento, dict) else {}
-        raw_nodos = result.get("nodos")
-        nodos: list[Any] = raw_nodos if isinstance(raw_nodos, list) else []
-        ranked = sorted(
-            [n for n in nodos if isinstance(n, dict)],
-            key=lambda item: -(float(item.get("caida_mca") or 0.0)),
-        )[:20]
+        totals = result["resumen"]
+        # Nodes without service first; then, from the largest drop to the smallest. By drop and not by "afectado":
+        # without a minimum pressure (network without population) nobody counts as affected and the drops remain.
+        worst = sorted(
+            (n for n in result["nodos"] if n["estado"] == "sin_servicio" or (n["delta_peor_mca"] or 0.0) < 0),
+            key=lambda n: (n["estado"] != "sin_servicio", n["delta_peor_mca"] or 0.0, n["id"]),
+        )
+        meta = {"model_sha256": result.get("modelo_sha256")}
         summary = AnalyzeShutdownSummary(
-            pipe_id=str(result["tuberia_id"]) if result.get("tuberia_id") is not None else None,
-            isolation_mode=str(aislamiento.get("modo")) if aislamiento.get("modo") is not None else None,
-            affected_nodes=_int_or_none(resumen.get("afectados")),
-            critical_nodes=_int_or_none(resumen.get("criticos")),
-            warning_nodes=_int_or_none(resumen.get("advertencia")),
-            max_drop_mwc=_float_or_none(resumen.get("caida_max_mca")),
-            top_drop_nodes=[
-                ShutdownDropItem(
-                    node_id=str(n.get("nodo_id") or n.get("node_id") or ""),
-                    base_pressure_mwc=_float_or_none(n.get("presion_base_mca")),
-                    shutdown_pressure_mwc=_float_or_none(n.get("presion_cierre_mca")),
-                    drop_mwc=_float_or_none(n.get("caida_mca")),
-                    status=str(n.get("estado")) if n.get("estado") is not None else None,
+            pipe_id=str(result["tuberia_id"]),
+            isolation_mode=result["aislamiento"]["modo"],
+            total_nodes=int(totals["total_nodos"]),
+            min_pressure_threshold_mwc=_float_or_none(result["presion_minima_mca"]),
+            affected_nodes=int(totals["afectados"]),
+            nodes_by_status=totals["por_estado"],
+            unserved_demand_ls=_float_or_none(totals["demanda_sin_servicio_ls"]),
+            worst_change_mwc=_float_or_none(totals["caida_maxima_mca"]),
+            worst_nodes=[
+                ShutdownNodeItem(
+                    node_id=str(n["id"]),
+                    status=n["estado"],
+                    base_min_pressure_mwc=_float_or_none(n["presion_base_min_mca"]),
+                    shutdown_min_pressure_mwc=_float_or_none(n["presion_cierre_min_mca"]),
+                    worst_change_mwc=_float_or_none(n["delta_peor_mca"]),
+                    worst_hour=_float_or_none(n["hora_peor_h"]),
                 )
-                for n in ranked
+                for n in worst[:MAX_SHUTDOWN_NODES]
             ],
         )
         return "analyze_shutdown", summary, "simulado", hydraulic_engine_version(), meta
@@ -246,10 +261,9 @@ def _execute(inp: TaskStatusInput, organization_id: int) -> TaskStatusOutput:
             db.execute(
                 text("""
                 SELECT t.status, t.result, t.error, t.attempts, t.task_name, t.updated_at,
-                       n.is_demo, n.model_version_id, mv.sha256 AS model_sha256
+                       t.network_id, n.is_demo
                   FROM async_tasks t
                   LEFT JOIN networks n ON n.id = t.network_id
-                  LEFT JOIN model_versions mv ON mv.id = n.model_version_id
                  WHERE t.id = :id
             """),
                 {"id": tid},
@@ -262,7 +276,7 @@ def _execute(inp: TaskStatusInput, organization_id: int) -> TaskStatusOutput:
             prov = build_provenance(
                 tool_name=TOOL_NAME,
                 tool_version=TOOL_VERSION,
-                classification="importado",
+                classification="sin_datos",
                 engine_version=SQL_ENGINE_VERSION,
                 note="Sin registro visible para esta organización; puede estar pendiente o no existir.",
             )
@@ -293,21 +307,24 @@ def _execute(inp: TaskStatusInput, organization_id: int) -> TaskStatusOutput:
         elif task_name == "api.tasks.scenarios.analyze_shutdown":
             source_tool, classification, engine_ver = "analyze_shutdown", "simulado", hydraulic_engine_version()
 
+        # Only the model that the task really used; never the network's current one, which may be another
+        model_sha256 = meta.get("model_sha256")
+        model_version_id = meta.get("model_version_id")
+        if model_sha256 is not None and model_version_id is None:
+            model_version_id = model_version_of(db, row["network_id"], model_sha256)
+        note = None
+        if summary is not None and classification in ("simulado", "estimado") and model_sha256 is None:
+            note = "Sin datos de la versión del modelo: la tarea es anterior a que se guardara su huella."
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
-            classification=classification,
+            classification=classification if summary is not None else "sin_datos",
             engine_version=engine_ver,
-            model_version_id=meta.get("model_version_id")
-            if meta.get("model_version_id") is not None
-            else (int(row["model_version_id"]) if row["model_version_id"] is not None else None),
-            model_sha256=meta.get("model_sha256")
-            if meta.get("model_sha256") is not None
-            else (str(row["model_sha256"]) if row["model_sha256"] is not None else None),
+            model_version_id=model_version_id,
+            model_sha256=model_sha256,
             data_until=row["updated_at"],
-            is_demo_network=meta.get("is_demo_network")
-            if meta.get("is_demo_network") is not None
-            else (bool(row["is_demo"]) if row["is_demo"] is not None else None),
+            is_demo_network=row["is_demo"],
+            note=note,
         )
         return TaskStatusOutput(
             task_id=tid,
@@ -315,7 +332,7 @@ def _execute(inp: TaskStatusInput, organization_id: int) -> TaskStatusOutput:
             attempts=int(row["attempts"] or 0),
             source_tool=source_tool,
             summary=summary,
-            error=str(row["error"])[:500] if row["error"] else None,
+            error=public_error(str(row["error"])) if row["error"] else None,
             provenance=prov,
         )
 

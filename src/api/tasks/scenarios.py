@@ -22,6 +22,7 @@ Date: 2026-05
 Version: 1.0.0
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -467,6 +468,8 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
             temp_dir = tempfile.mkdtemp(prefix=f"cierre_{network_id}_")
             copied = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp_base, copied)
+            with open(copied, "rb") as fh:
+                model_sha256 = hashlib.file_digest(fh, "sha256").hexdigest()
             db.commit()
             # F24c (D-M2-7): breakdown of the whole task (the screen adds the queue and the polling)
             stages = {"copia_modelo": round(time.monotonic() - t0, 2)}
@@ -535,6 +538,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
                     "estado": "completado",
                     "red": {"id": network["id"], "codigo": network["code"], "nombre": network["name"]},
                     "tuberia_id": pipe_id,
+                    "modelo_sha256": model_sha256,  # E2a: the model that was really simulated
                     "regla_presion_minima": minimum,
                     "regla_caida": drop,
                     "nodos_sin_ubicacion": without_location,

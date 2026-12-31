@@ -106,7 +106,7 @@ def _execute(inp: ComputeIpufBalanceInput, organization_id: int) -> ComputeIpufB
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
-            classification="importado",
+            classification="importado" if rows else "sin_datos",
             engine_version=SQL_ENGINE_VERSION,
             model_version_id=meta["model_version_id"],
             model_sha256=meta["model_sha256"],

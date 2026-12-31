@@ -7,6 +7,7 @@ from pydantic import Field
 from sqlalchemy import text
 
 from api.core.tool_session import organization_session
+from api.services.regulatory import RegulatoryService
 from api.services.tools.base import (
     PG_INT4_MAX,
     LaunchedTaskOutput,
@@ -52,6 +53,9 @@ def _execute(inp: AnalyzeShutdownInput, organization_id: int) -> LaunchedTaskOut
             raise ToolError("invalid_arguments", f"'{inp.pipe_id}' no es una tubería ({pipe[0]})")
 
         rules_ver = current_rules_version(db)
+        regulatory = RegulatoryService(db)
+        minimum = regulatory.network_pressure_thresholds(inp.network_id)["minima"]["valor"]
+        drop = regulatory.critical_drop()["valor"]
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
@@ -68,6 +72,10 @@ def _execute(inp: AnalyzeShutdownInput, organization_id: int) -> LaunchedTaskOut
             tool_version=TOOL_VERSION,
             organization_id=organization_id,
             normalized_input=inp.model_dump(mode="json"),
+            state={
+                "min_pressure_mwc": float(minimum) if minimum is not None else None,
+                "critical_drop_mwc": float(drop) if drop is not None else None,
+            },
             celery_task=CELERY_TASK,
             kind="cierre",
             reference_id=inp.network_id,

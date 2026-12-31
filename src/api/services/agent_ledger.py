@@ -87,6 +87,9 @@ def question_fingerprint(execution_id: uuid.UUID | str, question_text: str) -> s
 
 
 def _pg_number_text(value: int | float | Decimal) -> str:
+    """PostgreSQL ``numeric`` never prints an exponent: ``1e-07`` is ``0.0000001`` in ``jsonb``."""
+    if isinstance(value, float):
+        value = Decimal(repr(value))
     if isinstance(value, Decimal):
         return format(value, "f")
     return json.dumps(value)
@@ -239,15 +242,15 @@ def record_event(
                 "row_fingerprint": row["row_fingerprint"],
             }
     except Exception as exc:
+        # Neither the message nor the log carry the statement's parameters (they could hold personal data)
         logger.error(
             "Error al escribir en agent_ledger (org=%s, tipo=%s, herramienta=%s): %s",
             organization_id,
             event_type,
             tool_name,
-            exc,
-            exc_info=True,
+            type(getattr(exc, "orig", None) or exc).__name__,
         )
-        raise AgentLedgerWriteError(f"No se pudo registrar el evento en la bitácora de agentes: {exc}") from exc
+        raise AgentLedgerWriteError("No se pudo registrar el evento en la bitácora de agentes") from exc
 
 
 @dataclass(frozen=True)

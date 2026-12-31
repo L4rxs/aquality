@@ -162,7 +162,7 @@ def test_layer3_all_twelve_tools_clean_on_real_db_and_block_seeded_pii(admin_tok
                 text("""
                 INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, organization_id)
                 VALUES (:u, 'juan.perez@correo.co_3105551234.inp', :sha, :c,
-                        '{"counts": {"junctions": 12}, "warnings": ["Presión baja en sector norte"]}'::jsonb,
+                        '{"elementos": {"nudos": 12}, "diagnostico": {"problemas": [{"mensaje": "Presión baja en sector norte"}]}}'::jsonb,
                         'pendiente', :o) RETURNING id
             """),
                 {"u": user_id, "sha": agent_ledger.sha256_text(f"clean_{suffix}"), "c": b"; ok\n", "o": org_id},
@@ -174,7 +174,7 @@ def test_layer3_all_twelve_tools_clean_on_real_db_and_block_seeded_pii(admin_tok
                 text("""
                 INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, organization_id)
                 VALUES (:u, 'red.inp', :sha, :c,
-                        '{"warnings": ["Avisar a ana.lopez@acueducto.co o al 315 888 9900"]}'::jsonb,
+                        '{"diagnostico": {"problemas": [{"mensaje": "Avisar a ana.lopez@acueducto.co"}]}}'::jsonb,
                         'pendiente', :o) RETURNING id
             """),
                 {"u": user_id, "sha": agent_ledger.sha256_text(f"dirty_{suffix}"), "c": b"; pii\n", "o": org_id},

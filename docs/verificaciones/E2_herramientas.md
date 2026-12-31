@@ -56,7 +56,24 @@
 - **Integridad de modelos activos (`epanet/modelos/*/red_activa.inp`):**
   - Los 5 archivos `red_activa.inp` conservaron exactamente el mismo SHA-256 antes y después de todas las pruebas (`sha256sum -c`: 5/5 `OK`).
 
-## 4. Lo que NO se probó en local (delegado al CI de GitHub Actions)
+## 4. Correcciones de la revisión del PR #42
+
+La revisión llamó a las herramientas con datos que produce el propio Aquality y encontró estos defectos. Cada uno tiene su prueba en `tests/test_e2_tools_real_data.py`:
+
+| Defecto | Corrección |
+| --- | --- |
+| Un usuario limitado a unas redes (`user_networks`) leía las demás redes de su organización por las herramientas | `organization_session` conserva el usuario o la cuenta de servicio del contexto; las tareas lanzadas también lo llevan |
+| El resumen de `analyze_shutdown` leía claves que la tarea no guarda: nodos sin nombre, presiones y caídas vacías | `task_status` lee el resultado real, con la presión mínima aplicada y los nodos que más empeoran |
+| Tras cambiar el modelo, los umbrales o los niveles de confianza se reutilizaba el resultado anterior | La clave de las tareas incluye versión y huella del modelo, motor, umbrales y niveles de confianza |
+| `task_status` y `audit_project` anunciaban el modelo actual de la red, y `audit_project` las reglas actuales si faltaba el documento | Se informa el modelo que se usó (la tarea de cierre guarda ahora `modelo_sha256`); si no se conoce, queda vacío |
+| `import_report` no mostraba avisos ni sistema de coordenadas | Lee `diagnosis`, `unsupported` y `coordinates` del informe real |
+| Una de cada 130 huellas SHA-256, aproximadamente, parecía un celular y bloqueaba la salida | Las huellas y los identificadores de tarea se excluyen del filtro |
+| No se detectaban cédulas ni NIT con puntos o con «No.» | Se amplió la expresión |
+| Los errores inesperados devolvían SQL y parámetros, y algunos tipos de error quedaban registrados como éxito | Mensaje genérico con el número de ejecución; todo error queda en `agent_ledger` |
+| Una red sin registros se rotulaba `medido` o `importado` | Nueva clasificación `sin_datos` en la procedencia |
+| El verificador daba una falsa alteración con decimales como `1e-07` | Se escriben sin exponente, igual que PostgreSQL |
+
+## 5. Lo que NO se probó en local (delegado al CI de GitHub Actions)
 
 - **Corrida única ininterrumpida de toda la suite en un solo comando (`pytest tests/`):** en la VM local el comando único llegó al 78 % al cumplirse el límite de 600 s por comando (principalmente por `test_f25_corpus.py` con 28 redes); todos los bloques se probaron por separado en local y la corrida única completa (con matriz Valkey y Redis) se verifica en el CI del PR.
 - **`gitleaks` y hooks de `pre-commit`:** no está instalado el binario `gitleaks` en la VM; lo ejecutan los jobs `Calidad (pre-commit)` y `security-scan` del CI.

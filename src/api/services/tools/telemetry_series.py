@@ -122,12 +122,13 @@ def _execute(inp: TelemetrySeriesInput, organization_id: int) -> TelemetrySeries
             tail = pts[-MAX_SERIES_POINTS:]
             node_series = [HourlyPointItem(hour=dt, value=round(val, 4)) for dt, val in tail]
 
-        classification: Classification = "estimado" if seeded_flag else "medido"
-        note = (
-            "Incluye telemetría de prueba sembrada (samples = -1); no corresponde a mediciones reales."
-            if seeded_flag
-            else None
-        )
+        classification: Classification = "medido"
+        note: str | None = None
+        if not summaries:
+            classification, note = "sin_datos", "Sin datos: no hay lecturas de esa variable en la ventana consultada."
+        elif seeded_flag:
+            classification = "estimado"
+            note = "Incluye telemetría de prueba sembrada (samples = -1); no corresponde a mediciones reales."
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,

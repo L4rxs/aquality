@@ -27,26 +27,8 @@
         "additionalProperties": false,
         "properties": {
           "affected_nodes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Affected Nodes"
-          },
-          "critical_nodes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Critical Nodes"
+            "title": "Affected Nodes",
+            "type": "integer"
           },
           "isolation_mode": {
             "anyOf": [
@@ -65,7 +47,7 @@
             "title": "Kind",
             "type": "string"
           },
-          "max_drop_mwc": {
+          "min_pressure_threshold_mwc": {
             "anyOf": [
               {
                 "type": "number"
@@ -74,7 +56,15 @@
                 "type": "null"
               }
             ],
-            "title": "Max Drop Mwc"
+            "description": "Presión mínima aplicada en mca; null = sin población registrada: affected_nodes solo cuenta los nodos sin servicio",
+            "title": "Min Pressure Threshold Mwc"
+          },
+          "nodes_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Nodes By Status",
+            "type": "object"
           },
           "pipe_id": {
             "anyOf": [
@@ -87,33 +77,51 @@
             ],
             "title": "Pipe Id"
           },
-          "top_drop_nodes": {
-            "items": {
-              "$ref": "#/$defs/ShutdownDropItem"
-            },
-            "title": "Top Drop Nodes",
-            "type": "array"
+          "total_nodes": {
+            "title": "Total Nodes",
+            "type": "integer"
           },
-          "warning_nodes": {
+          "unserved_demand_ls": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Warning Nodes"
+            "title": "Unserved Demand Ls"
+          },
+          "worst_change_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mayor caída en mca (negativa = la presión baja)",
+            "title": "Worst Change Mwc"
+          },
+          "worst_nodes": {
+            "items": {
+              "$ref": "#/$defs/ShutdownNodeItem"
+            },
+            "title": "Worst Nodes",
+            "type": "array"
           }
         },
         "required": [
           "pipe_id",
           "isolation_mode",
+          "total_nodes",
+          "min_pressure_threshold_mwc",
           "affected_nodes",
-          "critical_nodes",
-          "warning_nodes",
-          "max_drop_mwc",
-          "top_drop_nodes"
+          "nodes_by_status",
+          "unserved_demand_ls",
+          "worst_change_mwc",
+          "worst_nodes"
         ],
         "title": "AnalyzeShutdownSummary",
         "type": "object"
@@ -289,7 +297,8 @@
               "medido",
               "importado",
               "simulado",
-              "estimado"
+              "estimado",
+              "sin_datos"
             ],
             "title": "Classification",
             "type": "string"
@@ -407,10 +416,11 @@
         "title": "Provenance",
         "type": "object"
       },
-      "ShutdownDropItem": {
+      "ShutdownNodeItem": {
         "additionalProperties": false,
+        "description": "Node whose service worsens with the shutdown; ``None`` in a pressure means \"Sin datos\".",
         "properties": {
-          "base_pressure_mwc": {
+          "base_min_pressure_mwc": {
             "anyOf": [
               {
                 "type": "number"
@@ -419,24 +429,13 @@
                 "type": "null"
               }
             ],
-            "title": "Base Pressure Mwc"
-          },
-          "drop_mwc": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Drop Mwc"
+            "title": "Base Min Pressure Mwc"
           },
           "node_id": {
             "title": "Node Id",
             "type": "string"
           },
-          "shutdown_pressure_mwc": {
+          "shutdown_min_pressure_mwc": {
             "anyOf": [
               {
                 "type": "number"
@@ -445,28 +444,45 @@
                 "type": "null"
               }
             ],
-            "title": "Shutdown Pressure Mwc"
+            "title": "Shutdown Min Pressure Mwc"
           },
           "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "worst_change_mwc": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Status"
+            "description": "Cambio más desfavorable en mca (negativo = la presión baja)",
+            "title": "Worst Change Mwc"
+          },
+          "worst_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Hour"
           }
         },
         "required": [
           "node_id",
-          "base_pressure_mwc",
-          "shutdown_pressure_mwc",
-          "drop_mwc",
-          "status"
+          "status",
+          "base_min_pressure_mwc",
+          "shutdown_min_pressure_mwc",
+          "worst_change_mwc",
+          "worst_hour"
         ],
-        "title": "ShutdownDropItem",
+        "title": "ShutdownNodeItem",
         "type": "object"
       },
       "SimulateNetworkSummary": {

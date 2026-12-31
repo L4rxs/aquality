@@ -6,6 +6,7 @@ from __future__ import annotations
 from pydantic import Field, model_validator
 
 from api.core.tool_session import organization_session
+from api.services.regulatory import RegulatoryService
 from api.services.tools.base import (
     PG_INT4_MAX,
     LaunchedTaskOutput,
@@ -50,6 +51,9 @@ def _execute(inp: SimulateNetworkInput, organization_id: int) -> LaunchedTaskOut
     with organization_session(organization_id) as db:
         meta = network_provenance_info(db, inp.network_id, require_model=True)
         rules_ver = current_rules_version(db)
+        threshold = inp.min_pressure_mwc
+        if threshold is None:
+            threshold = RegulatoryService(db).network_pressure_thresholds(inp.network_id)["minima"]["valor"]
         prov = build_provenance(
             tool_name=TOOL_NAME,
             tool_version=TOOL_VERSION,
@@ -66,6 +70,7 @@ def _execute(inp: SimulateNetworkInput, organization_id: int) -> LaunchedTaskOut
             tool_version=TOOL_VERSION,
             organization_id=organization_id,
             normalized_input=inp.model_dump(mode="json"),
+            state={"min_pressure_mwc": float(threshold) if threshold is not None else None},
             celery_task=CELERY_TASK,
             kind="simulacion_herramienta",
             reference_id=inp.network_id,
