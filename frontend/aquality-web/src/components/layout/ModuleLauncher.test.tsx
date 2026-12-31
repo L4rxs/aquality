@@ -188,10 +188,13 @@ describe("ModuleLauncher", () => {
 });
 
 describe("catálogo de módulos", () => {
-  it("Administración depende del rol", () => {
+  it("Administración y Herramientas dependen del rol", () => {
     expect(groupsForRole("operador").map((g) => g.id)).not.toContain("administration");
-    expect(groupsForRole("ingeniero").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma", "Herramientas"]);
-    expect(groupsForRole("admin").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma", "Herramientas", "Usuarios", "Accesos"]);
+    expect(groupsForRole("operador")[0]?.modules.map((m) => m.name)).not.toContain("Herramientas");
+    expect(groupsForRole("ingeniero")[0]?.modules.map((m) => m.name)).toContain("Herramientas");
+    expect(groupsForRole("admin")[0]?.modules.map((m) => m.name)).toContain("Herramientas");
+    expect(groupsForRole("ingeniero").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma"]);
+    expect(groupsForRole("admin").at(-1)?.modules.map((m) => m.name)).toEqual(["Firma", "Usuarios", "Accesos"]);
   });
 
   it("reconoce el módulo de cada ruta; '/' es el mapa", () => {

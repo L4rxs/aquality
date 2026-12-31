@@ -59,4 +59,3 @@ requests>=2.34.2,<3
 
 # E2b (G-MCP-01, G-VER-08): servidor MCP interno en /mcp/ (API 2.3.0 fijada en el lock)
 mcp>=2.3.0,<2.3.1
-
