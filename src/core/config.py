@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     retencion_resultados_simulacion_meses: int = 0
     retencion_telemetria_raw_meses: int = 1
     retencion_mediciones_campo_meses: int = 0
+    # E2b (G-E2-09): internal MCP server mounted at /mcp/ inside the API process
+    mcp_enabled: bool = True
+    mcp_allowed_hosts: str = "api:8000,app:8000,127.0.0.1:*"
+    mcp_max_body_bytes: int = Field(default=262_144, ge=1024)
+    mcp_calls_per_minute: int = Field(default=60, ge=1)
+    mcp_sync_timeout_s: float = Field(default=30.0, gt=0)
+    mcp_internal_issuer: str = "http://api.interno"
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

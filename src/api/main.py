@@ -15,6 +15,7 @@ from api.core.logging import log_requests, setup_logging
 from api.core.problems import register as register_problem_handlers
 from api.core.rate_limit import health_limiter
 from api.core.security import require_role
+from api.mcp.server import McpMountApp
 from api.routers import (
     kpis,
     simulations,
@@ -44,6 +45,7 @@ from api.routers.scenarios import router as scenarios_router  # Phase 4A
 from api.routers.service_accounts import router as service_accounts_router  # E0c
 from api.routers.signatures import router as signatures_router  # F27
 from api.routers.tiles import router as tiles_router  # E0b: vector tiles of the map
+from api.routers.tools import router as tools_router  # E2b: tools catalog and agent ledger
 from api.routers.users import router as users_router  # F27b
 from api.routers.visits import router as visits_router  # F12: field visit plans
 from core.config import settings
@@ -55,12 +57,21 @@ logger = structlog.get_logger(__name__)
 # E0b: only the process that serves the API cuts long queries; workers, `init`, migrations and backups never do
 limit_statements(settings.db_statement_timeout_ms)
 
+API_VERSION = "9.5.0"
+
+# E2b (G-MCP-03): internal MCP server mounted at /mcp/ only when MCP_ENABLED=true
+_mcp_mount = McpMountApp(api_version=API_VERSION) if settings.mcp_enabled else None
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Life cycle of the app. Celery Beat schedules the hourly simulation."""
     logger.info("Aquality API iniciada. Schedulers gestionados por Celery Beat.")
-    yield
+    if _mcp_mount is not None:
+        async with _mcp_mount.run():
+            yield
+    else:
+        yield
     # scheduler.stop()  # Disabled
     logger.info("Aquality API detenida.")
 
@@ -70,7 +81,7 @@ async def lifespan(app: FastAPI):
 # covers them. Step 4 of the demo no longer uses it (/calibrations screen).
 app = FastAPI(
     title="Aquality API",
-    version="9.5.0",
+    version=API_VERSION,
     description="Gemelo Digital Hidráulico",
     lifespan=lifespan,
     docs_url=None,
@@ -142,6 +153,10 @@ app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingenc
 app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: head loss per link
 app.include_router(tiles_router, prefix="/api/v1")  # E0b
 app.include_router(modules_router, prefix="/api/v1")  # Launcher: modules that need attention
+app.include_router(tools_router, prefix="/api/v1")  # E2b: tools catalog and agent ledger
+
+if _mcp_mount is not None:
+    app.mount("/mcp", _mcp_mount)
 
 
 ADMIN_ONLY = require_role(["admin"])
