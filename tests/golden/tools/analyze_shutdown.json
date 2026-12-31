@@ -1,0 +1,207 @@
+{
+  "celery_task": "api.tasks.scenarios.analyze_shutdown",
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``analyze_shutdown``.",
+    "properties": {
+      "network_id": {
+        "description": "Identificador de la red",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "pipe_id": {
+        "description": "Identificador de la tubería a cerrar",
+        "maxLength": 120,
+        "minLength": 1,
+        "title": "Pipe Id",
+        "type": "string"
+      },
+      "retry": {
+        "default": false,
+        "description": "Si la tarea anterior falló, crea un nuevo intento",
+        "title": "Retry",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "network_id",
+      "pipe_id"
+    ],
+    "title": "AnalyzeShutdownInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "tarea",
+  "name": "analyze_shutdown",
+  "output_schema": {
+    "$defs": {
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Standard output for long-running tools (``mode='tarea'``, ``G-HER-09``).",
+    "properties": {
+      "poll_with": {
+        "const": "task_status",
+        "default": "task_status",
+        "title": "Poll With",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "reused": {
+        "default": false,
+        "title": "Reused",
+        "type": "boolean"
+      },
+      "status": {
+        "title": "Status",
+        "type": "string"
+      },
+      "task_id": {
+        "title": "Task Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "provenance",
+      "task_id",
+      "status"
+    ],
+    "title": "LaunchedTaskOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:calcular",
+  "version": "1.0.0"
+}

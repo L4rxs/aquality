@@ -1,0 +1,398 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``audit_project`` (read-only in E2).",
+    "properties": {
+      "project_id": {
+        "description": "Identificador del proyecto de auditoría",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Project Id",
+        "type": "integer"
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Identificador de la corrida; si falta se consulta la más reciente",
+        "title": "Run Id"
+      },
+      "scenario": {
+        "anyOf": [
+          {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Filtro opcional por escenario",
+        "title": "Scenario"
+      },
+      "severity": {
+        "anyOf": [
+          {
+            "pattern": "^(incumple|advertencia|cumple)$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Filtro opcional por severidad",
+        "title": "Severity"
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "title": "AuditProjectInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "audit_project",
+  "output_schema": {
+    "$defs": {
+      "AuditFindingItem": {
+        "additionalProperties": false,
+        "description": "Compact finding without coordinates or personal data.",
+        "properties": {
+          "article": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article"
+          },
+          "element_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Id"
+          },
+          "element_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Type"
+          },
+          "hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "scenario",
+          "rule_code",
+          "article",
+          "severity",
+          "element_type",
+          "element_id",
+          "value",
+          "limit",
+          "unit",
+          "hour"
+        ],
+        "title": "AuditFindingItem",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Read-only summary of an existing project audit run.",
+    "properties": {
+      "counts_by_scenario": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "title": "Counts By Scenario",
+        "type": "object"
+      },
+      "counts_by_severity": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "title": "Counts By Severity",
+        "type": "object"
+      },
+      "findings": {
+        "items": {
+          "$ref": "#/$defs/AuditFindingItem"
+        },
+        "title": "Findings",
+        "type": "array"
+      },
+      "is_signed": {
+        "title": "Is Signed",
+        "type": "boolean"
+      },
+      "project_id": {
+        "title": "Project Id",
+        "type": "integer"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "run_id": {
+        "title": "Run Id",
+        "type": "integer"
+      },
+      "signature_hash": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Signature Hash"
+      },
+      "status": {
+        "title": "Status",
+        "type": "string"
+      },
+      "total_findings": {
+        "title": "Total Findings",
+        "type": "integer"
+      },
+      "verdict": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Verdict"
+      }
+    },
+    "required": [
+      "provenance",
+      "project_id",
+      "run_id",
+      "status",
+      "verdict",
+      "total_findings",
+      "counts_by_severity",
+      "counts_by_scenario",
+      "findings",
+      "is_signed",
+      "signature_hash"
+    ],
+    "title": "AuditProjectOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

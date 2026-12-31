@@ -1,0 +1,329 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``telemetry_series``.",
+    "properties": {
+      "days": {
+        "default": 7,
+        "description": "Ventana de consulta en días (1 a 90)",
+        "maximum": 90,
+        "minimum": 1,
+        "title": "Days",
+        "type": "integer"
+      },
+      "measurement_type": {
+        "default": "presion",
+        "description": "Tipo de variable de telemetría (presion, caudal o cloro)",
+        "enum": [
+          "presion",
+          "caudal",
+          "cloro"
+        ],
+        "title": "Measurement Type",
+        "type": "string"
+      },
+      "network_id": {
+        "description": "Identificador de la red",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "node_id": {
+        "anyOf": [
+          {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Si se indica, devuelve también la serie horaria acotada de ese sensor",
+        "title": "Node Id"
+      }
+    },
+    "required": [
+      "network_id"
+    ],
+    "title": "TelemetrySeriesInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "telemetry_series",
+  "output_schema": {
+    "$defs": {
+      "HourlyPointItem": {
+        "additionalProperties": false,
+        "properties": {
+          "hour": {
+            "format": "date-time",
+            "title": "Hour",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "value"
+        ],
+        "title": "HourlyPointItem",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "SensorSummaryItem": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          },
+          "latest_at": {
+            "format": "date-time",
+            "title": "Latest At",
+            "type": "string"
+          },
+          "latest_value": {
+            "title": "Latest Value",
+            "type": "number"
+          },
+          "max_value": {
+            "title": "Max Value",
+            "type": "number"
+          },
+          "mean_value": {
+            "title": "Mean Value",
+            "type": "number"
+          },
+          "min_value": {
+            "title": "Min Value",
+            "type": "number"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "hours",
+          "min_value",
+          "mean_value",
+          "max_value",
+          "latest_value",
+          "latest_at"
+        ],
+        "title": "SensorSummaryItem",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Aggregated telemetry summary per sensor and optional bounded hourly series.",
+    "properties": {
+      "days": {
+        "title": "Days",
+        "type": "integer"
+      },
+      "detection_available": {
+        "title": "Detection Available",
+        "type": "boolean"
+      },
+      "forecast_available": {
+        "title": "Forecast Available",
+        "type": "boolean"
+      },
+      "measurement_type": {
+        "title": "Measurement Type",
+        "type": "string"
+      },
+      "network_id": {
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "node_series": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/HourlyPointItem"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Node Series"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "sensors": {
+        "items": {
+          "$ref": "#/$defs/SensorSummaryItem"
+        },
+        "title": "Sensors",
+        "type": "array"
+      },
+      "series_truncated": {
+        "default": false,
+        "title": "Series Truncated",
+        "type": "boolean"
+      },
+      "total_sensors": {
+        "title": "Total Sensors",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "provenance",
+      "network_id",
+      "measurement_type",
+      "days",
+      "total_sensors",
+      "detection_available",
+      "forecast_available",
+      "sensors"
+    ],
+    "title": "TelemetrySeriesOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

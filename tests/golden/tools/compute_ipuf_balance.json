@@ -1,0 +1,362 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``compute_ipuf_balance`` (read-only over current balances).",
+    "properties": {
+      "network_id": {
+        "description": "Identificador de la red",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "period_end": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Fin opcional del rango de periodos (YYYY-MM-DD)",
+        "title": "Period End"
+      },
+      "period_start": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Inicio opcional del rango de periodos (YYYY-MM-DD)",
+        "title": "Period Start"
+      },
+      "sector_id": {
+        "anyOf": [
+          {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Filtro opcional por sector hidráulico",
+        "title": "Sector Id"
+      }
+    },
+    "required": [
+      "network_id"
+    ],
+    "title": "ComputeIpufBalanceInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "compute_ipuf_balance",
+  "output_schema": {
+    "$defs": {
+      "IpufBalanceItem": {
+        "additionalProperties": false,
+        "description": "Current aggregate IPUF balance entry (no subscriber PII, never model-derived NRW).",
+        "properties": {
+          "balance_id": {
+            "title": "Balance Id",
+            "type": "integer"
+          },
+          "billed_m3": {
+            "title": "Billed M3",
+            "type": "number"
+          },
+          "billed_subscribers": {
+            "title": "Billed Subscribers",
+            "type": "integer"
+          },
+          "formula_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula Version"
+          },
+          "inflow_m3": {
+            "title": "Inflow M3",
+            "type": "number"
+          },
+          "inflow_source": {
+            "title": "Inflow Source",
+            "type": "string"
+          },
+          "ipuf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ipuf"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "sector_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector Id"
+          },
+          "sector_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector Label"
+          }
+        },
+        "required": [
+          "balance_id",
+          "sector_id",
+          "sector_label",
+          "period_start",
+          "period_end",
+          "inflow_m3",
+          "inflow_source",
+          "billed_m3",
+          "billed_subscribers",
+          "ipuf",
+          "formula_version",
+          "message"
+        ],
+        "title": "IpufBalanceItem",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "List of current aggregate IPUF balance records for the network.",
+    "properties": {
+      "balances": {
+        "items": {
+          "$ref": "#/$defs/IpufBalanceItem"
+        },
+        "title": "Balances",
+        "type": "array"
+      },
+      "formula_message": {
+        "title": "Formula Message",
+        "type": "string"
+      },
+      "formula_version": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Formula Version"
+      },
+      "ipuf": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Ipuf"
+      },
+      "network_id": {
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "total_records": {
+        "title": "Total Records",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "provenance",
+      "network_id",
+      "total_records",
+      "formula_message",
+      "balances"
+    ],
+    "title": "ComputeIpufBalanceOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

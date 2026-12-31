@@ -1,0 +1,284 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``suggest_field_visits``.",
+    "properties": {
+      "limit": {
+        "default": 10,
+        "description": "Máximo de nodos sugeridos (1 a 50)",
+        "maximum": 50,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "network_id": {
+        "description": "Identificador de la red",
+        "maximum": 2147483647,
+        "minimum": 1,
+        "title": "Network Id",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "network_id"
+    ],
+    "title": "SuggestFieldVisitsInput",
+    "type": "object"
+  },
+  "level": "A1",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "suggest_field_visits",
+  "output_schema": {
+    "$defs": {
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "VisitReasonItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "category",
+          "detail"
+        ],
+        "title": "VisitReasonItem",
+        "type": "object"
+      },
+      "VisitSuggestionItem": {
+        "additionalProperties": false,
+        "description": "Suggested node for field validation (explicitly omits lat/lon coordinates).",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Level"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/$defs/VisitReasonItem"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "node_id",
+          "score",
+          "level",
+          "reasons"
+        ],
+        "title": "VisitSuggestionItem",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Ranked list of field visit suggestions for a network.",
+    "properties": {
+      "candidates": {
+        "title": "Candidates",
+        "type": "integer"
+      },
+      "criterion": {
+        "title": "Criterion",
+        "type": "string"
+      },
+      "grouped": {
+        "title": "Grouped",
+        "type": "integer"
+      },
+      "network_id": {
+        "title": "Network Id",
+        "type": "integer"
+      },
+      "nodes_with_band": {
+        "title": "Nodes With Band",
+        "type": "integer"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "suggestions": {
+        "items": {
+          "$ref": "#/$defs/VisitSuggestionItem"
+        },
+        "title": "Suggestions",
+        "type": "array"
+      }
+    },
+    "required": [
+      "provenance",
+      "network_id",
+      "candidates",
+      "nodes_with_band",
+      "grouped",
+      "criterion",
+      "suggestions"
+    ],
+    "title": "SuggestFieldVisitsOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}

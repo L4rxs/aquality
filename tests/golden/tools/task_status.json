@@ -1,0 +1,666 @@
+{
+  "celery_task": null,
+  "input_schema": {
+    "additionalProperties": false,
+    "description": "Input parameters for ``task_status``.",
+    "properties": {
+      "task_id": {
+        "description": "Identificador UUID de la tarea asíncrona",
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "task_id"
+    ],
+    "title": "TaskStatusInput",
+    "type": "object"
+  },
+  "level": "A0",
+  "max_output_bytes": 64000,
+  "mode": "sincrona",
+  "name": "task_status",
+  "output_schema": {
+    "$defs": {
+      "AnalyzeShutdownSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_nodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Nodes"
+          },
+          "critical_nodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critical Nodes"
+          },
+          "isolation_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isolation Mode"
+          },
+          "kind": {
+            "const": "analyze_shutdown",
+            "default": "analyze_shutdown",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_drop_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drop Mwc"
+          },
+          "pipe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipe Id"
+          },
+          "top_drop_nodes": {
+            "items": {
+              "$ref": "#/$defs/ShutdownDropItem"
+            },
+            "title": "Top Drop Nodes",
+            "type": "array"
+          },
+          "warning_nodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Nodes"
+          }
+        },
+        "required": [
+          "pipe_id",
+          "isolation_mode",
+          "affected_nodes",
+          "critical_nodes",
+          "warning_nodes",
+          "max_drop_mwc",
+          "top_drop_nodes"
+        ],
+        "title": "AnalyzeShutdownSummary",
+        "type": "object"
+      },
+      "ComputeConfidenceBandSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "highest_uncertainty_nodes": {
+            "items": {
+              "$ref": "#/$defs/ConfidenceUncertaintyItem"
+            },
+            "title": "Highest Uncertainty Nodes",
+            "type": "array"
+          },
+          "kind": {
+            "const": "compute_confidence_band",
+            "default": "compute_confidence_band",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_band_width_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Band Width Mwc"
+          },
+          "mean_band_width_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Band Width Mwc"
+          },
+          "min_band_width_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Band Width Mwc"
+          },
+          "network_id": {
+            "title": "Network Id",
+            "type": "integer"
+          },
+          "nodes_with_band": {
+            "title": "Nodes With Band",
+            "type": "integer"
+          },
+          "reference_hour": {
+            "title": "Reference Hour",
+            "type": "integer"
+          },
+          "samples_completed": {
+            "title": "Samples Completed",
+            "type": "integer"
+          },
+          "samples_failed": {
+            "title": "Samples Failed",
+            "type": "integer"
+          },
+          "samples_requested": {
+            "title": "Samples Requested",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "network_id",
+          "reference_hour",
+          "samples_requested",
+          "samples_completed",
+          "samples_failed",
+          "nodes_with_band",
+          "min_band_width_mwc",
+          "mean_band_width_mwc",
+          "max_band_width_mwc",
+          "highest_uncertainty_nodes"
+        ],
+        "title": "ComputeConfidenceBandSummary",
+        "type": "object"
+      },
+      "ConfidenceUncertaintyItem": {
+        "additionalProperties": false,
+        "properties": {
+          "band_width_mwc": {
+            "title": "Band Width Mwc",
+            "type": "number"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "p05_mwc": {
+            "title": "P05 Mwc",
+            "type": "number"
+          },
+          "p95_mwc": {
+            "title": "P95 Mwc",
+            "type": "number"
+          },
+          "reference_mwc": {
+            "title": "Reference Mwc",
+            "type": "number"
+          }
+        },
+        "required": [
+          "node_id",
+          "p05_mwc",
+          "p95_mwc",
+          "reference_mwc",
+          "band_width_mwc"
+        ],
+        "title": "ConfidenceUncertaintyItem",
+        "type": "object"
+      },
+      "GenericTaskSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "generic",
+            "default": "generic",
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "GenericTaskSummary",
+        "type": "object"
+      },
+      "NodePressureItem": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "pressure_mwc": {
+            "title": "Pressure Mwc",
+            "type": "number"
+          }
+        },
+        "required": [
+          "node_id",
+          "pressure_mwc"
+        ],
+        "title": "NodePressureItem",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "description": "Mandatory data lineage attached to every tool output (``G-HER-04``).",
+        "properties": {
+          "classification": {
+            "enum": [
+              "medido",
+              "importado",
+              "simulado",
+              "estimado"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "contains_seeded_telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contains Seeded Telemetry"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data Until"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_demo_network": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Demo Network"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Sha256"
+          },
+          "model_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model Version Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rules Version"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "tool_version",
+          "engine_version",
+          "computed_at",
+          "classification"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "ShutdownDropItem": {
+        "additionalProperties": false,
+        "properties": {
+          "base_pressure_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Pressure Mwc"
+          },
+          "drop_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Mwc"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "shutdown_pressure_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shutdown Pressure Mwc"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "node_id",
+          "base_pressure_mwc",
+          "shutdown_pressure_mwc",
+          "drop_mwc",
+          "status"
+        ],
+        "title": "ShutdownDropItem",
+        "type": "object"
+      },
+      "SimulateNetworkSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_hours": {
+            "title": "Duration Hours",
+            "type": "integer"
+          },
+          "hour": {
+            "title": "Hour",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "simulate_network",
+            "default": "simulate_network",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max_pressure_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Pressure Mwc"
+          },
+          "mean_pressure_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Pressure Mwc"
+          },
+          "min_pressure_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Pressure Mwc"
+          },
+          "min_pressure_threshold_mwc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Pressure Threshold Mwc"
+          },
+          "network_id": {
+            "title": "Network Id",
+            "type": "integer"
+          },
+          "nodes_below_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodes Below Min"
+          },
+          "total_nodes": {
+            "title": "Total Nodes",
+            "type": "integer"
+          },
+          "worst_nodes": {
+            "items": {
+              "$ref": "#/$defs/NodePressureItem"
+            },
+            "title": "Worst Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "network_id",
+          "hour",
+          "duration_hours",
+          "total_nodes",
+          "min_pressure_mwc",
+          "mean_pressure_mwc",
+          "max_pressure_mwc",
+          "min_pressure_threshold_mwc",
+          "nodes_below_min",
+          "worst_nodes"
+        ],
+        "title": "SimulateNetworkSummary",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Typed status and compact summary for a tracked asynchronous task.",
+    "properties": {
+      "attempts": {
+        "title": "Attempts",
+        "type": "integer"
+      },
+      "error": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Error"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "source_tool": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Source Tool"
+      },
+      "status": {
+        "title": "Status",
+        "type": "string"
+      },
+      "summary": {
+        "anyOf": [
+          {
+            "discriminator": {
+              "mapping": {
+                "analyze_shutdown": "#/$defs/AnalyzeShutdownSummary",
+                "compute_confidence_band": "#/$defs/ComputeConfidenceBandSummary",
+                "generic": "#/$defs/GenericTaskSummary",
+                "simulate_network": "#/$defs/SimulateNetworkSummary"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SimulateNetworkSummary"
+              },
+              {
+                "$ref": "#/$defs/AnalyzeShutdownSummary"
+              },
+              {
+                "$ref": "#/$defs/ComputeConfidenceBandSummary"
+              },
+              {
+                "$ref": "#/$defs/GenericTaskSummary"
+              }
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Summary"
+      },
+      "task_id": {
+        "title": "Task Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "provenance",
+      "task_id",
+      "status",
+      "attempts"
+    ],
+    "title": "TaskStatusOutput",
+    "type": "object"
+  },
+  "read_only": true,
+  "requires_approval": false,
+  "scope": "herramientas:leer",
+  "version": "1.0.0"
+}
