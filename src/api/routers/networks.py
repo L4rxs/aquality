@@ -19,6 +19,7 @@ from api.core.stored_json import to_stored
 from api.deps import get_db
 from api.schemas.network_elements import NetworkBase, NetworkOut
 from api.schemas.networks import ConfirmImport, EditNetwork
+from api.schemas.tool_endpoint_contracts import NetworkImportOut
 from api.services import network_registration, networks
 
 router = APIRouter(prefix="/networks", tags=["Redes"])
@@ -43,7 +44,7 @@ async def upload_model(
     return network_registration.create_import(db, content, file.filename or "", current_user.get("id"))
 
 
-@router.get("/imports/{import_id}", response_model=None, summary="Informe previo de una importación")
+@router.get("/imports/{import_id}", response_model=NetworkImportOut, summary="Informe previo de una importación")
 def view_import(
     import_id: str,
     db: Session = Depends(get_db),

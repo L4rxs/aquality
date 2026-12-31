@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from api.core.database import get_db
 from api.core.security import require_role
 from api.core.service_accounts import WRITE_TELEMETRY, user_or_service_account
+from api.schemas.tool_endpoint_contracts import TelemetryFusionOut, TelemetrySensorsSummaryOut
 from api.services import telemetry_ingestion, telemetry_summary
 
 # =============================================================================
@@ -118,7 +119,7 @@ def ingest_telemetry(
     return telemetry_ingestion.ingest(db, [lec.model_dump() for lec in readings])
 
 
-@router.get("/fusion/{node_id}", response_model=None, summary="Consultar Fusion")
+@router.get("/fusion/{node_id}", response_model=TelemetryFusionOut, summary="Consultar Fusion")
 def query_fusion(
     node_id: str,
     network_id: int = Query(..., description="ID de la red (PK compuesta)"),
@@ -129,7 +130,7 @@ def query_fusion(
     return telemetry_ingestion.fusion(db, node_id, network_id)
 
 
-@router.get("/sensors", response_model=None, summary="Resumen Sensores")
+@router.get("/sensors", response_model=TelemetrySensorsSummaryOut, summary="Resumen Sensores")
 def sensors_summary(
     network_id: int = Query(..., description="ID de la red"),
     db: Session = Depends(get_db),

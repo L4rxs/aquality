@@ -13,12 +13,13 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
+from api.schemas.tool_endpoint_contracts import WaterBalanceNrwOut
 from api.services import water_balance
 
 router = APIRouter(prefix="/api/v1/water-balance", tags=["Balance Hídrico"])
 
 
-@router.get("/nrw", response_model=None, summary="Obtener Ianc")
+@router.get("/nrw", response_model=WaterBalanceNrwOut, summary="Obtener Ianc")
 def get_nrw(
     network_code: str = Query(None, description="Código red (ej: cerete)"),
     db: Session = Depends(get_db),

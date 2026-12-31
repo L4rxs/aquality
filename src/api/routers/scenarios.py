@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.scenarios import ScenarioCreate, ShutdownRequest
+from api.schemas.tool_endpoint_contracts import ShutdownEnqueuedOut
 from api.services import scenarios as svc
 
 logger = logging.getLogger(__name__)
@@ -156,7 +157,7 @@ def pipes_for_shutdown(
     status_code=202,
     summary="Analizar el cierre de una tubería (asíncrono)",
     response_description="Tarea encolada en simulation_interactive; sondear GET /tasks/{task_id}",
-    response_model=None,
+    response_model=ShutdownEnqueuedOut,
 )
 def analyze_shutdown(
     data: ShutdownRequest,

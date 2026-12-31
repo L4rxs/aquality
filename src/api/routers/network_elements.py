@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from api.core.security import require_role
 from api.core.stored_json import to_api
 from api.deps import get_db
+from api.schemas.tool_endpoint_contracts import ConfidenceRecomputeOut, ConfidenceSummaryOut
 from api.services import hydraulic_network as svc
 from api.services.pressure_status import network_pressure_status
 from api.services.regulatory import RegulatoryService
@@ -54,7 +55,7 @@ def get_nodes(
     return svc.nodes(db, network_id, levels, limit, offset, after)
 
 
-@router.get("/confidence/summary", response_model=dict, summary="Get Resumen Confianza")
+@router.get("/confidence/summary", response_model=ConfidenceSummaryOut, summary="Get Resumen Confianza")
 def get_confidence_summary(
     network_id: int = Query(...),
     db: Session = Depends(get_db),
@@ -67,7 +68,12 @@ def get_confidence_summary(
     return to_api(levels_summary(db, network_id))
 
 
-@router.post("/confidence/recompute", status_code=202, response_model=dict, summary="Post Recalcular Confianza")
+@router.post(
+    "/confidence/recompute",
+    status_code=202,
+    response_model=ConfidenceRecomputeOut,
+    summary="Post Recalcular Confianza",
+)
 def post_recompute_confidence(
     network_id: int = Query(...),
     db: Session = Depends(get_db),

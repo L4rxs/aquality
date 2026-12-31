@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from api.core.security import require_role
 from api.core.stored_json import to_api
 from api.deps import get_db
+from api.schemas.tool_endpoint_contracts import TaskStatusOut
 from api.services import async_tasks
 from core.celery_app import celery_app
 
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/{task_id}")
+@router.get("/{task_id}", response_model=TaskStatusOut)
 def get_task_status(
     task_id: str,
     db=Depends(get_db),
