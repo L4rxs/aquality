@@ -4,12 +4,14 @@ adagio==0.2.6 \
     --hash=sha256:0c32768f3aba0e05273b36f9420a482034f2510f059171040d7e98ba34128d7a \
     --hash=sha256:1bb8317d41bfff8b11373bc03c9859ff166c498214bb2b7ce1e21638c0babb2c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fugue
 aiohappyeyeballs==2.7.1 \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \
     --hash=sha256:9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
 aiohttp==3.14.5 \
@@ -175,18 +177,21 @@ aiohttp==3.14.5 \
     --hash=sha256:fce9523df31cea6284f3e2c479876750d7687cf671d7b25d32b19effc0e86441 \
     --hash=sha256:ff75a7537413a86e7cafe98e0e1d6e3dc4b15c6349896e7d5c6b881bfdb6d550
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fsspec
 aiosignal==1.4.0 \
     --hash=sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e \
     --hash=sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
 alembic==1.20.1 \
     --hash=sha256:83490def1f723413db5096591f7609ac52544805be93849170088ed04f5a2e0b \
     --hash=sha256:9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   optuna
@@ -194,27 +199,34 @@ amqp==5.4.2 \
     --hash=sha256:9362660c4a31150cf18e78cae2ce8aa1e929fc6c6739e69f6dd5dbea9c3edc82 \
     --hash=sha256:e6e756b15c89c86818b48a4947a424706238afbf67d457428d3269bc4590db9e
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   kombu
 annotated-doc==0.0.7 \
     --hash=sha256:0a30ef8f5322a4173720ae6712dc9a5e58f5a19868f3f167b4b5778db066c2b5 \
     --hash=sha256:6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fastapi
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   pydantic
 anyio==4.16.0 \
     --hash=sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb \
     --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fastapi
     #   httpx
+    #   httpx2
+    #   mcp
+    #   sse-starlette
     #   starlette
     #   watchfiles
 ast-serialize==0.13.1 \
@@ -275,11 +287,14 @@ ast-serialize==0.13.1 \
     --hash=sha256:eb41e1906502ac80d24ff343f45008552a3f5b5158607959fe6a07dbfc6eb037 \
     --hash=sha256:f8b17e2921e56621bcb46792bd3e0b82ca3b85de78d5936e7b8174ba1758b0aa \
     --hash=sha256:fb8021f4dc3296de18737e3b8b34994411da725374d74a0b9eb32a738f2a23d0
-    # via mypy
+    # via
+    #   -c /tmp/old-dev.lock
+    #   mypy
 attrs==26.1.0 \
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \
     --hash=sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
     #   jsonschema
@@ -288,6 +303,7 @@ azure-core==1.41.0 \
     --hash=sha256:522b4011e8180b1a3dcd2024396a4e7fe9ac37fb8597db47163d230b5efe892d \
     --hash=sha256:f46ff5dfcd230f25cf1c19e8a34b8dc08a337b2503e268bb600a16c00db8ad5a
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   azure-identity
     #   azure-storage-blob
@@ -295,12 +311,14 @@ azure-identity==1.27.1 \
     --hash=sha256:27f2bab0b12b159128ea9d8c3b4afeb4b15254f042d8935f031f953b27454e23 \
     --hash=sha256:a6b87817ee08c59e79bc082698b247ab26ee9db368322437acb623fb29b21b13
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 azure-storage-blob==12.31.1 \
     --hash=sha256:0d6e5b860a1357efc602db04cfa7c9950ac86126edcf7db89320cde281555fe5 \
     --hash=sha256:9e012d5f4ab658b7cb8a4581329d7a7aa2bf5f39b4d63baeefaae7f9e90fe6f0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 bcrypt==5.1.0 \
@@ -349,24 +367,28 @@ bcrypt==5.1.0 \
     --hash=sha256:fccf7eba8e03af36a77895b9e321aaadac745b5b265fd1a6c571ab1c584819fe \
     --hash=sha256:ffa870f2f875386728501e8d3d3202c47bc99b8e6ce40f37adcb0e480db1cd37
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 billiard==4.3.2 \
     --hash=sha256:37735a7b4117aafa73532b3b493db4c02fb85c0e69d5f3447f113fd30ff27872 \
     --hash=sha256:9eb83c99b1cf7acb1fed86c1dfd477157000a1a2c0108005c1e5837b55d2acba
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 boto3==1.44.19 \
     --hash=sha256:34e1d0fd923c25435c95131e9c2da4bef1c937d2fe2655d59f200601ab53f3fd \
     --hash=sha256:44a0df026f03730a3b075c0aa21262d2d8361d1457d6d9c86a038548f7e4b537
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 botocore==1.44.19 \
     --hash=sha256:52d58a57c30c460fd167c6548327636cb1c9f03e99a0a9194827589d5e843a57 \
     --hash=sha256:9988f00452e58376f2836b27af8572747f14ac00a873b3f4132efeac9c0a12a0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   boto3
     #   s3transfer
@@ -374,6 +396,7 @@ celery==5.7.0 \
     --hash=sha256:18310a9c919f9029e4735367484d93e6a25cdfd30afdc474622cc263d9b35f6e \
     --hash=sha256:6a5dfcf6662287204f009a02002b9e66c83d4105e47ebabdc7079108772fc6f0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   flower
@@ -381,6 +404,7 @@ certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
     --hash=sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   httpcore
     #   httpx
@@ -488,12 +512,15 @@ cffi==2.1.1 ; platform_python_implementation != 'PyPy' \
     --hash=sha256:fb92203a88b3d3053034db775110081c49d28be6551923805e039924093761e4 \
     --hash=sha256:fcd22650c908d7b7da162bbfaab594a1227a15d1643a98c68b122ac642fa2264
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   cryptography
 cfgv==3.5.0 \
     --hash=sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0 \
     --hash=sha256:d5b1034354820651caa73ede66a6294d6e95c1b00acc5e9b098e917404669132
-    # via pre-commit
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pre-commit
 charset-normalizer==3.5.3 \
     --hash=sha256:00edb7682962c596f774bfa126e6b6f885b7af2319f448d327591c284a482de8 \
     --hash=sha256:01b35bec964b92b89bdf94adf931d2e80a15f1c7b93bf850b4430cca23f7a2a2 \
@@ -668,6 +695,7 @@ charset-normalizer==3.5.3 \
     --hash=sha256:fcb17f1d40c38912a2cdb56ea47aadac3527cd0b06fe24f3a0c4896febbea063 \
     --hash=sha256:fd0341b9dea133d187d7c5a2cd7e21ae6449a7b68ea8c2454f9cf77def11ec1b
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   reportlab
     #   requests
@@ -675,6 +703,7 @@ click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
     #   click-didyoumean
@@ -686,24 +715,28 @@ click-didyoumean==0.3.1 \
     --hash=sha256:4f82fdff0dbe64ef8ab2279bd6aa3f6a99c3b28c05aa09cbfc07c9d7fbb5a463 \
     --hash=sha256:5c4bb6007cfea5f2fd6583a2fb6701a22a41eb98957e63d0fac41c10e7c3117c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 click-plugins==1.1.1.2 \
     --hash=sha256:008d65743833ffc1f5417bf0e78e8d2c23aab04d9745ba817bd3e71b0feb6aa6 \
     --hash=sha256:d7af3984a99d243c131aa1a828331e7630f4a88a9741fd05c927b204bcf92261
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 click-repl==0.4.1 \
     --hash=sha256:5cb10881d4c5ebaa8695eceb69911af3062ee78342812b713564b17aad333eb5 \
     --hash=sha256:c32a1cf6f95e5bd6e92076f81ce24eafd33f2f0ffb0135887e335b8e446d1c0b
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 cloudpickle==3.1.3 \
     --hash=sha256:1654f4f18e416447210a63c5c25a135d65a292156aa5fa519dfa4baf7726dddb \
     --hash=sha256:cbe9fde14429a5db009ea05ce94e5182cf998c97b96918d50c10f73f9c2f4f33
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   joblib
     #   mlforecast
@@ -711,6 +744,7 @@ cloudpickle==3.1.3 \
 colorama==0.4.6 ; sys_platform == 'win32' \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   colorlog
     #   pytest
@@ -719,6 +753,7 @@ colorlog==6.12.0 \
     --hash=sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f \
     --hash=sha256:30d392604e9110045a2c2aeefc27d7a017abbab63f3a8aee594eac0801df784e
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   optuna
 contourpy==1.4.0 \
@@ -793,6 +828,7 @@ contourpy==1.4.0 \
     --hash=sha256:fa1b787362a3856e63dd2b89449f6c384d55ee1beb8f94f4bcc871b40f02462c \
     --hash=sha256:fc9feef8f1f001c5b87decadc67c4a5d1eebb62ca39c4763d1237ff62cf2b707
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
 coreforecast==0.0.20 \
@@ -840,6 +876,7 @@ coreforecast==0.0.20 \
     --hash=sha256:f92b33c1125bef79a3b07776eadce236e52e0d8c8ca65bb0b6694e03908aaa4d \
     --hash=sha256:fec919779010fb65d7b173fc19d8c7138acbf722a69fc67066cf655bccd9939f
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   mlforecast
     #   neuralforecast
@@ -964,7 +1001,9 @@ coverage==7.18.0 \
     --hash=sha256:fc467f7c53eff1963f8cc42141786a4bbabcbe9c0cd7ebd1437e6002f15e9cda \
     --hash=sha256:fd52df836d1e645e5ec32739c95daa4bfae697d2b3e84dea10918023c8891a40 \
     --hash=sha256:fef0517d326cc1010b5999af6d4940fc47b3d6e67fc8e4ff3b1430ba2f0cd312
-    # via pytest-cov
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pytest-cov
 cryptography==50.0.2 \
     --hash=sha256:0ddc924c04591c2811ca024d62ecad4f7f6f08af8939c211438f48a16bd23602 \
     --hash=sha256:0ec5f09541743261e66e291b4a0cbf0fb2997aeaab6d9e9c740b9dba1b58d1c2 \
@@ -1026,6 +1065,7 @@ cryptography==50.0.2 \
     --hash=sha256:fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb \
     --hash=sha256:fdd28f912fccfec1846a94e2e1e8f9b0012f557f0c46fe4f3eb0d7a87afcf90b
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   azure-identity
     #   azure-storage-blob
@@ -1037,22 +1077,27 @@ cycler==0.12.1 \
     --hash=sha256:85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30 \
     --hash=sha256:88bb128f02ba341da8ef447245a9e138fae777f6a23943da4540077d3601eb1c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
 distlib==0.4.4 \
     --hash=sha256:ca4175b4ac7f71223cc30ed7248c45d2b38c2439d8ee6e498ab67ed63cf3508d \
     --hash=sha256:cf09d55b1e85a89576b036aeb71550bfd68320f3f21761ca329eadadad918638
-    # via virtualenv
+    # via
+    #   -c /tmp/old-dev.lock
+    #   virtualenv
 fastapi==0.165.1 \
     --hash=sha256:67064692e45839910709f7d39e1ebaafcc7af022e3b2e1d3a80eea6baceb3c8b \
     --hash=sha256:d8c10e536963d61a40379cc9e7e3dc677b4be27061aa4c8b5332dea7ec30c4a8
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 filelock==4.3.2 \
     --hash=sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b \
     --hash=sha256:4f0a21c70447782453c06bb20a9863ee385ead1abaef22049af79289496851b3
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   python-discovery
     #   ray
@@ -1062,6 +1107,7 @@ flower==2.2.0 \
     --hash=sha256:374cbdd92282576ffab66b0da3c3038a2ba1ec34b343b8197dca2e85ce4209f1 \
     --hash=sha256:c4f4751942ff8b5069e6604a136e073b860971b7658859bdc61da1dc17a4bb32
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 fonttools==4.69.1 \
@@ -1131,12 +1177,14 @@ fonttools==4.69.1 \
     --hash=sha256:fc373eed76df520e33cdc37709f0e86c2b519a54faa0e84e7d9f772ce88d063a \
     --hash=sha256:fd54bec546f8aefa27433ede1fa351aa1d659010afba77a4051636ea3ffdb384
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
 formulaic==1.2.2 \
     --hash=sha256:0f84ff49e3fc9dc0e68ab08a0a9427874021aa6c558e66b44dc634a35739b09b \
     --hash=sha256:c99e8f11ff7d327eaecaf63855ca69b7fa0da100ad6c0041ef80912fbac667e6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   statsmodels
 frozenlist==1.8.0 \
@@ -1271,6 +1319,7 @@ frozenlist==1.8.0 \
     --hash=sha256:fb30f9626572a76dfe4293c7194a09fb1fe93ba94c7d4f720dfae3b646b45027 \
     --hash=sha256:fe3c58d2f5db5fbd18c2987cba06d51b0529f52bc3a6cdc33d3f4eab725104bd
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
     #   aiosignal
@@ -1278,6 +1327,7 @@ fsspec==2026.9.0 \
     --hash=sha256:0f08147951c8cb31d844c3547d631053b127863b60be04cf06e121333ee0e2fe \
     --hash=sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   mlforecast
     #   neuralforecast
@@ -1289,31 +1339,44 @@ fugue==0.9.8 ; python_full_version >= '3.15' \
     --hash=sha256:0d5f393bd2ca8a1be23f9b9024381ff8baf4414407a97c4ec11960681d4fb926 \
     --hash=sha256:6b7c2676eda34bb62727d06f0e1bdf83049a26bdedd76957ae1b4d4dfe0c2fee
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   statsforecast
 fugue==0.9.9 ; python_full_version < '3.15' \
     --hash=sha256:2ee599d4a74afc9c8b6de81b30dfd52c0b1d48f6a0224fe478ccad258075630e \
     --hash=sha256:97f391e9616bcd40cad064dd682293b14206389d6aa81fd2ff3f7ffd9405f535
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   statsforecast
 h11==0.16.0 \
     --hash=sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1 \
     --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   httpcore
+    #   httpcore2
     #   uvicorn
 holidays==0.109 \
     --hash=sha256:7d39c910167116d41fa6aae18d5e72b4541700cdd37743d799c83db3419201b0 \
     --hash=sha256:b1ebc71e8fdb62c7cbf043f781f19e2ea1c69c02ecff5c13dcfda4ebd1d3bb69
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 httpcore==1.0.9 \
     --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55 \
     --hash=sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8
-    # via httpx
+    # via
+    #   -c /tmp/old-dev.lock
+    #   httpx
+httpcore2==2.18.4 ; sys_platform != 'emscripten' \
+    --hash=sha256:e9f94085143ae194800c2bc0278a4be9e313cab3924ee456471f3fd05145cc4e \
+    --hash=sha256:f8f285fb4c43aa6225502cedc15e12f0f92f1e1db336299f0e2992df9a925458
+    # via
+    #   -c requirements-worker-ml.lock
+    #   httpx2
 httptools==0.9.0 \
     --hash=sha256:02bc5b3dcb6394b9d825fd62a7bfa0b2943063a3c89abc4492ad45e334a20eb5 \
     --hash=sha256:050f7ab098121873c8f13e35857f97ab60a76185c8302bde9a384939bb7c3b96 \
@@ -1434,56 +1497,82 @@ httptools==0.9.0 \
     --hash=sha256:f9ccc9884241efceb4547a92955d128574c864681f11b7ea3ecbde295fafbe8b \
     --hash=sha256:fc1a4f9d18d32a6e0a0a0a382986a60a2126f5144dd08715be7adb8df18e8a46
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   uvicorn
 httpx==0.29.0 \
     --hash=sha256:6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1 \
     --hash=sha256:700928ee6c1f4213795e67c47eba8f8553639069fea89199f71d654e38edc593
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
+httpx2==2.18.4 \
+    --hash=sha256:4927c24567c854a0dc8b36fdfad0c112145d201b6471da55e033bb12a1a7f689 \
+    --hash=sha256:7004a5b106745b48a99065df79d62b7718a5ae8808e50ed2dfc11b0609972e19
+    # via
+    #   -c requirements-worker-ml.lock
+    #   mcp
+httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
+    --hash=sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60 \
+    --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
+    # via
+    #   -c requirements-worker-ml.lock
+    #   httpx2
 humanize==4.17.0 \
     --hash=sha256:02d0899527760efe18011944f882df4970943b4cdff7b5a0ba7fed43a576ef98 \
     --hash=sha256:1d6a36c453dbfbb3f0b34601d2e0b4ce5d48d780305cd45714843f0068fde6ac
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   flower
 identify==2.6.20 \
     --hash=sha256:6a16b69b93187244e0548cbfd25b3e4a6f9a7a2ad784625c3bec2b8d27b81aaa \
     --hash=sha256:ad729860a923858d26917c2f4fb0a1d83d27a75b1e090c06440c573f048f3285
-    # via pre-commit
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pre-commit
 idna==3.21 \
     --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
     --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   anyio
     #   httpx
+    #   httpx2
     #   requests
     #   yarl
 iniconfig==2.3.1 \
     --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 \
     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
-    # via pytest
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pytest
 interface-meta==2.0.1 \
     --hash=sha256:902bd9a95a12f195f15753a1080075d4eca7a2cb934fac7ac03c9e362b50796a \
     --hash=sha256:f38016bef9a4429b6d0792d809be7b65e9781820c674bf7f463999086b6e6323
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   formulaic
 isodate==0.7.2 \
     --hash=sha256:28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15 \
     --hash=sha256:4cd1aa0f43ca76f4a6c6c0292a85f40b35ec2e43e315b59f06e6d32171a953e6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   azure-storage-blob
 jinja2==3.1.6 \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   torch
 jmespath==1.1.0 \
     --hash=sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d \
     --hash=sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   boto3
     #   botocore
@@ -1491,18 +1580,22 @@ joblib==1.6.0 \
     --hash=sha256:2ccc96785b12046c08fd6d55839c12857831b54a3c1673ffadd2f04bfc4eda03 \
     --hash=sha256:3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   scikit-learn
 jsonschema==4.26.0 \
     --hash=sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326 \
     --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
+    #   mcp
     #   ray
 jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   jsonschema
 kiwisolver==1.5.1 \
@@ -1648,12 +1741,14 @@ kiwisolver==1.5.1 \
     --hash=sha256:fc271a6f0a2126958f4090e5507b9da5848927dae331f8f763bd4aa642b3d2cd \
     --hash=sha256:febcce10f2bcdbb80b4ea919238a6a4ac13dbc4c7cadbe8d5d75c3682f8b5404
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
 kombu==5.7.0 \
     --hash=sha256:31e62fdfd2381caa3422f8e02b84a491d9a2180ddda74507b57f4cb1e1c2c2c9 \
     --hash=sha256:dede73bff4c89175be382c4203d2f167cf7017c384396ec75c36a1b5678f1587
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 librt==0.17.0 ; platform_python_implementation != 'PyPy' \
@@ -1780,11 +1875,14 @@ librt==0.17.0 ; platform_python_implementation != 'PyPy' \
     --hash=sha256:fa9effa057fd97157c3b3f3bd565a0f32d11176861453164e630280f34584ace \
     --hash=sha256:fc93f5a5ce10be674b0707dec0e33fc5f0beb14a5077d103179f3518fcb48a9a \
     --hash=sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b
-    # via mypy
+    # via
+    #   -c /tmp/old-dev.lock
+    #   mypy
 lightning-utilities==0.15.3 \
     --hash=sha256:6c55f1bee70084a1cbeaa41ada96e4b3a0fea5909e844dd335bd80f5a73c5f91 \
     --hash=sha256:792ae0204c79f6859721ac7f386c237a33b0ed06ba775009cb894e010a842033
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   pytorch-lightning
     #   torchmetrics
@@ -1826,12 +1924,14 @@ llvmlite==0.50.0 \
     --hash=sha256:f2a2cd6ec9ffcc1b7147dea0d7a49efebf17a2b434e0c2844fe175999d571eb4 \
     --hash=sha256:ffe46ef508df226e54b5fe1f7bf11122e5297bcdbb3902cc5b670a429d56ff47
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   numba
 mako==1.4.3 \
     --hash=sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f \
     --hash=sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   alembic
 markupsafe==3.0.4 \
@@ -1987,6 +2087,7 @@ markupsafe==3.0.4 \
     --hash=sha256:fd9f8797427910198f95bced71ddfed61130d7e349213bfb8466c9c99e2c46a8 \
     --hash=sha256:fdb4ca07ab75ffadab4a8b135ad59cdbb3156b99310f3d565370da74a15d6bd3
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   jinja2
     #   mako
@@ -2045,24 +2146,40 @@ matplotlib==3.11.2 \
     --hash=sha256:f2ac30cf5eb5dff1b584627ae0b0e1186551a4f69ae3c75073911da497a29170 \
     --hash=sha256:fea03cf56568cc1cba08b470be6a0559e71c3a5b688d54b7179bb35ba23d0821
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   wntr
+mcp==2.3.0 \
+    --hash=sha256:8b147a50441cf059dc88c684e0aeed3687f0aa0f39c6cde7b90330effd2b34d8 \
+    --hash=sha256:dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377
+    # via
+    #   -c requirements-worker-ml.lock
+    #   -r requirements-core.txt
+mcp-types==2.3.0 \
+    --hash=sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d \
+    --hash=sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362
+    # via
+    #   -c requirements-worker-ml.lock
+    #   mcp
 mlforecast==1.1.0 \
     --hash=sha256:0043190f540510979c7709bb69267caa9ac325a11fa49298cf3425307200e748 \
     --hash=sha256:5f0baf178a4017785475db86d56d628a48cf267d5b8ea6ebef798d9ddf396bd8
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 mpmath==1.3.0 \
     --hash=sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f \
     --hash=sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   sympy
 msal==1.39.0 \
     --hash=sha256:2d2577886906cd7293850dffa2da29119966c213bfc6ec0cecf8bf7621e1ca77 \
     --hash=sha256:6ab7de335e6d7f5717e2c7e1dbf86e4dda2f6acf3c56773b78dc53ebc6395b5f
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   azure-identity
     #   msal-extensions
@@ -2070,6 +2187,7 @@ msal-extensions==1.3.1 \
     --hash=sha256:96d3de4d034504e969ac5e85bae8106c8373b5c6568e4c8fa7af2eca9dbe6bca \
     --hash=sha256:c5b0fd10f65ef62b5f1d62f4251d51cbcaf003fcedae8c91b040a488614be1a4
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   azure-identity
 msgpack==1.2.4 \
@@ -2165,6 +2283,7 @@ msgpack==1.2.4 \
     --hash=sha256:fb811ac3d463a75013b234d2aae56b9f0bdb0105caf4dd2ee65305b6a8a6078d \
     --hash=sha256:fb9ddbf23b8c6e89752af399fcf4daed60055e239cda44c6acfaa76d19331e8c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   ray
 multidict==7.2.1 \
@@ -2320,6 +2439,7 @@ multidict==7.2.1 \
     --hash=sha256:fcfebcb537f419e415b6e2bfc77ddbd33abe3c036f0105410a25a14741df9c31 \
     --hash=sha256:fd24c4425fdb8e822601335602375c6d0cb020f7a368e1d5842eb7925a9c8748
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
     #   yarl
@@ -2376,17 +2496,21 @@ mypy==2.4.1 \
     --hash=sha256:ef8d5be90032261197ac388d945d8ff4f476c95880798a1911760af64ddfe71f \
     --hash=sha256:f44dd4c5ab22df21206dd926c98381ebdbf5bfd696df37dd38ded2d23143fcb6 \
     --hash=sha256:f9118a3f50de264b614861bb11814833a742138ac3c8e2e49a860b6977fb2704
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 mypy-extensions==1.2.0 \
     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768 \
     --hash=sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51
     # via
+    #   -c /tmp/old-dev.lock
     #   librt
     #   mypy
 narwhals==2.30.0 \
     --hash=sha256:b46b33de7b34d75af41bfcb1e1c4cebf9f0426e2c5d1a72a88e57adae9ffefba \
     --hash=sha256:ccd50c05e38f94ced64b2b0835c606d91f28d08b186dbec35e0a43a11a091dd5
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   formulaic
     #   mlforecast
@@ -2396,6 +2520,7 @@ networkx==3.7 \
     --hash=sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0 \
     --hash=sha256:fd77a511bd90f39f3d016351345b52cf5319b813bdca01de3f755d3cca62e96a
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
     #   torch
@@ -2404,12 +2529,15 @@ neuralforecast==3.4.0 \
     --hash=sha256:7d6315a49dd09b8d22340736c64d84d4afe78ccb9414d6b4a7e87fbcd4741d2c \
     --hash=sha256:f8258b44c003f43f06de6a5672680d79961f4361282ebd70d53434a51a3ca28d
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
 nodeenv==1.12.0 \
     --hash=sha256:4ea7f88339310afebc3253f2c7a91b94bacf97d73a36a5c108962abdfaca501e \
     --hash=sha256:80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d
-    # via pre-commit
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pre-commit
 numba==0.68.1 \
     --hash=sha256:0b8c2cdf8d52373814d9fe0fdd91a654b4607527657488487c58ac897c2596a3 \
     --hash=sha256:10967c80d943d32fec1a28bad89b404c820778c5d472844661900399879cbe95 \
@@ -2444,6 +2572,7 @@ numba==0.68.1 \
     --hash=sha256:fb83f1043e53753503d303036065990ff48fe0ef901e897153f57b2aec12c38d \
     --hash=sha256:fc764aa37deab88718de20151af0f53aa72d1c5cb3b54c6eb648473323f80a5c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   stumpy
 numpy==2.5.5 \
@@ -2514,6 +2643,7 @@ numpy==2.5.5 \
     --hash=sha256:fd47c92e0d1e53f9498b1a30305072434fbae6b5a305cbcab514f959e9ce0fab \
     --hash=sha256:ff5c1ab54a637c0adcdbb69ad10e5c4f1c4dedba69c0d1de383249b70c36908f
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   contourpy
@@ -2539,12 +2669,15 @@ opentelemetry-api==1.45.3 \
     --hash=sha256:3b8b2769fffe5118a310c93639da9c02cbbcfde488866c721b0e7bc0d67a4ab5 \
     --hash=sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fastapi
+    #   mcp
 optuna==5.1.0 \
     --hash=sha256:6a4eed79680fdb4f0a70e9a9a59530ae8e9e976db1362e4660de1fdd89434e67 \
     --hash=sha256:aba6a73d32e4ccf58c00ea70a60bf5bcece6b34defb024474dddd0962dc070b1
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   mlforecast
     #   neuralforecast
@@ -2552,6 +2685,7 @@ packaging==26.3 \
     --hash=sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79 \
     --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fugue
     #   kombu
@@ -2625,6 +2759,7 @@ pandas==2.3.3 \
     --hash=sha256:f086f6fe114e19d92014a1966f43a3e62285109afe874f067f5abbdcbb10e59c \
     --hash=sha256:f8bfc0e12dc78f777f323f55c58649591b2cd0c43534e8355c51d3fede5f4dee
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   formulaic
@@ -2640,11 +2775,14 @@ pandas==2.3.3 \
 pathspec==1.1.1 \
     --hash=sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a \
     --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
-    # via mypy
+    # via
+    #   -c /tmp/old-dev.lock
+    #   mypy
 patsy==1.0.3 \
     --hash=sha256:79ebf4c93ff4d296e58a9d5be2b2ee31bd49d737cf11d70ffbd8a44b2de42e65 \
     --hash=sha256:d3dbebe8fd5f46e29912d030b63c6268647b59bf788a99e2af28a30234cf357c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   statsmodels
 pillow==13.0.0 \
@@ -2732,33 +2870,41 @@ pillow==13.0.0 \
     --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b \
     --hash=sha256:ffea6b2986a797c84b6d1d27d4f43e0b83c73fc16281a930891cd237cf0d08fe
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
     #   reportlab
 platformdirs==4.14.9 \
     --hash=sha256:c6b188e03ffd4dfe1bf8c4bcb47cd94711af244a9852dbff60297bd753684d5d \
     --hash=sha256:d0d3a23e7ff282cfa94b77f5a22b81030dcb68ba0430f90c74f4bd8d090782ea
-    # via virtualenv
+    # via
+    #   -c /tmp/old-dev.lock
+    #   virtualenv
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
     # via
+    #   -c /tmp/old-dev.lock
     #   pytest
     #   pytest-cov
 pre-commit==4.7.0 \
     --hash=sha256:1f3deee12b914c8fa184bd2b5953391c2e4f36763e403d4a23dc9983fa7c6e86 \
     --hash=sha256:2e229038ad3656081b70c27913157e4b636ef306f643f024a8a8e3f0f7b2f877
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 prometheus-client==0.26.0 \
     --hash=sha256:04a91bcf94e2cf74a44a1a874d651a2e853ed354b6e822f3b7487751465d5c2b \
     --hash=sha256:fa93d06737aa02bacd05794768508bb97d2fbee28cb3bca04eaae92f0ca953d6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   flower
 prompt-toolkit==3.0.53 \
     --hash=sha256:01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2 \
     --hash=sha256:9ec8a0ad96d5c56148b3f914aa79c1564c3fde5d2e6b876e7bc327e353cf8fa6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   click-repl
 propcache==0.5.4 \
@@ -2901,6 +3047,7 @@ propcache==0.5.4 \
     --hash=sha256:fc2461ecc45f17893f8207e73b46ea8ba93e33630e51cf4af3fbc21d47462b1a \
     --hash=sha256:ff6b113f50bc066a698db5d944d2c6dc7507168dd3341e255a8892fd0715a558
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp
     #   yarl
@@ -2914,6 +3061,7 @@ protobuf==7.36.2 \
     --hash=sha256:e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e \
     --hash=sha256:f4fee11ec330d238b34a05c9b675f693c20415d1c5bd7d5320cc2f8a798eb9cf
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   ray
     #   tensorboardx
@@ -2921,6 +3069,7 @@ psycopg==3.3.9 \
     --hash=sha256:87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c \
     --hash=sha256:d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 psycopg-binary==3.3.9 ; implementation_name != 'pypy' \
@@ -2991,6 +3140,7 @@ psycopg-binary==3.3.9 ; implementation_name != 'pypy' \
     --hash=sha256:fc256b0baa9786b732bf824dde7bf4bb16ab36642913c342d955c57b7b7e8c24 \
     --hash=sha256:fcdb76adaab57fdd5b789b13b20699bffaf17000a4bbc0527327581cfdd55e3d
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   psycopg
 pyarrow==26.0.1 \
@@ -3045,6 +3195,7 @@ pyarrow==26.0.1 \
     --hash=sha256:ed1e19bfaf79565b74e3b0a45a0ba6d05620e68d5a5b48a8193c2bbee7cf5484 \
     --hash=sha256:f71221bbc7707e3fad920d0478db9350791d4714ec445299ee0d56559fbc156c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   ray
     #   triad
@@ -3052,15 +3203,19 @@ pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementati
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   cffi
 pydantic==2.14.4 \
     --hash=sha256:653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc \
     --hash=sha256:7c19f1d46f8accf55a4617a6116e1ade64840870f397b846a2c53fb9019414ba
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   fastapi
+    #   mcp
+    #   mcp-types
     #   pydantic-settings
     #   ray
 pydantic-core==2.50.5 \
@@ -3205,29 +3360,36 @@ pydantic-core==2.50.5 \
     --hash=sha256:fa66340c6d3e08a276803812e7665312dfc75dd24eedfa8e09f18a0f8e3e0e8f \
     --hash=sha256:feb8c87dbc4684777ddafbf37c922d9e2748272ba61e362ebf85db73ebda6234
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   pydantic
 pydantic-settings==2.16.4 \
     --hash=sha256:4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75 \
     --hash=sha256:673acf91cd87e608bdebb9fe45796ba643714357299f9484642d5601b145b508
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
-    # via pytest
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pytest
 pyjwt==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
+    #   mcp
     #   msal
 pyparsing==3.3.3 \
     --hash=sha256:928ae7e20211f3b6f3915a72f06a0cfd29ab9d24279dd6346b6b1a7146397d36 \
     --hash=sha256:ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   matplotlib
 pyproj==3.8.0 \
@@ -3287,22 +3449,27 @@ pyproj==3.8.0 \
     --hash=sha256:faa68c0996bdd3fd997d86c676e758b72a96209ab14b7c5e8b8dcf3b23f85881 \
     --hash=sha256:fe26eb69e78f8b8d30ee67a6a6cfc172dd6085bc2c164a7143568138cb3a5a39
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
     # via
+    #   -c /tmp/old-dev.lock
     #   -r requirements-dev.txt
     #   pytest-cov
 pytest-cov==7.1.0 \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 python-dateutil==2.9.0.post0 \
     --hash=sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3 \
     --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   botocore
     #   celery
@@ -3312,11 +3479,14 @@ python-dateutil==2.9.0.post0 \
 python-discovery==1.9.10 \
     --hash=sha256:048422aae4cada8777488c9925f653e6831130016fa0809d6e07fa2c87df5dd1 \
     --hash=sha256:c58a4bdba347a890db32a2d715025aa7445436dddd117614f1199de00a3d04b9
-    # via virtualenv
+    # via
+    #   -c /tmp/old-dev.lock
+    #   virtualenv
 python-dotenv==1.2.4 \
     --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
     --hash=sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   pydantic-settings
@@ -3325,21 +3495,50 @@ python-multipart==0.0.34 \
     --hash=sha256:b998ae90ca6e1e363261ce2e0e230281b8af53867b757970abd69ee9edcd843a \
     --hash=sha256:ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
+    #   mcp
 pytorch-lightning==2.6.6 \
     --hash=sha256:52c52b20522dd3d3feb3bb3aae2dbe3f291e8e836d4111a74cfd72e9df018834 \
     --hash=sha256:71f95c7b22f25c4f91cc659e1734bcdc6c69c8b66543f2ed2d78dbe29ce2f167
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   neuralforecast
 pytz==2026.6 \
     --hash=sha256:3b0fc2727707663d6e517936f444fd8a8b240f1fc32f4bf7ee03274245945284 \
     --hash=sha256:7fed3fee8fd6bd4a2b7b75a8d56021d0624127bf69bd5691f115db929ac570b3
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   flower
     #   pandas
+pywin32==312 ; sys_platform == 'win32' \
+    --hash=sha256:02ebca0f0242b75292e218065004310d6a477407c09fa449bfe4f6022bc0c0fc \
+    --hash=sha256:17948aeadbdb091f0ced6ef0841620794e68327b94ee415571c1203594b7215c \
+    --hash=sha256:3020656e34f1cf7faeb7bccd2b84653a607c6ff0c55ada85e6487d61716deabd \
+    --hash=sha256:59aba5d5940842075343a5ddc6b11f1cdf0d1567fe745290359dfbcc7c2eb831 \
+    --hash=sha256:5c1fbe4a937a73ae9297384a3da38518cbc694c68ad8a809b2e19acd350f03ed \
+    --hash=sha256:5dbc35d2b5320dc07f25fa31269cfb767471002b17de5eb067d03da68c7cb2db \
+    --hash=sha256:6017c58e12f6809fbb0555b75df144c2922a9ffd18e4b9b5afa863b6c1a9d950 \
+    --hash=sha256:772235332b5d1024c696f11cea1ae4be7930f0a8b894bb43db14e3f435f1ff7e \
+    --hash=sha256:7a27df850933d16a8eabfbaeb73d52b273e2da667f80d70b01a89d1f6828d02c \
+    --hash=sha256:9fce94568364e0155e6dfb781ac5d95903be8baf28670632beab1b523f300daa \
+    --hash=sha256:a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e \
+    --hash=sha256:a77a90fbb6881238d2ca9c6fd797b25817f3768fe78d214a90137ff055a75f5b \
+    --hash=sha256:a8597d28f267b39074aef51fa593530082b39cbe5a074226096857b1fed2dfb9 \
+    --hash=sha256:b2200a054ca6d6625c4842fc56a4976a4b47f96b73dbe5538c3f813a80359f47 \
+    --hash=sha256:b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc \
+    --hash=sha256:c2f03a0f73f804a13c2735b99392b0cd426bb4f2c4d0178e5ac966a0f21618d5 \
+    --hash=sha256:c53e878d15a1c44788082bfe712a905433473aa38f86375b7cf8b45e3acbaaf9 \
+    --hash=sha256:d11417d84412f859b722fad0841b3614459ed0047f7542d8362e77884f6b6e8a \
+    --hash=sha256:d620900033cc7531e50727c3c8333091df5dd3ffe6d68cdca38c03f5821408d5 \
+    --hash=sha256:dab4f65ac9c4e48400a2a0530c46c3c579cd5905ecd11b80692373915269208b \
+    --hash=sha256:dc90147579a905b8635e1b0ec6514967dcb07e6e0d9c42f1477feef14cac23bb
+    # via
+    #   -c requirements-worker-ml.lock
+    #   mcp
 pyyaml==6.0.4 \
     --hash=sha256:070c22b6f490d6cc30912be9fb9ab1af9c752769b39b53616f6510c3f038ee6a \
     --hash=sha256:0a3a351f04dc124f9357512bdb80ac37cd1750cf1371da33e7cbb96d80ac865f \
@@ -3417,6 +3616,7 @@ pyyaml==6.0.4 \
     --hash=sha256:f5c410f9e2ffc9286279a46f2e8c107edaf3b1123510af59c828a9c15b23c9db \
     --hash=sha256:f617e4e5c619fef5284335b24e3af3a77ce08dc5c389ff4b25033bb2749032b7
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-dev.txt
     #   optuna
@@ -3446,12 +3646,14 @@ ray==2.60.1 \
     --hash=sha256:f54dff964e4ea2b3cb988966b12a370a69efc002d1156c34181e726ee235248a \
     --hash=sha256:fab0419043af50f704704b0470c11ef8e742b6cf8ec6c9fdf55e46f8f511e878
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   neuralforecast
 redis==8.2.0 \
     --hash=sha256:4ff649f10fae5e7e97798fb2a84e84a0a66e98310d75cad2b5a572ce0f9f15a7 \
     --hash=sha256:58b1493d83ba8f0e3ffe6bd781194ca5c01c91267ae03d29c1087b0b3c7d79c9
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   kombu
@@ -3459,6 +3661,7 @@ referencing==0.37.0 \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \
     --hash=sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   jsonschema
     #   jsonschema-specifications
@@ -3466,12 +3669,14 @@ reportlab==5.1.3 \
     --hash=sha256:1e2f6879aa1c62c329620f2658204a2bf48dd4203d03d2b221b43aa466deb372 \
     --hash=sha256:8e6a2d0fb4841072f214a147dcc4ea639e8e276f34e9742fbd1028495bd7aa6a
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   azure-core
@@ -3607,6 +3812,7 @@ rpds-py==2026.9.1 \
     --hash=sha256:fdcd198979b4ecffcc1beba366a7fbcf4eb41243691a82fe52ceb0b902f09c12 \
     --hash=sha256:fe5ad0664ec772b02c45859041aa17655709cced7a31005817fbbbd988c25567
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   jsonschema
     #   referencing
@@ -3629,11 +3835,14 @@ ruff==0.17.6 \
     --hash=sha256:d8b14e1473dc86ab9069cf7a2ba5041dc012f59110201844ed04cfddf07055a0 \
     --hash=sha256:fb589e032806bb942e4fb526f30b80a1a64112147ed9f1d38cc3de2e255b6f45 \
     --hash=sha256:fd661702202a89c00a4c9d0339008805fa5876bfa1c57e165495c2e62230dfbf
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 s3transfer==0.19.3 \
     --hash=sha256:24eb7535804306355e31c952a90022bf5b2f9d760f9a11062c7493a217c08553 \
     --hash=sha256:8326acc3d056d7f7b8a37110c7d2aea41f67e83f6ae79cd3b5fbcca34c726406
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   boto3
 safetensors==0.8.0 \
@@ -3655,6 +3864,7 @@ safetensors==0.8.0 \
     --hash=sha256:fcdd41ec4628fee5799f807c73c353629130fbd942aa23d83c623dd6c9d52d78 \
     --hash=sha256:fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   neuralforecast
 scikit-learn==1.9.1 \
@@ -3702,6 +3912,7 @@ scikit-learn==1.9.1 \
     --hash=sha256:e5d7b18a5b9dca241a74695f3275fa4c895a9dadc72b3d8df5fa9d1083c9b83e \
     --hash=sha256:ffbcbbbb44202fbe9bc64bced25a145759adb9ef010b3d37a8064958ac13df2a
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
     #   -r requirements-sim.txt
@@ -3769,6 +3980,7 @@ scipy==1.18.1 \
     --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218 \
     --hash=sha256:fdaf5ea890a6183d0565f51a61799d67081bd5b1cf03c5f4b3fd3732108625c9
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   formulaic
     #   neuralforecast
@@ -3781,12 +3993,14 @@ setuptools==84.2.1 \
     --hash=sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc \
     --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   torch
 six==1.17.0 \
     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
     --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
     #   python-dateutil
@@ -3865,16 +4079,26 @@ sqlalchemy==2.1.9 \
     --hash=sha256:fcff5267a11d865efaff9ffc37ba3c8eab775bb4f4880a957c13dd7e63df5469 \
     --hash=sha256:fead94f45b0f7fe21fad9725a4c935722acefb3d4da175562b02fc630044e4d3
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
     #   alembic
     #   optuna
+sse-starlette==5.0.1 \
+    --hash=sha256:1304e33a72c74c4f226f8dd14a4954906689d0e634c56d9a047f53b0096e3dd3 \
+    --hash=sha256:78e5b6f2924cc1a2879421048b418fad44e67ed3a099f27154a2ba3628976990
+    # via
+    #   -c requirements-worker-ml.lock
+    #   mcp
 starlette==1.10.0 \
     --hash=sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4 \
     --hash=sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fastapi
+    #   mcp
+    #   sse-starlette
 statsforecast==2.1.1 \
     --hash=sha256:01dd33b49221d795e467d6824198dee9d8ddc2f15726d208462c0361adb98c83 \
     --hash=sha256:2010a8cdfae122164704a6f489c1997cd6526f6f0b751255df7a24902daa32b0 \
@@ -3903,6 +4127,7 @@ statsforecast==2.1.1 \
     --hash=sha256:ea34924f9b028966520598fbb8a6b6ff009ddfb4c69d2e416e3ea2efc4735c10 \
     --hash=sha256:fce69a9ba74adf4ad8b3a48071dae9e50bc8313a30380ad20bc723e31cd6f58c
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 statsmodels==0.15.0 \
@@ -3962,36 +4187,42 @@ statsmodels==0.15.0 \
     --hash=sha256:edd803f4606061af8c7a83e2326ea294cbfa802a908dfbda4a88347301fb6820 \
     --hash=sha256:edee066ac9b171d95c3de925225331a21de1deb5b6452f252bc853e44566e72b
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   statsforecast
 structlog==26.1.0 \
     --hash=sha256:e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e \
     --hash=sha256:f63a716cbd1b1291cf7661de7794b455acfa4c43c5bcf1630e6ad5ddc1adb3b7
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
 stumpy==1.14.1 \
     --hash=sha256:1150c95905fdee5f6cb8c77d7136035c2ef4f4aed8d41af73a550a4cf55c7fc5 \
     --hash=sha256:1cb13696724ddab4b512b16843d37ccf4047aee19e072d1ad83024e1fa6fde96
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
 sympy==1.14.0 \
     --hash=sha256:d3d3fe8df1e5a0b42f0e7bdf50541697dbe7d23746e894990c030e2b05e72517 \
     --hash=sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   torch
 tensorboardx==2.6.5 \
     --hash=sha256:c10b891d00af306537cb8b58a039b2ba41571f0da06f433a41c4ca8d6abe1373 \
     --hash=sha256:ca176db3997ee8c07d2eb77381225956a3fd1c10c91beafab1f17069adc47017
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   ray
 threadpoolctl==3.8.0 \
     --hash=sha256:01080674ad7ac6182429c918a79de92da789bb448acc02fc0b620b1abd6b6137 \
     --hash=sha256:f1b49c82704d50f13ffae019c727b0fa4f6791a58f48f06a09c45face1be66da
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   scikit-learn
     #   statsforecast
@@ -4004,6 +4235,7 @@ torch==2.15.0 ; sys_platform == 'darwin' \
     --hash=sha256:e808b63d616a43b326e1a5677d45a2e5babe7a8ce27edb03ddb48e7dd9b6d663 \
     --hash=sha256:fbefd73b521d3c75c5a1d7c77056b2c6339b81468d14d4e33c55f525418a5855
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
     #   neuralforecast
@@ -4040,6 +4272,7 @@ torch==2.15.0+cpu ; sys_platform != 'darwin' \
     --hash=sha256:f089c94912c955269a20e5fee6b6a371209b610849c9ece26e908a748d87a723 \
     --hash=sha256:fe17318e964a6eb4b1380fd6dcd5405264af3e54b10bce7abcce5fa701a3f049
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
     #   neuralforecast
@@ -4049,6 +4282,7 @@ torchmetrics==1.9.0 \
     --hash=sha256:a488609948600df52d3db4fcdab02e62aab2a85ef34da67037dc3e65b8512faa \
     --hash=sha256:bfdcbff3dd1d96b3374bb2496eb39f23c4b28b8a845b6a18c313688e0d2d9ca1
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   pytorch-lightning
 tornado==6.6.2 \
@@ -4096,6 +4330,7 @@ tornado==6.6.2 \
     --hash=sha256:f0b42d816d789f022a7fddacac5e9c44cc8b6d454044fc49bf486ac0c19fb796 \
     --hash=sha256:fb0a1657fecad94aefc7084e0cd870f9495c8dccbc548d463acc20ddc2319cfb
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   flower
     #   neuralforecast
@@ -4103,6 +4338,7 @@ tqdm==4.70.1 \
     --hash=sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73 \
     --hash=sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   optuna
     #   pytorch-lightning
@@ -4111,37 +4347,58 @@ triad==1.0.4 \
     --hash=sha256:37c5d5445356bc280b2a12a1ff9f8668afda125f82a729c48911f44d779e4721 \
     --hash=sha256:84d5edff10d9c50660f67ee185350453e4be366a7626568897a5441d8e563478
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   adagio
     #   fugue
+truststore==0.10.5 ; sys_platform != 'emscripten' \
+    --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \
+    --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+    # via
+    #   -c requirements-worker-ml.lock
+    #   httpcore2
+    #   httpx2
 types-cffi==2.1.0.20261122 \
     --hash=sha256:6525d3c871f6346718d90204c3bef93861b1732531ea18582015a12474a625fb \
     --hash=sha256:db8c1354c9b3ebfc15f724a2c224883ead71573df244604be5ef333c4d5e6aca
-    # via types-pyopenssl
+    # via
+    #   -c /tmp/old-dev.lock
+    #   types-pyopenssl
 types-pyopenssl==24.1.0.20240722 \
     --hash=sha256:47913b4678a01d879f503a12044468221ed8576263c1540dcb0484ca21b08c39 \
     --hash=sha256:6a7a5d2ec042537934cfb4c9d4deb0e16c4c6250b09358df1f083682fe6fda54
-    # via types-redis
+    # via
+    #   -c /tmp/old-dev.lock
+    #   types-redis
 types-pyyaml==6.0.12.20261122 \
     --hash=sha256:689fbbe883b60471166dede9dba6ac0dbdbcf0ea98062d7ec195430f5bbdb009 \
     --hash=sha256:7fa577c893a1db255cbb02320884ffcb97b7a219fe515bec6c5f15d5d3af41ed
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 types-redis==4.6.0.20241004 \
     --hash=sha256:5f17d2b3f9091ab75384153bfa276619ffa1cf6a38da60e10d5e6749cc5b902e \
     --hash=sha256:ef5da68cb827e5f606c8f9c0b49eeee4c2669d6d97122f301d3a55dc6a63f6ed
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 types-requests==2.33.0.20261030 \
     --hash=sha256:06cfc2e92399bf46eda78a65cd0e2203d29ebbeede78b4ab0a5922f749ce1492 \
     --hash=sha256:42d75eb02ed0f8220904c8fc08d3129742e7fce42fd5cf706395c8bb4c0ad990
-    # via -r requirements-dev.txt
+    # via
+    #   -c /tmp/old-dev.lock
+    #   -r requirements-dev.txt
 types-setuptools==84.2.0.20261204 \
     --hash=sha256:3965c19fe0184d73df7f3b1852e284491233b9b091ee036f0c26b80544c51762 \
     --hash=sha256:eb1862c900a64b45d72ce6c82456e300550e56a92498f52c8e841eff6dc01d70
-    # via types-cffi
+    # via
+    #   -c /tmp/old-dev.lock
+    #   types-cffi
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   alembic
     #   anyio
@@ -4152,6 +4409,8 @@ typing-extensions==4.16.0 \
     #   fastapi
     #   formulaic
     #   lightning-utilities
+    #   mcp
+    #   mcp-types
     #   mypy
     #   opentelemetry-api
     #   pydantic
@@ -4165,14 +4424,17 @@ typing-inspection==0.4.5 \
     --hash=sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7 \
     --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   fastapi
+    #   mcp
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   kombu
     #   pandas
@@ -4182,12 +4444,14 @@ tzlocal==5.4.5 \
     --hash=sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f \
     --hash=sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   celery
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
     --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   botocore
     #   requests
@@ -4196,6 +4460,7 @@ utilsforecast==0.2.17 \
     --hash=sha256:4bdc005676329cf76d3ef8586da8100f1831ab412bd33f888cd4ed62c7ba1290 \
     --hash=sha256:c501e1d60ea28ff9a0bee83f3e3fff9204da63afe590d83577811f4a95665ce8
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-ml.txt
     #   -r requirements-sim.txt
@@ -4206,8 +4471,10 @@ uvicorn==0.55.0 \
     --hash=sha256:b65ae5f0f30cdcbc26a104b93d7d19723aa5f46fec3915a6c247d5795449331c \
     --hash=sha256:bee604c5af6e15fb0584913c632b222c09db1048c26fc05053203207c4b9e37d
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-core.txt
+    #   mcp
 uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' \
     --hash=sha256:0305871ac712f54b62af73f943dbf21ae3ce80a44bc0f0151424484affa85645 \
     --hash=sha256:090865d8ce7a03986755a3ce711b7dd0d4b44eb14ab74368b717f3fad1180208 \
@@ -4271,12 +4538,14 @@ uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'c
     --hash=sha256:fefea5cf8cdda9053b962ca8a90216fb0b1d40907dcb6819382b42e483e6e9f6 \
     --hash=sha256:ff7144d8167e513fe39fbb46bffb4f6f192dfb1f4b0b4e9102e1fd4f212e4747
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   uvicorn
 vine==5.1.0 \
     --hash=sha256:40fdf3c48b2cfe1c38a49e9ae2da6fda88e4794c810050a728bd7413811fb1dc \
     --hash=sha256:8b62e981d35c41049211cf62a0a1242d8c1ee9bd15bb196ce38aefd6799e61e0
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   amqp
     #   celery
@@ -4284,7 +4553,9 @@ vine==5.1.0 \
 virtualenv==21.15.14 \
     --hash=sha256:6c6e7aaf88064767c75c32a9df92eaa425cee5db4cc21caf031a78d89375d57f \
     --hash=sha256:816503d7826a2269abc03f7f0dd48ffd3b63db1958a7a3cbeea5a70dd7fe0ff1
-    # via pre-commit
+    # via
+    #   -c /tmp/old-dev.lock
+    #   pre-commit
 watchfiles==1.3.0 \
     --hash=sha256:000b9688fc8133037a8b075c8ebf98f32844ff8964dda61e85c1db547dafc441 \
     --hash=sha256:025b108f2d5cc2799cb941f79380df3e8b22bfb589c218e801767fe78d598c95 \
@@ -4320,6 +4591,7 @@ watchfiles==1.3.0 \
     --hash=sha256:ec3cd4bb181a7b6329134204c2277c7144ab5f62cce9c5335d6f901ee7ce8d6a \
     --hash=sha256:f0c9865240e065a2247f4b5248528ae3d01e0e8ae071462c250c884dc16e3ee3
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   uvicorn
 wcwidth==0.9.6 \
@@ -4353,6 +4625,7 @@ wcwidth==0.9.6 \
     --hash=sha256:f5abf60c3663c16585af59769d54413db6325e74e5bce43708c99cf61e4c85fc \
     --hash=sha256:fa1f2b5e307ddaa6ca2aa2d8ecc035a1770cc7ce50589a27f7eba007748498e2
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   prompt-toolkit
 websockets==17.4 \
@@ -4511,6 +4784,7 @@ websockets==17.4 \
     --hash=sha256:f5f06f59e19aa0770aaf651ce91c196fa620b35aed49a7e6c36e7335f3f83db7 \
     --hash=sha256:fcac44d917672ad6257ad64b80b5168306f168a78cab5c0612e4c699caed18cf
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   uvicorn
 wntr==1.5.0 \
@@ -4532,6 +4806,7 @@ wntr==1.5.0 \
     --hash=sha256:f7fbb655e74be172e5126a36c55bf5370d05199d6729d46ffc099d3c52f12a28 \
     --hash=sha256:f8a2b80bf6e0fab1e2ad84fc50e4a32291b276f3df8334d457cb7b972f89a7ef
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   -r requirements-sim.txt
 wrapt==2.5.2 \
@@ -4637,6 +4912,7 @@ wrapt==2.5.2 \
     --hash=sha256:fa642d3781c061579cb138773add4a55b16f99de9ebc41603e89a756cf9e62c6 \
     --hash=sha256:fabc60720d1e4a36bbe8aaf1c32024f04c6674991313f5acaca5eeadb564c600
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   formulaic
 yarl==1.25.1 \
@@ -4779,5 +5055,6 @@ yarl==1.25.1 \
     --hash=sha256:f61964f235a43738bfac50da46fc4254943a7eea3051aeb0b6fc7c992c29fadc \
     --hash=sha256:fe01645169a2112aa1d4ebc3e4c5f029c5c8f97adfc32e5d37c993b39a994d75
     # via
+    #   -c /tmp/old-dev.lock
     #   -c requirements-worker-ml.lock
     #   aiohttp

@@ -96,11 +96,13 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | fugue | 0.9.9 | Apache-2.0 | http://github.com/fugue-project/fugue |
 | h11 | 0.16.0 | MIT; MIT License | https://github.com/python-hyper/h11 |
 | holidays | 0.109 | MIT | https://github.com/vacanza/holidays/ |
+| httpcore2 | 2.18.4 | BSD-3-Clause | https://github.com/pydantic/httpx2 |
 | httptools | 0.9.0 | MIT | https://github.com/MagicStack/httptools |
+| httpx2 | 2.18.4 | BSD-3-Clause AND MIT | https://github.com/pydantic/httpx2 |
 | humanize | 4.17.0 | MIT | https://github.com/python-humanize/humanize |
 | idna | 3.21 | BSD-3-Clause | https://github.com/kjd/idna |
 | interface_meta | 2.0.1 | MIT | https://github.com/matthewwardrop/interface_meta |
-| isodate | 0.7.2 | BSD-3-Clause | https://github.com/gweis/isodate/ |
+| isodate | 0.7.2 | BSD License; Copyright (c) 2021, Hugo van Kemenade and contributors | https://github.com/gweis/isodate/ |
 | Jinja2 | 3.1.6 | BSD License | https://github.com/pallets/jinja/ |
 | jmespath | 1.1.0 | MIT; MIT License | https://github.com/jmespath/jmespath.py |
 | joblib | 1.6.0 | BSD-3-Clause | https://joblib.readthedocs.io |
@@ -113,6 +115,8 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | Mako | 1.4.3 | MIT | https://www.makotemplates.org/ |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | https://github.com/pallets/markupsafe/ |
 | matplotlib | 3.11.2 | License agreement for matplotlib versions 1.3.0 and later | https://matplotlib.org |
+| mcp | 2.3.0 | MIT; MIT License | https://modelcontextprotocol.io |
+| mcp-types | 2.3.0 | MIT; MIT License | https://modelcontextprotocol.io |
 | mlforecast | 1.1.0 | Apache Software License; Apache Software License 2.0 | https://github.com/Nixtla/mlforecast |
 | mpmath | 1.3.0 | BSD; BSD License | http://mpmath.org/ |
 | msal | 1.39.0 | MIT; MIT License | https://github.com/AzureAD/microsoft-authentication-library-for-python |
@@ -163,6 +167,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | setuptools | 84.2.1 | MIT | https://github.com/pypa/setuptools |
 | six | 1.17.0 | MIT; MIT License | https://github.com/benjaminp/six |
 | SQLAlchemy | 2.1.9 | MIT | https://www.sqlalchemy.org |
+| sse-starlette | 5.0.1 | BSD-3-Clause | https://github.com/sysid/sse-starlette |
 | starlette | 1.10.0 | BSD-3-Clause | https://github.com/Kludex/starlette |
 | statsforecast | 2.1.1 | Apache Software License; Apache Software License 2.0 | https://github.com/Nixtla/statsforecast/ |
 | statsmodels | 0.15.0 | BSD-3-Clause | https://www.statsmodels.org |
@@ -176,6 +181,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | tornado | 6.6.2 | Apache Software License; Apache-2.0 | http://www.tornadoweb.org/ |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | https://tqdm.github.io |
 | triad | 1.0.4 | Apache-2.0 | http://github.com/fugue-project/triad |
+| truststore | 0.10.5 | MIT | https://github.com/sethmlarson/truststore |
 | typing-inspection | 0.4.5 | MIT | https://github.com/pydantic/typing-inspection |
 | typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
 | tzdata | 2026.6 | Apache-2.0 | https://github.com/python/tzdata |
