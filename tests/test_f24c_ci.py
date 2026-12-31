@@ -55,7 +55,7 @@ def test_actions_are_pinned_by_commit():
 def test_heavy_jobs_wait_for_the_light_ones_and_the_summary_sees_all():
     jobs = _ci()["jobs"]
     heavy = {n for n, j in jobs.items() if "outputs.heavy" in str(j.get("if", ""))}
-    assert heavy == {"backend-tests", "e2e", "docker-validation"}
+    assert heavy == {"backend-tests", "ai-evaluation", "e2e", "docker-validation"}
     assert all(jobs[n]["needs"] == ["python-quality"] for n in heavy)
     summary = jobs["ci-summary"]
     assert set(summary["needs"]) == jobs.keys() - {"ci-summary"}
