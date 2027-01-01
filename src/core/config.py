@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings
 
 
@@ -46,6 +46,21 @@ class Settings(BaseSettings):
     mcp_calls_per_minute: int = Field(default=60, ge=1)
     mcp_sync_timeout_s: float = Field(default=30.0, gt=0)
     mcp_internal_issuer: str = "http://api.interno"
+    # E3a (ADR 0021): assistant. Off by default, and without a provider it answers that it is not available
+    assistant_enabled: bool = False
+    # "" (none) or "local": a model server of the operator's own network. There is no cloud provider nor a test one here
+    assistant_provider: str = ""
+    assistant_model_url: str = ""
+    assistant_model_name: str = ""
+    assistant_model_key: SecretStr = SecretStr("")
+    # Internal label that goes into agent_ledger; never the name of a model
+    assistant_model_profile: str = Field(default="perfil_local_1", pattern=r"^perfil_[a-z]+_[0-9]{1,3}$")
+    assistant_mcp_url: str = "http://api:8000/mcp/"
+    assistant_questions_per_hour: int = Field(default=30, ge=1)
+    # Whole run, one request to the model, and how long a calculation may take
+    assistant_run_timeout_s: float = Field(default=780.0, gt=0, le=840)
+    assistant_model_timeout_s: float = Field(default=180.0, gt=0)
+    assistant_task_timeout_s: float = Field(default=300.0, gt=0)
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

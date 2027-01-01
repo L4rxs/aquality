@@ -32,6 +32,8 @@ QUEUE_SIM_BATCH = "simulation_batch"
 QUEUE_AUDIT = "audit"
 QUEUE_DEFAULT = "default"
 QUEUE_ML = "ml"
+# E3a: questions to the assistant. They wait for the simulations they ask for, so their worker never runs simulations
+QUEUE_AGENTS = "agents"
 
 # ─── Time limits per task: (soft, hard) in seconds ──────────────────────────
 DEFAULT_LIMIT = (270, 300)
@@ -82,6 +84,9 @@ LIMITS = {
     # E2a: read-only tool tasks
     "api.tasks.tool_tasks.simulate_network": (240, 300),
     "api.tasks.tool_tasks.compute_confidence_band": (270, 300),
+    # E3a: the run stops by itself before (ASSISTANT_RUN_TIMEOUT_S)
+    "api.tasks.agent_tasks.answer_question": (870, 900),
+    "api.tasks.maintenance_tasks.purge_assistant": (50, 60),
 }
 
 
@@ -110,6 +115,8 @@ TASK_ROUTES = {
     "api.tasks.calibration.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.scada_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.network_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    # Assistant (worker of the `assistant` profile)
+    "api.tasks.agent_tasks.*": {"queue": QUEUE_AGENTS},
     # ML (worker of the `ml` profile)
     "api.tasks.ai_tasks.*": {"queue": QUEUE_ML},
     # Default
@@ -150,6 +157,7 @@ celery_app = Celery(
         "api.tasks.partition_tasks",
         "api.tasks.visit_tasks",
         "api.tasks.tool_tasks",
+        "api.tasks.agent_tasks",
     ],
 )
 
@@ -226,6 +234,11 @@ celery_app.conf.beat_schedule = {
     "clean-stuck-tasks": {
         "task": "api.tasks.maintenance_tasks.clean_stuck_tasks",
         "schedule": crontab(minute="*/5"),
+    },
+    # E3a: always on, also with the assistant turned off: what was promised to be deleted is deleted
+    "purge-assistant": {
+        "task": "api.tasks.maintenance_tasks.purge_assistant",
+        "schedule": crontab(minute=15),  # Every hour, minute 15
     },
 }
 

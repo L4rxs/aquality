@@ -210,7 +210,7 @@ def mark_error(task_id: str, message: str) -> None:
 
 
 def mark_domain_error(conn, task_id: str, message: str) -> None:
-    """Moves the open audit, calibration and visit plan records of the task_id to `error`."""
+    """Moves the open audit, calibration, visit plan and assistant records of the task_id to `error`."""
     projects = (
         conn.execute(
             text("""
@@ -246,6 +246,15 @@ def mark_domain_error(conn, task_id: str, message: str) -> None:
          WHERE simulation_task_id = :t AND simulation_status IN ('pendiente', 'ejecutando')
     """),
         {"t": task_id, "e": message},
+    )
+    # E3a: a question whose worker died or never took it. Only a code is stored, never the message of the error.
+    conn.execute(
+        text("""
+        UPDATE assistant_messages
+           SET status = 'fallida', reason = 'interrumpida', completed_at = NOW(), resume_state = NULL
+         WHERE task_id = :t AND status IN ('en_cola', 'en_curso')
+    """),
+        {"t": task_id},
     )
 
 

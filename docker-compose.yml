@@ -112,6 +112,7 @@ services:
       - MCP_MAX_BODY_BYTES=${MCP_MAX_BODY_BYTES:-262144}
       - MCP_CALLS_PER_MINUTE=${MCP_CALLS_PER_MINUTE:-60}
       - MCP_SYNC_TIMEOUT_S=${MCP_SYNC_TIMEOUT_S:-30}
+      - ASSISTANT_ENABLED=${ASSISTANT_ENABLED:-false}
       - MCP_INTERNAL_ISSUER=${MCP_INTERNAL_ISSUER:-http://api.interno}
     networks:
       - aq_red
@@ -267,6 +268,49 @@ services:
       - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
+    networks:
+      - aq_red
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+  # E3a: worker del asistente (cola `agents`, sin simulaciones). Apagado por defecto: --profile assistant.
+  aq_celery_agents:
+    <<: *backend-base
+    container_name: aq_celery_agents
+    profiles: ["assistant"]
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=agents --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
+    mem_limit: 1g
+    volumes:
+      - ./src:/app/src:cached
+      - ./epanet:/app/epanet:cached
+      - ./scripts:/app/scripts:cached
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      migraciones:
+        condition: service_completed_successfully
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://aquality_app_login:${APP_DB_PASSWORD:-YOUR_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
+      - REDIS_URL=redis://redis:6379/0
+      - INP_DIR=/app/epanet/modelos
+      - CELERY_PRECALENTAR=0
+      - ASSISTANT_ENABLED=${ASSISTANT_ENABLED:-false}
+      - ASSISTANT_MCP_URL=http://app:8000/mcp/
+      - PYDANTIC_AI_NO_VERSION_CHECK=1
+      - PYDANTIC_AI_NO_BANNER=1
+      - FASTMCP_CHECK_FOR_UPDATES=off
     networks:
       - aq_red
     healthcheck:

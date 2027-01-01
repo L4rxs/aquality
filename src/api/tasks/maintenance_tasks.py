@@ -15,7 +15,7 @@ from datetime import datetime
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import engine
+from api.core.database import engine, task_session
 from core.celery_app import task_limit
 from core.tracked_task import mark_domain_error
 
@@ -165,3 +165,15 @@ def clean(now: datetime | None = None, scope: dict[str, Iterable] | None = None)
 @shared_task(name="api.tasks.maintenance_tasks.clean_stuck_tasks")
 def clean_stuck_tasks() -> dict[str, int]:
     return clean()
+
+
+@shared_task(name="api.tasks.maintenance_tasks.purge_assistant")
+def purge_assistant() -> dict[str, int]:
+    """E3a: deletes the assistant sessions whose retention ended and expires the approvals nobody decided."""
+    from api.services.assistant import sessions
+
+    with task_session() as db:
+        result = sessions.purge(db)
+    if any(result.values()):
+        logger.info("[ASISTENTE] Borrado por vencimiento: %s", result)
+    return result

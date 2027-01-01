@@ -133,6 +133,16 @@ class TestConfiguration:
         # yet)
         assert consumed <= required | {"simulation"}, f"{compose_file}: colas que nadie usa {consumed - required}"
 
+    @pytest.mark.parametrize("compose_file", ["docker-compose.yml", "docker-compose.prod.yml"])
+    def test_the_assistant_worker_is_apart_and_off(self, compose_file):
+        """E3a: a question waits for its simulation; if they shared a worker, both would wait forever."""
+        workers = {name: queues for name, queues in self._queues_by_worker(compose_file).items() if "agents" in queues}
+        services = yaml.safe_load((ROOT / compose_file).read_text(encoding="utf-8"))["services"]
+        assert list(workers.values()) == [{"agents"}]
+        (name,) = workers
+        assert services[name]["profiles"] == ["assistant"]
+        assert "--concurrency=1" in services[name]["command"]
+
     def test_simulation_workers_with_a_memory_limit(self):
         svc = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
         for name in ("worker-sim", "worker-sim-interactivo", "worker-auditoria"):
@@ -141,7 +151,7 @@ class TestConfiguration:
     def test_workers_recycle_the_child_process(self):
         """F27b: the workers kept memory between tasks; they are recycled by tasks and by memory."""
         svc = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
-        for name in ("worker-general", "worker-sim", "worker-sim-interactivo", "worker-auditoria"):
+        for name in ("worker-general", "worker-sim", "worker-sim-interactivo", "worker-auditoria", "worker-agents"):
             cmd = svc[name]["command"]
             assert "--max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}" in cmd, name
             assert "--max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}" in cmd, name

@@ -20,7 +20,16 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-BACKEND = ("init", "api", "worker-general", "worker-sim", "worker-sim-interactivo", "worker-auditoria", "worker-ml")
+BACKEND = (
+    "init",
+    "api",
+    "worker-general",
+    "worker-sim",
+    "worker-sim-interactivo",
+    "worker-auditoria",
+    "worker-agents",
+    "worker-ml",
+)
 
 
 def _prod() -> dict[str, Any]:

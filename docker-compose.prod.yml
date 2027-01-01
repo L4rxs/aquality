@@ -64,6 +64,14 @@ x-entorno-backend: &entorno-backend
   MCP_MAX_BODY_BYTES: ${MCP_MAX_BODY_BYTES:-262144}
   MCP_CALLS_PER_MINUTE: ${MCP_CALLS_PER_MINUTE:-60}
   MCP_SYNC_TIMEOUT_S: ${MCP_SYNC_TIMEOUT_S:-30}
+  # E3a (ADR 0021): asistente, apagado por defecto. Sin modelo configurado responde que no está disponible.
+  ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+  ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-}
+  ASSISTANT_MODEL_URL: ${ASSISTANT_MODEL_URL:-}
+  ASSISTANT_MODEL_NAME: ${ASSISTANT_MODEL_NAME:-}
+  ASSISTANT_MODEL_KEY: ${ASSISTANT_MODEL_KEY:-}
+  ASSISTANT_MODEL_PROFILE: ${ASSISTANT_MODEL_PROFILE:-perfil_local_1}
+  ASSISTANT_QUESTIONS_PER_HOUR: ${ASSISTANT_QUESTIONS_PER_HOUR:-30}
   MCP_INTERNAL_ISSUER: ${MCP_INTERNAL_ISSUER:-http://api.interno}
   # F8: particiones mensuales que se crean por adelantado y retención en meses
   # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.
@@ -420,6 +428,34 @@ services:
     deploy:
       resources:
         limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
+
+  # ── WORKER DEL ASISTENTE (opcional: perfil `assistant`) ─────
+  # E3a: activar con --profile assistant y ASSISTANT_ENABLED=true. Solo atiende la cola `agents`: una
+  # pregunta espera la simulación que pidió, y si ocupara un worker de simulación se bloquearía a sí misma.
+  worker-agents:
+    <<: *imagen-api
+    profiles: ["assistant"]
+    restart: always
+    command: >
+      celery -A core.celery_app worker
+      --queues=agents
+      --concurrency=1 --loglevel=info
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
+      --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
+    environment:
+      <<: *entorno-backend
+      CELERY_PRECALENTAR: "0"
+      ASSISTANT_MCP_URL: http://api:8000/mcp/
+      # Sin consultas de versiones ni avisos hacia internet al importar las bibliotecas
+      PYDANTIC_AI_NO_VERSION_CHECK: "1"
+      PYDANTIC_AI_NO_BANNER: "1"
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
+    deploy:
+      resources:
+        limits: { memory: 1G, cpus: "1.0" }
     logging: *logs
 
   # ── WORKER DE IA (opcional: perfil `ml`) ────────────────────
