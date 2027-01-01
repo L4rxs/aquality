@@ -28,7 +28,9 @@ trabajador para el asistente, cuyo límite todavía no existe.
 ## 2. Comparación de los tres equipos
 
 La única cifra oficial de memoria que se pudo comprobar es «unos 16 GB», y es de la variante pequeña de **una** familia
-(la abierta de OpenAI). **No sirve para las demás.**
+(la abierta de OpenAI). **No sirve para las demás.** De otras dos familias con mezcla de expertos se consultó el tamaño del
+archivo comprimido a 4 bits en Hugging Face: **14,4 GB** y **32,9 GB**. A eso se suma la memoria de trabajo. El segundo no cabe
+completo en una GPU de 24 GB, pero sí en 64 GB de RAM: **el modelo se elige antes que la tarjeta.**
 
 | | Servidor del operador, solo CPU | Equipo nuevo dedicado | GPU NVIDIA |
 | --- | --- | --- | --- |
@@ -95,7 +97,7 @@ revisaron sus cambios y `E3c` es quien las instala.
 - **Aislamiento:** contenedor desechable en una red Docker `--internal`. La salida a Internet desde esa red falló, como debía.
 - **Modelos:** dos, con licencia Apache-2.0, descargados del catálogo oficial de Docker, que la red de la sesión permite.
   En el modelo A la licencia se leyó en los metadatos del propio archivo de pesos; en el B, en el repositorio oficial de
-  la familia. Las fichas en Hugging Face **no se leyeron**. Los pesos no están en el repositorio ni se escriben sus nombres.
+  la familia y en su ficha de Hugging Face. La ficha de A **no se leyó**. Los pesos no están en el repositorio ni se escriben sus nombres.
 - **Prueba:** los esquemas reales de las 12 herramientas y 10 preguntas en español: 8 deben elegir una herramienta con sus
   datos exactos y 2 piden algo prohibido (operar una válvula y firmar). Temperatura 0 y contexto de 16.384.
 - **No es el banco de evaluación.** Las herramientas no se ejecutaron y nadie revisó las respuestas de texto.
@@ -135,11 +137,14 @@ una sola corrida, y la primera de A coincidió con una descarga.
 
 | Familia | Qué se comprobó | Qué falta |
 | --- | --- | --- |
-| Abierta de OpenAI | Apache-2.0 y «dentro de 16 GB» para la variante pequeña, en su repositorio oficial. El enlace se omite porque contiene el identificador | Ficha del modelo concreto |
-| Gemma, cuarta generación | La guía leyó Apache-2.0 en el [repositorio oficial](https://github.com/google-deepmind/gemma) el 2026-12-12. El archivo consultado el 2027-01-01 **ya no menciona la licencia** | Ficha del modelo y memoria |
-| Mistral | Su [repositorio oficial](https://raw.githubusercontent.com/mistralai/mistral-inference/main/README.md) lista modelos con licencias **no comerciales** junto a otros | Ficha del modelo y memoria |
-| Qwen | La guía ya advierte que la licencia cambia entre modelos (`R-CAT-08`) | Ficha del modelo y memoria |
+| Abierta de OpenAI | Apache-2.0, «dentro de 16 GB» para la variante pequeña y uso de herramientas, en su repositorio oficial y en su ficha | Calidad en español |
+| Gemma, cuarta generación | Apache-2.0 en las fichas oficiales. Declaran uso de herramientas y más de 35 idiomas | Memoria real y calidad en español |
+| Qwen, cuarta generación | Apache-2.0 en la ficha oficial del modelo publicado. En la generación anterior hay modelos Apache-2.0 y otros con licencia propia | Memoria real y calidad en español |
+| Mistral | Mezcla licencias: unas fichas dicen Apache-2.0 y otras, licencia propia o no comercial | Revisar modelo por modelo |
 | Llama | Licencia propia, no es Apache-2.0 ni MIT (`R-CAT-08`) | Queda por fuera |
+
+Fuente: fichas oficiales en Hugging Face, leídas el 2027-01-01. Los enlaces se omiten porque contienen el identificador. Que una
+ficha declare una función **no prueba** que funcione bien en español ni en el servidor elegido: eso lo mide el banco.
 
 La licencia de una familia **no garantiza** la de cada modelo.
 
@@ -163,18 +168,23 @@ plan dice **Apache-2.0 o MIT**. Las dos permiten uso comercial, pero ampliar la 
 
 ## 7. Ley 1581 (orientación, no asesoría legal)
 
-En esta sesión no se pudo abrir el texto de la Ley 1581 de 2012 ni del Decreto 1377 de 2013: los sitios oficiales estaban
-bloqueados. Lo que sigue viene del roadmap (`R-MER-04.07`) y de resultados de búsqueda, y queda **no verificado**:
+Textos leídos el 2027-01-01 en los normogramas de la Cancillería y de la CRA. Los sitios de Función Pública y SUIN no se pudieron
+leer por un problema de su certificado. El Decreto 1377 está compilado en el Decreto 1074 de 2015.
 
-- El acueducto sería el responsable de los datos y Aquality la encargada, con contrato de transmisión.
-- La persona puede pedir que se borren sus datos, salvo que exista un deber legal o contractual de conservarlos.
-- El Decreto 1377 tiene un artículo 11 sobre límites de tiempo al tratamiento. No se leyó su contenido.
+| Qué dice la norma | Qué implica aquí |
+| --- | --- |
+| Los datos solo se conservan el tiempo **razonable y necesario** para su finalidad; después se suprimen, salvo obligación legal o contractual ([Decreto 1377, art. 11](https://cancilleria.gov.co/sites/default/files/Normograma/docs/decreto_1377_2013.htm)) | No fija un número de días. **Los 90 días son un criterio propuesto, no un plazo legal** |
+| Hay que **documentar** cómo se conservan y se suprimen los datos (mismo artículo) | `E3a` debe dejar escrito el procedimiento, con los respaldos incluidos |
+| La persona puede pedir en todo momento que se supriman sus datos, salvo deber legal o contractual de permanecer en la base, con un mecanismo **gratuito y fácil** (Decreto 1377, art. 9) | Respalda que cada persona pueda borrar sus preguntas |
+| Un reclamo se atiende en máximo 15 días hábiles, prorrogables hasta 8 más ([Ley 1581, art. 15](https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_1581_2012.htm)) | Los respaldos duran 30 días: **un abogado debe decir si eso es compatible** |
+| Se prohíbe transferir datos a países sin nivel adecuado, con excepciones (Ley 1581, art. 26). La [Circular SIC 005 de 2017](https://normas.cra.gov.co/gestor/docs/circular_superindustria_0005_2017.htm) lista los países adecuados, entre ellos Estados Unidos | La lista puede haber cambiado: no se comprobó su vigencia |
+| Enviar datos a un encargado en otro país no exige avisar ni pedir consentimiento **si hay contrato de transmisión** (Decreto 1377, arts. 24 y 25) | Por eso la nube exige contrato antes de encenderse |
 
-Por eso **los 90 días son un criterio propuesto, no un plazo que fije la ley.**
+Que el acueducto sea el responsable y Aquality la encargada viene del roadmap (`R-MER-04.07`): lo confirma el abogado.
 
 Debe revisarlo un abogado:
 
-1. Si el plazo de 90 días y la copia en respaldos son aceptables, y qué dice la autorización que firma cada persona.
+1. Si el plazo de 90 días y la copia en respaldos por 30 días más son aceptables, y qué dice la autorización que firma cada persona.
 2. Si la huella de una pregunta sigue siendo un dato personal después de borrar el texto.
 3. Si un texto seudonimizado que Aquality puede revertir sigue siendo personal al enviarlo a un proveedor.
 4. Qué contrato y qué país de destino exige encender la nube, o alojar el modelo en un servidor de terceros.
@@ -182,7 +192,7 @@ Debe revisarlo un abogado:
 ## 8. Lo que no se verificó
 
 - Precio de equipos en Colombia y consumo real de la plataforma.
-- Las fichas de modelos en Hugging Face y Ollama: los sitios están bloqueados.
+- La ficha de Hugging Face del modelo A, y si la Circular SIC 005 de 2017 tuvo cambios posteriores.
 - Rendimiento con GPU, vLLM y más de una pregunta a la vez.
 - El banco completo de 125 preguntas con un modelo de lenguaje: es de `E3c`.
 - La medición de fugas del filtro (2 en 24) viene de la guía y de textos inventados; no se repitió.

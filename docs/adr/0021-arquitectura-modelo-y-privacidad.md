@@ -77,6 +77,8 @@ salida a Internet. Sus tiempos orientan la compra, pero **se repiten en el equip
 - **Agregar la GPU desde la compra:** si solo con procesador el 95 % de las respuestas no termina en 45 segundos. Ese límite es
   una meta propuesta, tomada del riesgo que anota el plan; no es una medición.
 - **Usar el servidor del operador:** si ofrece uno con al menos 64 GB, y una prueba muestra que el modelo no frena las simulaciones.
+- **Otra GPU, con más memoria:** si el modelo que gane en `E3c` no cabe en 24 GB. Uno de los candidatos consultados pesa 32,9 GB
+  comprimido. Por eso la tarjeta se cotiza aparte y se elige después del modelo.
 - **GPU con vLLM:** si se necesitan más de dos preguntas a la vez.
 
 **Requisitos para pedir una cotización** *(estimados; se confirman en `E3c` antes de comprar)*:
@@ -135,7 +137,7 @@ Si el modelo local falla, el sistema lo dice. **Nunca pasa solo a la nube.**
 | **11.** ¿El filtro cubre a empleados y firmantes? | Solo suscriptores / todos | **Sí, a todos** | También son datos personales. Las herramientas ya los protegen por nombre de campo, pero dejan pasar un nombre suelto o una dirección dentro de un texto libre | `E3b` |
 | **12.** ¿Guardia estricta o detector adicional? | Estricta / estricta y detector / solo detector | **Estricta desde el inicio;** el detector, apagado y evaluado después | En la guía, el detector no redujo las fugas: solo bajó los bloqueos de 12 a 9. **No es protección total:** se escaparon 2 de 24 textos | `E3b` |
 | **13.** ¿`auditar_proyecto` de solo lectura? | Solo lectura / esperar a `E5` | **Cerrada por el código:** existe desde `E2a` como `audit_project` y solo lee | En `E5`, los borradores serán **otra** herramienta, de nivel A2 y con aprobación de una persona. `audit_project` no cambia | `E5a` |
-| **14.** ¿Cuánto se guardan preguntas y sesiones? | Sin límite / 30 / 90 / 365 días | **90 días** por defecto; cada organización puede fijar entre 30 y 365. La persona puede borrar antes las suyas | Alcanza para revisar un caso sin acumular datos. El plazo es un criterio propuesto, no una exigencia legal comprobada | `E3a` |
+| **14.** ¿Cuánto se guardan preguntas y sesiones? | Sin límite / 30 / 90 / 365 días | **90 días** por defecto; cada organización puede fijar entre 30 y 365. La persona puede borrar antes las suyas | Alcanza para revisar un caso sin acumular datos. El plazo es un criterio propuesto, no un número que fije la ley: el Decreto 1377 pide un tiempo «razonable y necesario» | `E3a` |
 | **15a.** ¿Quién ve el asistente? | Algunos roles / los cuatro | **Los cuatro**, cada uno solo con lo que ya puede ver y lanzar | `gerencia`, por ejemplo, consulta cierres pero no lanza análisis. El asistente no puede dar más permisos que la aplicación | `E3a`, `E3b` |
 | **15b.** ¿Nube por organización o por pregunta? | Organización / pregunta / ambas | **Ambas:** la organización autoriza y la persona la elige en cada pregunta. Por defecto, local | Evita que autorizarla una vez mande todo afuera. El selector se construye solo si algún día se enciende | Posterior a `E3c` |
 | **15c.** ¿Cuánto dura una aprobación pendiente? | 1 h / 24 h / sin límite | **24 horas.** Después vence y no se ejecuta | Cubre un cambio de turno. También vence si cambian el modelo hidráulico o las reglas. En `E3` no hay nada que aprobar: se usa desde `E5` | `E3a`, `E5a` |
@@ -148,6 +150,7 @@ Si el modelo local falla, el sistema lo dice. **Nunca pasa solo a la nube.**
   en la misma fila y permite probar si una frase coincide.
 - La pregunta tampoco va en los registros del sistema ni en los parámetros de las tareas.
 - Los respaldos duran 30 días más por defecto, y los tres últimos siempre se conservan. Hay que decírselo a la persona.
+- El procedimiento para conservar y borrar queda escrito, como pide el artículo 11 del Decreto 1377 de 2013.
 - `verify_signature` sigue como está: devuelve la profesión del firmante, no su nombre ni su matrícula.
 
 **Sobre la 15a, condición para abrir el asistente:** el servidor MCP solo sabe qué organización pregunta, no qué persona. Sin un
@@ -176,8 +179,8 @@ quien pregunta, y probarlo.
 - Precio de los equipos en Colombia: **Sin datos**. Hay que cotizar.
 - Calidad y tiempos en el equipo final. Lo medido aquí fue en una máquina de 4 CPU, con 10 preguntas.
 - Funcionamiento con GPU y con varias preguntas a la vez.
-- La ficha de licencia del modelo que se use: se revisa al elegirlo.
-- La interpretación de la Ley 1581: es orientación. La lista para el abogado está en el
+- La licencia del modelo que se use: se revisa en su ficha al elegirlo. Hoy hay candidatos Apache-2.0 en tres familias.
+- La interpretación de la Ley 1581: se leyó la norma, pero esto es orientación. La lista para el abogado está en el
   [informe](../verificaciones/E3p_deliberacion.md#7-ley-1581-orientación-no-asesoría-legal).
 
 ## Qué haría revisar esta decisión
