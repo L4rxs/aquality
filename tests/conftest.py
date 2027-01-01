@@ -27,6 +27,7 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.core.security import hash_password
+from tests.assistant_env import stack  # noqa: F401 - fixture of the assistant tests (E3a)
 from tests.auth_util import ADMIN_PASSWORD, token_for
 from tests.english_api import PRINTED_VERIFICATION_PATH, spanish_keys
 

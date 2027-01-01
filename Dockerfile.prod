@@ -44,9 +44,21 @@ RUN pip install --prefix=/install --require-hashes --no-deps -r requirements-api
     # E2b: Aquality solo usa boto3 con S3 (src/api/services/storage/s3.py; sts se conserva para roles IAM en AWS).
     # Los ~400 descriptores de otros servicios de AWS en botocore/data ocupan ~28 MB sin usarse.
     && find /install/lib/python3*/site-packages/botocore/data -mindepth 1 -maxdepth 1 -type d \
-         -not -name s3 -not -name sts -exec rm -rf {} +
-# Lo que se borró no hacía falta: el pronóstico (E1a), S3 (F11) y MCP (E2b) cargan con lo que queda
-RUN PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import boto3, holidays, mlforecast, statsforecast, numpy; from mcp.server.mcpserver import MCPServer; from sklearn.ensemble import HistGradientBoostingRegressor as H; boto3.client('s3', region_name='us-east-1', aws_access_key_id='k', aws_secret_access_key='s'); H().fit(numpy.eye(50), numpy.arange(50)); print('api: statsforecast', statsforecast.__version__, 'mlforecast', mlforecast.__version__, 'MCPServer', MCPServer.__name__)"
+         -not -name s3 -not -name sts -exec rm -rf {} + \
+    # E3a: el arnés del asistente (pydantic-ai y sus 25 paquetes) no cabía en 1 GB. Sale lo que no se ejecuta:
+    # el S3 de Arrow (aquí S3 va por boto3) y su copia repetida, los datos de ejemplo de statsmodels, los festivos en
+    # otros idiomas y el código C que trae fontTools
+    && cd /install/lib/python3*/site-packages \
+    && rm -f pyarrow/libarrow_s3.so* pyarrow/_s3fs*.so pyarrow/libarrow_python.so pyarrow/libarrow_python.so.*.*.* \
+    && find statsmodels/datasets -name '*.csv' -delete \
+    && find holidays/locale -mindepth 1 -maxdepth 1 -type d -not -name es -not -name 'es_*' -not -name 'en*' -exec rm -rf {} + \
+    && find fontTools -name '*.c' -delete \
+    # y los símbolos de depuración de las extensiones compiladas, que Python no usa (numpy, scipy y las carpetas
+    # *.libs se dejan como vienen)
+    && find uvloop httptools sqlalchemy fontTools wntr kiwisolver pyproj PIL yaml regex cryptography pyarrow \
+         -name '*.so*' -type f -exec strip --strip-unneeded {} +
+# Lo que se borró no hacía falta: el pronóstico (E1a), S3 (F11), MCP (E2b) y el asistente (E3a) funcionan con lo que queda
+RUN PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import boto3, holidays, mlforecast, statsforecast, numpy; from mcp.server.mcpserver import MCPServer; from sklearn.ensemble import HistGradientBoostingRegressor as H; boto3.client('s3', region_name='us-east-1', aws_access_key_id='k', aws_secret_access_key='s'); H().fit(numpy.eye(50), numpy.arange(50)); import kiwisolver, matplotlib.pyplot, pyproj, uvloop, yaml, sqlalchemy.util._collections_cy; assert holidays.Colombia(years=2026)['2026-07-20']; pyproj.Transformer.from_crs(4326, 9377).transform(4.6, -74.1); from pydantic_ai.mcp import MCPToolset; from pydantic_ai.models.openai import OpenAIChatModel; print('api: statsforecast', statsforecast.__version__, 'mlforecast', mlforecast.__version__, 'MCPServer', MCPServer.__name__)"
 
 # ── Etapa 2: imagen `api` ─────────────────────────────────────
 FROM ${PYTHON_IMAGE} AS api

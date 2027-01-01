@@ -27,8 +27,8 @@ from inspect_ai.scorer import Target
 from inspect_ai.solver import TaskState
 from inspect_ai.tool import ToolCall, ToolCallError
 
+from api.services.assistant.verifier import figures, ungrounded
 from tests.ai_evaluation import run_bank
-from tests.ai_evaluation.figures import figures, ungrounded
 from tests.ai_evaluation.schema import NegativeControl, Sample, load_samples
 from tests.ai_evaluation.scorers import OUTGOING_REQUEST, SCORERS, citations
 from tests.ai_evaluation.scripted_model import USAGE, ScriptedModel

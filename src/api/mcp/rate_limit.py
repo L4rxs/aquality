@@ -54,8 +54,16 @@ def check_rate_limit(service_account_id: int, *, max_calls_per_minute: int | Non
 
     Must run outside the asyncio event loop (``anyio.to_thread.run_sync``).
     """
+    _count_call(_rate_key(service_account_id), "esta cuenta de servicio", max_calls_per_minute)
+
+
+def check_person_rate_limit(user_id: int, *, max_calls_per_minute: int | None = None) -> None:
+    """The same limit for a person who uses the assistant, with their own counter (E3a)."""
+    _count_call(f"{sessions.PREFIX}:mcp:rate:persona:{int(user_id)}", "esta persona", max_calls_per_minute)
+
+
+def _count_call(key: str, subject: str, max_calls_per_minute: int | None) -> None:
     limit = int(max_calls_per_minute if max_calls_per_minute is not None else settings.mcp_calls_per_minute)
-    key = _rate_key(service_account_id)
     try:
         raw_count, raw_ttl = sessions.redis_client().eval(_LUA_RATE_LIMIT, 1, key, RATE_WINDOW_SECONDS)
     except redis.RedisError as exc:
@@ -70,7 +78,7 @@ def check_rate_limit(service_account_id: int, *, max_calls_per_minute: int | Non
     if count > limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Se superó el límite de {limit} llamadas MCP por minuto para esta cuenta de servicio.",
+            detail=f"Se superó el límite de {limit} llamadas MCP por minuto para {subject}.",
             headers={"Retry-After": str(ttl)},
         )
 

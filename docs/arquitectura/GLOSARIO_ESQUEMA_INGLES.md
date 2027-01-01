@@ -26,6 +26,10 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `aq_renombres_f13` | sin cambio |
 | `aq_rls_permissions` | sin cambio |
 | `aq_schema_renames_0020b` | sin cambio |
+| `assistant_approvals` | sin cambio |
+| `assistant_messages` | sin cambio |
+| `assistant_sessions` | sin cambio |
+| `assistant_settings` | sin cambio |
 | `auditoria_corridas` | `audit_runs` |
 | `auditoria_hallazgos` | `audit_findings` |
 | `auditoria_proyectos` | `audit_projects` |
@@ -460,7 +464,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`acknowledged_alerts`, `anomaly_score`, `approval`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `base_calibration_id`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `billed_m3`, `billed_subscribers`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decade`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evaluation`, `event_type`, `evidence`, `execution_id`, `factor`, `formula_version`, `geom`, `hashed_password`, `holdout_mae`, `holdout_pairs`, `id`, `idempotency_key`, `inflow_m3`, `inflow_source`, `inp_base_sha256`, `input_sha256`, `ip`, `ipuf`, `is_anomaly`, `is_at_limit`, `is_error`, `is_head`, `is_identifiable`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `max_diameter_mm`, `max_factor`, `maximum_pressure_mwc`, `measured_hours`, `method`, `metrics`, `min_diameter_mm`, `min_factor`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `model_profile`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `nrw_source`, `observation_count`, `observed_max`, `observed_min`, `output_sha256`, `pdf_sha256`, `permissions`, `pipe_count`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `question_sha256`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sensitivity_mwc`, `service_account_id`, `sha256`, `simulated_junctions`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `tool_name`, `tool_version`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `username`, `validation_windows`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
+`acknowledged_alerts`, `anomaly_score`, `answer`, `approval`, `arguments`, `assigned_at`, `average_inflow_ls`, `average_lost_flow_ls`, `average_nrw_pct`, `average_pressure_mwc`, `average_residual_chlorine_mg_l`, `base_calibration_id`, `baseline_mae`, `baseline_model`, `beats_baseline`, `billed_connections`, `billed_m3`, `billed_subscribers`, `bounding_box`, `chain_position`, `completed_at`, `computed_at`, `context_sha256`, `created_at`, `created_by`, `data_from`, `data_source`, `data_until`, `day`, `decade`, `decided_at`, `decision`, `direction`, `email`, `error`, `evaluated_results`, `evaluation`, `event_type`, `evidence`, `execution_id`, `factor`, `fingerprint_key`, `formula_version`, `geom`, `hashed_password`, `holdout_mae`, `holdout_pairs`, `id`, `idempotency_key`, `inflow_m3`, `inflow_source`, `inp_base_sha256`, `input_sha256`, `ip`, `ipuf`, `is_anomaly`, `is_at_limit`, `is_error`, `is_head`, `is_identifiable`, `k1`, `k2`, `last_fingerprint`, `last_position`, `lat`, `lon`, `low_pressure_junctions`, `mae`, `material`, `max_diameter_mm`, `max_factor`, `maximum_pressure_mwc`, `measured_hours`, `message_id`, `method`, `metrics`, `min_diameter_mm`, `min_factor`, `min_flow`, `min_flow_at`, `minimum_pressure_mwc`, `model_profile`, `month`, `multipliers`, `name`, `network_code`, `night`, `nit`, `node_id`, `non_compliant_pct`, `non_compliant_results`, `nrw_source`, `observation_count`, `observed_max`, `observed_min`, `output_sha256`, `pdf_sha256`, `permissions`, `pipe_count`, `pipe_id`, `pipes_with_breaks`, `plan_id`, `previous_fingerprint`, `project_id`, `question`, `question_sha256`, `random_seed`, `reading_interval_min`, `recorded_at`, `recorded_breaks`, `required_hours`, `required_pressure_mwc`, `resume_state`, `retention_days`, `revocation_reason`, `row_fingerprint`, `run_id`, `scopes`, `sector`, `sector_id`, `sensitivity_mwc`, `service_account_id`, `session_id`, `sha256`, `simulated_junctions`, `sources`, `supervisor`, `system_permissions`, `table_name`, `task_id`, `timestamp`, `token_prefix`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `tool_call_id`, `tool_name`, `tool_version`, `total_alerts`, `total_consumption_m3`, `total_length_km`, `undo`, `updated_at`, `used_at`, `username`, `validation_windows`, `verified_figures`, `version`, `version_num`, `versions`, `week`, `window_end_hour`, `window_start_hour`, `zone_id`
 
 ## Funciones
 
@@ -490,6 +494,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `aq_usuario_actual` | `aq_current_user` |
 | `aq_usuario_limitado` | `aq_restricted_user` |
 | `aq_verify_access_logs` | sin cambio |
+| `assistant_approvals_guard` | sin cambio |
 | `avales_reglas_inmutable` | `rule_endorsements_immutable` |
 | `documentos_firmados_inmutable` | `signed_documents_immutable` |
 | `modelos_version_inmutable` | `model_versions_immutable` |
@@ -519,6 +524,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | --- | --- |
 | `alertas` | `alerts` |
 | `analytics` | sin cambio |
+| `asistente` | `assistant` |
 | `auditoria` | `audits` |
 | `auth` | sin cambio |
 | `balance` | `water-balance` |
@@ -556,6 +562,8 @@ La guía técnica (`docs/horizonte/guia-tecnica/`) y el plan los citan en españ
 | --- | --- |
 | `registro_agente` | `agent_ledger` |
 | `borradores_agente` | `agent_drafts` |
+| `asistente_*`, `agente_sesiones`, `agente_mensajes`, `agente_aprobaciones` | `assistant_sessions`, `assistant_messages`, `assistant_approvals`, `assistant_settings` |
+| cola `agentes` | cola `agents` |
 | `normas_*` | `regulations_*` |
 | `ordenes_trabajo` | `work_orders` |
 | `app.reautenticacion` | `app.reauthenticated` |

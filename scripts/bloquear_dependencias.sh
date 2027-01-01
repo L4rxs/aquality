@@ -33,12 +33,17 @@ COMUNES=(--generate-hashes --universal --python-version "$PYTHON_VERSION" --no-h
 
 compilar() {
   local salida="$1"; shift
+  # uv conserva las versiones que ya están en el archivo de salida (salvo con --upgrade): agregar una
+  # dependencia no sube las demás. Por eso se le da una copia del bloqueo actual, no una salida vacía.
+  if [[ -f "$salida" ]]; then cp "$salida" "$salida.tmp"; else rm -f "$salida.tmp"; fi
+  uv pip compile "${COMUNES[@]}" "${EXTRA[@]}" --output-file "$salida.tmp" "$@" >/dev/null
   {
     echo "# Archivo de bloqueo generado por scripts/bloquear_dependencias.sh (F26). No editar a mano."
     echo "# Python $PYTHON_VERSION. Instalar con: pip install --require-hashes --no-deps -r $salida"
-    uv pip compile "${COMUNES[@]}" "${EXTRA[@]}" "$@"
-  } > "$salida.tmp"
-  mv "$salida.tmp" "$salida"
+    cat "$salida.tmp"
+  } > "$salida.nuevo"
+  rm -f "$salida.tmp"
+  mv "$salida.nuevo" "$salida"
   echo "$salida: $(grep -c '==' "$salida") paquetes"
 }
 

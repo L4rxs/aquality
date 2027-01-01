@@ -40,7 +40,6 @@ PY_DEV = {
     "virtualenv",
     "distlib",
     "filelock",
-    "platformdirs",
     "pathspec",
     "librt",
 }
@@ -107,7 +106,7 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 
 - **Bibliotecas enlazadas con el código** (Python de la API y los workers, JavaScript
   del frontend): todas son permisivas (MIT, BSD, Apache-2.0, ISC, PSF, 0BSD,
-  BlueOak) o de copyleft débil por archivo o por biblioteca, que se usan sin
+  CNRI-Python, Unlicense, BlueOak) o de copyleft débil por archivo o por biblioteca, que se usan sin
   modificar:
   - `psycopg` y `psycopg-binary` (LGPL-3.0, driver de PostgreSQL desde F10b): se
     cargan como biblioteca sin modificar; se pueden reemplazar por otra versión sin

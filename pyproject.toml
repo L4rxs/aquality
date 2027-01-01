@@ -120,6 +120,17 @@ module = [
   "api.tasks.partition_tasks",
   # F11: repositorio de modelos y almacén de objetos
   "api.services.storage",
+  # E3a: asistente
+  "api.core.assistant_credential",
+  "api.services.assistant",
+  "api.services.assistant.approvals",
+  "api.services.assistant.orchestrator",
+  "api.services.assistant.provider",
+  "api.services.assistant.sessions",
+  "api.services.assistant.verifier",
+  "api.services.tools.access",
+  "api.schemas.assistant",
+  "api.tasks.agent_tasks",
   "api.services.storage.local",
   "api.services.storage.s3",
   "api.services.storage.azure",

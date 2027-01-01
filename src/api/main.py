@@ -25,6 +25,7 @@ from api.routers import (
 from api.routers.ai import router as ai_router  # F5: AI status per network
 from api.routers.alerts import router as alerts_router
 from api.routers.analytics import router as analytics_router  # E1a: demand forecast
+from api.routers.assistant import router as assistant_router  # E3a
 from api.routers.audit import printed_links as printed_links_router
 from api.routers.audit import router as audit_router  # Week 3
 from api.routers.auth import router as auth_router
@@ -153,6 +154,7 @@ app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingenc
 app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: head loss per link
 app.include_router(tiles_router, prefix="/api/v1")  # E0b
 app.include_router(modules_router, prefix="/api/v1")  # Launcher: modules that need attention
+app.include_router(assistant_router, prefix="/api/v1")  # E3a: off by default (ASSISTANT_ENABLED)
 app.include_router(tools_router, prefix="/api/v1")  # E2b: tools catalog and agent ledger
 
 if _mcp_mount is not None:

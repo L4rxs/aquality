@@ -211,6 +211,9 @@ jobs:
           nohup celery -A core.celery_app worker \
             --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
+          # E3a: la cola del asistente tiene su propio worker, que no atiende simulaciones
+          nohup celery -A core.celery_app worker -n agents@%h --queues=agents \
+            --concurrency=1 --loglevel=warning > agents-ci.log 2>&1 &
 
       # F11 (ADR 0015): almacenes de objetos de prueba. SeaweedFS (S3 con Object
       # Lock, el mismo del compose, fijado por digest) y Azurite (Azure Blob; no
@@ -556,6 +559,9 @@ jobs:
           nohup celery -A core.celery_app worker \
             --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
+          # E3a: la cola del asistente tiene su propio worker, que no atiende simulaciones
+          nohup celery -A core.celery_app worker -n agents@%h --queues=agents \
+            --concurrency=1 --loglevel=warning > agents-e2e.log 2>&1 &
           for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && break; sleep 2; done
           curl -fsS localhost:8000/health >/dev/null
 
@@ -604,6 +610,7 @@ jobs:
             frontend/aquality-web/playwright-report
             api-e2e.log
             celery-e2e.log
+            agents-e2e.log
             next-e2e.log
           retention-days: 7
 

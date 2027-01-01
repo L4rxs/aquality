@@ -29,6 +29,8 @@ GOLDEN = FOLDER.parent / "golden" / "tools"
 TOOLS = {path.stem for path in GOLDEN.glob("*.json")}
 # Prepares the synthetic data with the services of the product, outside the process that evaluates
 MAY_IMPORT_THE_PRODUCT = {"seed_environment.py"}
+# The figure verifier is the same one the assistant runs (E3a). It is the only exception
+SHARED_WITH_THE_PRODUCT = "api.services.assistant.verifier"
 # Reviews that the engineer has delivered. Grows only together with their sheet, never from code
 REVIEWS_DELIVERED = 0
 
@@ -136,6 +138,7 @@ def test_the_bank_does_not_import_the_product() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
             names += [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            names = [name for name in names if name != SHARED_WITH_THE_PRODUCT]
             assert not {name.split(".")[0] for name in names} & {"api", "core", "hydraulics", "src"}, path.name
             assert not any("seed_environment" in name for name in names), path.name
 

@@ -122,7 +122,7 @@ def test_immutability_and_rls_for_app_roles_and_owner(isolated_orgs):
         execution_id=uuid.uuid4(),
         event_type=agent_ledger.EVENT_QUESTION,
         user_id=user_a,
-        question_sha256=agent_ledger.question_fingerprint(uuid.uuid4(), "¿Cuál es la presión mínima?"),
+        question_sha256=agent_ledger.question_fingerprint(b"k" * 32, uuid.uuid4(), "¿Cuál es la presión mínima?"),
     )
     row_id = rec["id"]
 

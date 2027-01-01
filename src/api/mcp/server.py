@@ -13,6 +13,10 @@ Design invariants:
   records a ``timeout`` error event in ``agent_ledger`` before returning ``isError``; if the
   abandoned thread finishes later, ``registry.invoke`` records ``timeout_late_completion``
   (``is_error=True``) instead of a misleading success.
+- The actor is a service account or a person who uses the assistant (E3a). For a person, every call is limited to their
+  networks (RLS with ``user_id``), asks for the role of the equivalent route (``api.services.tools.access``) and is
+  recorded with the execution of their question; ``tools/list`` only shows what their role may use.
+- A tool with ``requires_approval`` only runs for a person, with an approval that is still valid, and once.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ import threading
 import time
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Annotated, Any
 
 import anyio
@@ -34,8 +39,10 @@ from api.mcp.auth import ServiceAccountTokenVerifier
 from api.mcp.rate_limit import McpGuardMiddleware
 from api.services import agent_ledger
 from api.services.agent_ledger import AgentLedgerWriteError
+from api.services.assistant import approvals
 from api.services.tools import ToolDefinition, ToolRegistry
 from api.services.tools import registry as default_registry
+from api.services.tools.access import roles_of
 from api.services.tools.base import ToolError as DomainToolError
 from core.config import settings
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -83,31 +90,49 @@ def _build_parameters(definition: ToolDefinition) -> list[inspect.Parameter]:
     return params
 
 
-def _extract_actor(token: AccessToken | None) -> tuple[int, int]:
+@dataclass(frozen=True)
+class Actor:
+    """Who calls: a service account, or a person in one execution of the assistant."""
+
+    organization_id: int
+    service_account_id: int | None = None
+    user_id: int | None = None
+    role: str | None = None
+    # One per call for a service account; the one of the question for a person
+    execution_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+
+def _extract_actor(token: AccessToken | None) -> Actor:
     if token is None or not token.claims:
         raise McpToolError("Sin cuenta de servicio autenticada.")
-    org_id = token.claims.get("organization_id")
-    sa_id = token.claims.get("service_account_id")
-    if org_id is None or sa_id is None:
-        raise McpToolError("La cuenta de servicio autenticada no incluye organización válida.")
-    return int(org_id), int(sa_id)
+    claims = token.claims
+    org_id = claims.get("organization_id")
+    if org_id is not None and claims.get("service_account_id") is not None:
+        return Actor(int(org_id), service_account_id=int(claims["service_account_id"]))
+    if org_id is not None and claims.get("user_id") is not None:
+        return Actor(
+            int(org_id),
+            user_id=int(claims["user_id"]),
+            role=str(claims["role"]),
+            execution_id=str(claims["execution_id"]),
+        )
+    raise McpToolError("La cuenta de servicio autenticada no incluye organización válida.")
 
 
 def _record_unknown_tool_error(
     *,
-    organization_id: int,
-    service_account_id: int,
-    execution_id: str,
+    actor: Actor,
     tool_name: str,
     raw_args: Any,
     duration_ms: float,
 ) -> None:
     in_sha = agent_ledger.sha256_canonical(dict(raw_args)) if isinstance(raw_args, Mapping) else None
     agent_ledger.record_event(
-        organization_id=organization_id,
-        execution_id=execution_id,
+        organization_id=actor.organization_id,
+        execution_id=actor.execution_id,
         event_type=agent_ledger.EVENT_ERROR,
-        service_account_id=service_account_id,
+        user_id=actor.user_id,
+        service_account_id=actor.service_account_id,
         tool_name=UNKNOWN_TOOL_NAME,
         input_sha256=in_sha,
         is_error=True,
@@ -121,9 +146,7 @@ def _record_unknown_tool_error(
 
 def _record_timeout_error(
     *,
-    organization_id: int,
-    service_account_id: int,
-    execution_id: str,
+    actor: Actor,
     definition: ToolDefinition,
     raw_args: Any,
     timeout_s: float,
@@ -131,10 +154,11 @@ def _record_timeout_error(
 ) -> None:
     in_sha = agent_ledger.sha256_canonical(dict(raw_args)) if isinstance(raw_args, Mapping) else None
     agent_ledger.record_event(
-        organization_id=organization_id,
-        execution_id=execution_id,
+        organization_id=actor.organization_id,
+        execution_id=actor.execution_id,
         event_type=agent_ledger.EVENT_ERROR,
-        service_account_id=service_account_id,
+        user_id=actor.user_id,
+        service_account_id=actor.service_account_id,
         tool_name=definition.name,
         tool_version=definition.version,
         input_sha256=in_sha,
@@ -148,6 +172,39 @@ def _record_timeout_error(
     )
 
 
+def _check_permission(actor: Actor, definition: ToolDefinition, raw_args: Mapping[str, Any]) -> None:
+    """Role of the person and, if the tool asks for it, their approval. The refusal stays in the ledger."""
+    if actor.user_id is not None and actor.role not in roles_of(definition.name):
+        code, message = "role_not_allowed", f"Su rol no permite usar '{definition.name}'."
+    elif definition.requires_approval and not (
+        actor.user_id is not None
+        and approvals.use(
+            actor.organization_id,
+            actor.user_id,
+            actor.execution_id,
+            tool_name=definition.name,
+            arguments=raw_args,
+            input_model=definition.input_model,
+        )
+    ):
+        code, message = "approval_required", f"'{definition.name}' necesita una aprobación vigente de una persona."
+    else:
+        return
+    agent_ledger.record_event(
+        organization_id=actor.organization_id,
+        execution_id=actor.execution_id,
+        event_type=agent_ledger.EVENT_ERROR,
+        user_id=actor.user_id,
+        service_account_id=actor.service_account_id,
+        tool_name=definition.name,
+        tool_version=definition.version,
+        input_sha256=agent_ledger.sha256_canonical(dict(raw_args)),
+        is_error=True,
+        detail={"error_code": code},
+    )
+    raise McpToolError(message)
+
+
 async def _invoke_tool_in_thread(
     tool_registry: ToolRegistry,
     definition: ToolDefinition,
@@ -156,21 +213,23 @@ async def _invoke_tool_in_thread(
     token: AccessToken | None,
     sync_timeout_s: float,
 ) -> Any:
-    org_id, sa_id = _extract_actor(token)
+    actor = _extract_actor(token)
     assert token is not None
-    exec_id = str(uuid.uuid4())
+    exec_id = actor.execution_id
     aborted = threading.Event()
     t0 = time.perf_counter()
     is_error = False
 
     def _run() -> Any:
+        _check_permission(actor, definition, raw_args)
         return tool_registry.invoke(
             definition.name,
             raw_args,
-            organization_id=org_id,
+            organization_id=actor.organization_id,
             granted_scopes=token.scopes,
             execution_id=exec_id,
-            service_account_id=sa_id,
+            user_id=actor.user_id,
+            service_account_id=actor.service_account_id,
             aborted=aborted,
         )
 
@@ -185,9 +244,7 @@ async def _invoke_tool_in_thread(
             try:
                 await anyio.to_thread.run_sync(
                     lambda: _record_timeout_error(
-                        organization_id=org_id,
-                        service_account_id=sa_id,
-                        execution_id=exec_id,
+                        actor=actor,
                         definition=definition,
                         raw_args=raw_args,
                         timeout_s=sync_timeout_s,
@@ -228,14 +285,20 @@ async def _invoke_tool_in_thread(
             "tool_called",
             tool=definition.name,
             version=definition.version,
-            service_account_id=sa_id,
-            organization_id=org_id,
+            service_account_id=actor.service_account_id,
+            user_id=actor.user_id,
+            organization_id=actor.organization_id,
             is_error=is_error,
             duration_ms=duration_ms,
         )
 
 
-def _wrap_tool(tool_registry: ToolRegistry, definition: ToolDefinition, *, sync_timeout_s: float) -> Any:
+def _wrap_tool(
+    tool_registry: ToolRegistry,
+    definition: ToolDefinition,
+    *,
+    sync_timeout_s: float,
+) -> Any:
     async def tool_handler(**kwargs: Any) -> Any:
         token = get_access_token()
         return await _invoke_tool_in_thread(
@@ -261,6 +324,13 @@ def _build_call_guard_middleware(tool_registry: ToolRegistry, *, sync_timeout_s:
     """
 
     async def call_guard(ctx: Any, call_next: Any) -> Any:
+        if ctx.method == "tools/list":
+            listed = await call_next(ctx)
+            actor = _extract_actor(get_access_token())
+            if actor.user_id is not None:
+                # The SDK hands over the answer already turned into JSON
+                return {**listed, "tools": [tool for tool in listed["tools"] if actor.role in roles_of(tool["name"])]}
+            return listed
         if ctx.method != "tools/call" or not isinstance(ctx.params, dict):
             return await call_next(ctx)
 
@@ -274,18 +344,15 @@ def _build_call_guard_middleware(tool_registry: ToolRegistry, *, sync_timeout_s:
             definition = tool_registry.get(tool_name)
         except KeyError:
             t0 = time.perf_counter()
-            exec_id = str(uuid.uuid4())
             try:
-                org_id, sa_id = _extract_actor(token)
+                actor = _extract_actor(token)
             except McpToolError as exc:
                 return CallToolResult(content=[TextContent(type="text", text=str(exc))], is_error=True)
             duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             try:
                 await anyio.to_thread.run_sync(
                     lambda: _record_unknown_tool_error(
-                        organization_id=org_id,
-                        service_account_id=sa_id,
-                        execution_id=exec_id,
+                        actor=actor,
                         tool_name=tool_name,
                         raw_args=raw_args,
                         duration_ms=duration_ms,

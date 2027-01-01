@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Service-account Bearer authentication for the internal MCP server (E2b, G-MCP-04).
+"""Bearer authentication for the internal MCP server (E2b, G-MCP-04; people since E3a).
 
 The MCP SDK's ``TokenVerifier.verify_token(token)`` only receives the raw Bearer token string,
 without the HTTP ``Request`` or client IP. To reuse ``api.core.service_accounts.authenticate``
@@ -8,7 +8,9 @@ middleware (``McpGuardMiddleware``) binds ``Request(scope)`` into a ``ContextVar
 duration of each HTTP call, and ``ServiceAccountTokenVerifier`` runs ``authenticate(...)`` plus
 Valkey per-account rate limiting inside a worker thread (never blocking the event loop).
 
-User sessions (cookies or normal JWTs) are never accepted on ``/mcp/``.
+User sessions (cookies or normal JWTs) are never accepted on ``/mcp/``. A person arrives only through the assistant, with
+the signed credential of `api.core.assistant_credential` (E3a, ADR 0021): the server learns who asks and in which execution,
+and reads their role from the database in every request.
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from typing import Any
 import anyio
 from fastapi import HTTPException, Request, status
 
-from api.core.service_accounts import READ_TOOLS, authenticate
+from api.core import assistant_credential
+from api.core.service_accounts import COMPUTE_TOOLS, READ_TOOLS, authenticate
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 
 _current_request: contextvars.ContextVar[Request | None] = contextvars.ContextVar(
@@ -58,7 +61,7 @@ def pop_pending_error() -> HTTPException | None:
 
 
 class ServiceAccountTokenVerifier(TokenVerifier):
-    """Validates ``aqs_…`` service-account Bearer keys via ``api.core.service_accounts.authenticate``."""
+    """Validates ``aqs_…`` service-account keys and the ``aqp_…`` credential of a person who uses the assistant."""
 
     def __init__(self, *, max_calls_per_minute: int | None = None) -> None:
         self._max_calls_per_minute = max_calls_per_minute
@@ -69,6 +72,20 @@ class ServiceAccountTokenVerifier(TokenVerifier):
             return None
 
         try:
+            if token.startswith(assistant_credential.PREFIX):
+                person = await anyio.to_thread.run_sync(self._authenticate_person, request, token)
+                # The scopes only open the door: what this person may use is decided by their role in every call
+                return AccessToken(
+                    token=token,
+                    client_id=f"person:{person.user_id}",
+                    scopes=[READ_TOOLS, COMPUTE_TOOLS],
+                    claims={
+                        "organization_id": person.organization_id,
+                        "user_id": person.user_id,
+                        "execution_id": person.execution_id,
+                        "role": person.role,
+                    },
+                )
             account = await anyio.to_thread.run_sync(self._authenticate_and_rate_limit, request, token)
         except HTTPException as exc:
             # 401 -> let RequireAuthMiddleware emit standard 401 WWW-Authenticate.
@@ -87,6 +104,13 @@ class ServiceAccountTokenVerifier(TokenVerifier):
                 "service_account_id": int(account["id"]),
             },
         )
+
+    def _authenticate_person(self, request: Request, token: str) -> assistant_credential.Person:
+        from api.mcp.rate_limit import check_person_rate_limit
+
+        person = assistant_credential.authenticate(request, token)
+        check_person_rate_limit(person.user_id, max_calls_per_minute=self._max_calls_per_minute)
+        return person
 
     def _authenticate_and_rate_limit(self, request: Request, token: str) -> dict[str, Any]:
         from api.mcp.rate_limit import check_rate_limit

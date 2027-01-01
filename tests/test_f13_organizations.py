@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from api.core import rls
 from api.core.database import SessionLocal
 from api.core.security import hash_password
+from core.config import settings
 from tests.access_log_util import delete_organization_logs
 from tests.auth_util import token_for
 from tests.owner_db import engine as owner_engine
@@ -463,6 +464,11 @@ def _query_b(b) -> dict[str, str]:
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def _assistant_on(self, monkeypatch):
+        """Turned off it answers 503 to everybody: here its routes must be tested too (E3a)."""
+        monkeypatch.setattr(settings, "assistant_enabled", True)
+
     def test_b_sees_its_own_data(self, client, org_b):
         """Positive control: the mark shows when the user is from B (the negative tests look for it)."""
         networks = client.get("/api/v1/networks/", headers=_h(org_b.token)).json()

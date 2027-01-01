@@ -40,6 +40,7 @@ flowchart TB
         ws["worker-sim /<br/>worker-sim-interactivo"]
         wa["worker-auditoria"]
         wml["worker-ml<br/>(perfil ml)"]
+        wag["worker-agents<br/>(perfil assistant)"]
         beat["beat<br/>(Celery Beat)"]
         pg[("PostgreSQL 18 + PostGIS 3.6")]
         redis[("Valkey 9 (o Redis 7.4)<br/>broker, sesiones,<br/>límite de login")]
@@ -55,14 +56,15 @@ flowchart TB
     api --> vols
     init --> pg
     beat --> redis
-    wg & ws & wa & wml --> redis
-    wg & ws & wa & wml --> pg
+    wg & ws & wa & wml & wag --> redis
+    wg & ws & wa & wml & wag --> pg
     ws & wa --> vols
+    wag -->|"/mcp/ (red interna)"| api
     graf --> pg
 ```
 
 - La imagen `api` (< 1 GB, sin PyTorch) corre la API, el `init` y los workers de
-  simulación, auditoría y generales; `worker-ml` es opcional.
+  simulación, auditoría y generales; `worker-ml` es opcional. `worker-agents` (asistente, E3a) también, y no corre simulaciones.
 - Ningún puerto queda abierto fuera de `127.0.0.1` salvo Caddy (80/443).
 - Respaldo y restauración (`scripts/respaldo.sh`, `restore.sh`) corren desde el host:
   base, volúmenes y manifiesto con SHA-256, cifrados con age (`docs/operacion/`).

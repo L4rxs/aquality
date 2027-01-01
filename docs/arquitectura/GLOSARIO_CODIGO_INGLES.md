@@ -77,6 +77,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | apoyo | support |
 | aprobable | approvable |
 | aprobacion | approval |
+| aprobaciones | approvals |
 | aprobado | approved |
 | aprobar | approve |
 | aprueban | approve |
@@ -85,6 +86,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | arrastrando | dragging |
 | arriba | up |
 | articulo | article |
+| asistente | assistant |
 | atencion | attention |
 | atendida | acknowledged |
 | atendidas | acknowledged |
@@ -161,6 +163,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | certificado | certificate |
 | ciclo | cycle |
 | cierre | shutdown |
+| cifra | figure |
+| cifras | figures |
 | citado | quoted |
 | clase | class |
 | clave | key |
@@ -191,6 +195,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | confirmar | confirm |
 | conflicto | conflict |
 | consentimiento | consent |
+| conservacion | retention |
 | consigna | setpoint |
 | constante | constant |
 | consulta | query |
@@ -217,6 +222,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | creando | creating |
 | crear | create |
 | crecimiento | growth |
+| credencial | credential |
 | criterio | criterion |
 | critico | critical |
 | cruza | crosses |
@@ -423,6 +429,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | grosor | width |
 | grupo | group |
 | guardar | save |
+| guionizado | scripted |
 | habilitado | enabled |
 | hace | ago |
 | hallazgo | finding |
@@ -614,6 +621,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | organizacion | organization |
 | orientacion | orientation |
 | origen | origin |
+| orquestador | orchestrator |
 | oscuro | dark |
 | otra | other |
 | otro | other |
@@ -657,6 +665,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | preexistente | preexisting |
 | prefiere | prefers |
 | prefijo | prefix |
+| pregunta | question |
+| preguntas | questions |
 | preparar | prepare |
 | presion | pressure |
 | previa | previous |
@@ -667,6 +677,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | primero | first |
 | prioridad | priority |
 | problema | problem |
+| procedencia | provenance |
 | profesion | profession |
 | profesional | professional |
 | progresar | advance |
@@ -750,6 +761,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | respetado | respected |
 | responsabilidad | responsibility |
 | respuesta | response |
+| respuestas | responses |
 | restablecer | reset |
 | restantes | remaining |
 | restauracion | restore |
@@ -800,6 +812,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | servicio | service |
 | sesgo | bias |
 | sesion | session |
+| sesiones | sessions |
 | seudonimizacion | pseudonymization |
 | severidad | severity |
 | siete | seven |
@@ -903,6 +916,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | verdad | truth |
 | verde | green |
 | veredicto | verdict |
+| verificador | verifier |
 | versiones | versions |
 | viejo | old |
 | vigencia | validity |

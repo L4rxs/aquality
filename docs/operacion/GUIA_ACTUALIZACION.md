@@ -117,6 +117,7 @@ workers, volver al código anterior y `up -d`. No hay migración que deshacer.
 | `auditoria` | `audit` | `worker-auditoria` |
 | `ml` | `ml` | `worker-ml` (perfil `ml`) |
 | `celery` | `celery` | `worker-general` |
+| *(nueva, E3a)* | `agents` | `worker-agents` (perfil `assistant`) |
 | `alertas`, `reportes`, `balance` | *(se retiran: ninguna tarea las usaba)* | — |
 
 Si tiene paneles o alertas propios que miran colas o tareas por su nombre (por ejemplo en Flower o en
@@ -912,3 +913,39 @@ git checkout <versión anterior> && $DC build && $DC up -d
 ```
 
 **Se pierden** todas las filas de `agent_ledger` y `agent_ledger_heads`, junto con sus disparadores y funciones de verificación. `aq_rls_permissions` y `aq_grant_rls()` vuelven exactamente a la versión de `0025a_app_role`. Todos los datos de `0029_ipuf_balance` y migraciones anteriores permanecen intactos. Si necesita conservar el historial de eventos de agentes, haga un respaldo antes de devolver la migración.
+
+# E3a: motor del asistente, apagado
+
+## 16. Actualizar a E3a
+
+### 16.1 Qué cambia y qué no
+
+- **El asistente queda apagado** (`ASSISTANT_ENABLED=false`): sus rutas responden 503 y no arranca ningún contenedor nuevo. No hay pantalla ni modelo de lenguaje todavía.
+- **Cuatro tablas nuevas** (`assistant_settings`, `assistant_sessions`, `assistant_messages`, `assistant_approvals`), todas con RLS. No cambia ninguna fila de las tablas anteriores ni de `agent_ledger`.
+- **Cola `agents`** con su worker `worker-agents`, en el perfil `assistant`.
+- **Las cuentas de servicio de `/mcp/` funcionan igual**, con las mismas claves y alcances.
+- **Una tarea programada nueva** (`purge_assistant`, cada hora en `worker-general`), que borra las sesiones vencidas.
+- Variables nuevas, todas opcionales: las `ASSISTANT_*` de `.env.example`. Cómo encenderlo y cómo se borra el texto: [`ASISTENTE.md`](ASISTENTE.md).
+
+### 16.2 Pasos
+
+Los mismos de la sección 11.2. El `init` aplica `0031_assistant`. No hay que vaciar las colas ni cambiar el `.env`.
+
+### 16.3 Comprobar
+
+```bash
+# Debe decir 0031_assistant
+$DC exec postgres psql -U aquality_app -d aquality -Atc "SELECT version_num FROM alembic_version"
+# La bitácora de agentes sigue íntegra (código 0)
+$DC run --rm --no-deps api python -m scripts.verify_agent_ledger
+```
+
+### 16.4 Volver a la versión anterior
+
+```bash
+$DC --profile assistant stop $($DC --profile assistant ps --services | grep -vxE 'postgres|redis|almacen')
+$DC run --rm --no-deps init alembic downgrade 0030_agent_ledger
+git checkout <versión anterior> && $DC build && $DC up -d
+```
+
+**Se pierden** las sesiones, preguntas, respuestas y aprobaciones del asistente. `agent_ledger` queda intacta.
