@@ -29,7 +29,11 @@ def setup_logging():
         renderer = structlog.processors.JSONRenderer()
     else:
         # Desarrollo: texto coloreado legible
-        renderer = structlog.dev.ConsoleRenderer(colors=True)
+        renderer = structlog.dev.ConsoleRenderer(
+            colors=True,
+            # With `rich` installed (E3a) the default prints the local variables of each frame: questions and arguments
+            exception_formatter=structlog.dev.plain_traceback,
+        )
 
     structlog.configure(
         processors=[

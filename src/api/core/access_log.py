@@ -80,6 +80,9 @@ SERVICE_ACCOUNT_CREATED = "cuenta_servicio_creada"
 SERVICE_ACCOUNT_REVOKED = "cuenta_servicio_revocada"
 SERVICE_ACCOUNT_LISTED = "cuenta_servicio_listada"
 SERVICE_ACCOUNT_REJECTED = "cuenta_servicio_rechazada"
+# E3a: forged credential of the assistant, and change of the days an organization keeps its sessions
+ASSISTANT_CREDENTIAL_REJECTED = "credencial_asistente_rechazada"
+ASSISTANT_RETENTION_CHANGED = "asistente_conservacion_cambiada"
 
 
 def ip_of(request: Request | None) -> str | None:

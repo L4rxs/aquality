@@ -21,6 +21,7 @@ Design invariants (``G-REG-01``..``G-REG-10``):
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import uuid
@@ -80,10 +81,21 @@ def sha256_canonical(data: Any) -> str:
     return sha256_text(canonical_json(data))
 
 
-def question_fingerprint(execution_id: uuid.UUID | str, question_text: str) -> str:
-    """Salted SHA-256 of a normalized user question (``G-REG-03``); never stores raw text."""
-    normalized = " ".join(question_text.strip().split())
-    return sha256_text(f"{execution_id}|{normalized}")
+def keyed_fingerprint(key: bytes, execution_id: uuid.UUID | str, free_text: str) -> str:
+    """HMAC-SHA-256 of a question or an answer with the secret key of its session (ADR 0021).
+
+    The key is deleted with the text, so nobody can check afterwards whether a phrase matches. Until E3a the salt was
+    the ``execution_id``, which is in the same row: those fingerprints stay as they are, because the chain covers them.
+    """
+    if len(key) < 32:
+        raise ValueError("La clave de la sesión debe tener al menos 32 bytes")
+    normalized = " ".join(free_text.split())
+    return hmac.new(key, f"{execution_id}|{normalized}".encode(), hashlib.sha256).hexdigest()
+
+
+def question_fingerprint(key: bytes, execution_id: uuid.UUID | str, question_text: str) -> str:
+    """Fingerprint of a question (``G-REG-03``); the raw text is never stored in the ledger."""
+    return keyed_fingerprint(key, execution_id, question_text)
 
 
 def _pg_number_text(value: int | float | Decimal) -> str:
