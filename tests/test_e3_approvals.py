@@ -158,7 +158,12 @@ def _approved_by_hand(org: env.Organization) -> tuple[env.Run, dict]:
 
 def _use(run: env.Run, arguments: dict) -> bool:
     return approvals.use(
-        run.organization_id, run.user_id, run.message_id, tool_name=assistant_tool.NAME, arguments=arguments
+        run.organization_id,
+        run.user_id,
+        run.message_id,
+        tool_name=assistant_tool.NAME,
+        arguments=arguments,
+        input_model=assistant_tool.NoteInput,
     )
 
 
@@ -177,6 +182,7 @@ def test_the_server_asks_for_the_approval(stack: env.Stack, org) -> None:
     token = env.credential(run)
     changed = env.call_tool(stack, token, assistant_tool.NAME, {**arguments, "note": "otra"})
     assert changed["isError"] and "aprobación" in changed["content"][0]["text"]
+    assert env.call_tool(stack, token, assistant_tool.NAME, {**arguments, "urgent": True})["isError"]
     assert not env.call_tool(stack, token, assistant_tool.NAME, arguments)["isError"]
     assert env.call_tool(stack, token, assistant_tool.NAME, arguments)["isError"]
     assert _executions(stack, org) == before + 1

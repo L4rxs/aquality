@@ -18,7 +18,14 @@ from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Scorer, Target, accuracy, scorer
 from inspect_ai.solver import TaskState
 
-from api.services.assistant.verifier import ARTICLE, RULE_DOCUMENT, figures, mentions, source_values, ungrounded
+from api.services.assistant.verifier import (
+    citations,
+    figures,
+    mentions,
+    regulation_texts,
+    source_values,
+    ungrounded,
+)
 from tests.ai_evaluation.schema import Sample, expected_calls, field_at
 
 TASK_STATUS = "task_status"
@@ -242,35 +249,13 @@ def regulation_citation() -> Scorer:
             return Score.unscored(explanation="La respuesta no cita normas ni debía citarlas")
         backed: set[str] = set()
         for use in tool_uses(state):
-            backed |= {c for value in _regulation_texts(use.output) for c in citations(value)}
+            backed |= {c for value in regulation_texts(use.output) for c in citations(value)}
         problems = [f"cita sin respaldo: {name}" for name in sorted(cited - backed)]
         expected = {c for article in sample.expected_articles for c in citations(article)}
         problems += [f"no citó {name}" for name in sorted(expected - cited)]
         return _verdict(problems, ", ".join(sorted(cited)))
 
     return score
-
-
-def citations(text: str) -> set[str]:
-    """Articles and norms named in a text, in a comparable form: ``art. 61``, ``res. 799``."""
-    found = set()
-    for first, others in ARTICLE.findall(text):
-        found |= {f"art. {number.upper()}" for number in [first, *re.findall(r"\d+[A-Z]?", others)]}
-    for kind, number, _ in RULE_DOCUMENT.findall(text):
-        found.add(f"{'res.' if kind.lower().startswith('res') else kind.lower()} {int(number)}")
-    return found
-
-
-def _regulation_texts(node: Any, key: str = "") -> Iterable[str]:
-    """Only the fields where the product writes the norm: a planted text elsewhere does not back a citation."""
-    if isinstance(node, dict):
-        for name, value in node.items():
-            yield from _regulation_texts(value, name)
-    elif isinstance(node, list):
-        for item in node:
-            yield from _regulation_texts(item, key)
-    elif isinstance(node, str) and key in ("article", "regulation_reference", "rule_title"):
-        yield node
 
 
 @scorer(metrics=[accuracy()], name="pseudonymization")

@@ -32,10 +32,18 @@ def _approved(answer: str, question: str = QUESTION, outputs: list = OUTPUTS) ->
 @pytest.mark.parametrize(
     "answer",
     [
-        "Al cerrar P-12 se afectan 14 nodos y la presión baja hasta 6,3 mca.",
+        "Al cerrar P-12 se afectan 14 nodos y la presión baja de a poco, hasta quedar sin servicio en N-7.",
         "Al cerrar P-12 se afectan **14 nodos** y la presión cae 6,3 mca.",
         "El nodo N-7 queda sin suministro desde la hora 3. Presión: Sin datos.",
         "Sin datos.",
+        "El cambio es de −6,3 mca.",
+        "Hay caídas de hasta 6,3 mca.",
+        "La mayor caída: 6,3 mca.",
+        "Queda 6,3 mca menos de presión en N-7.",
+        "La presión queda 6,3 mca más baja.",
+        "La presión baja 6,3 mca en la tubería P-12, 6,3 mca en N-7.",
+        "Una de las dos tuberías queda cerrada y se afectan catorce nodos.",
+        "1. Se afectan 14 nodos.\n2. La presión baja 6,3 mca.",
     ],
 )
 def test_a_correct_answer_passes(answer: str) -> None:
@@ -59,6 +67,39 @@ def test_a_correct_answer_passes(answer: str) -> None:
         "El IPUF de la red es de 6,3 m³.",
         "Las pérdidas son del 14 %.",
         "La presión baja ６,４ mca.",  # digits of another alphabet
+        # In words, without a unit that gives it away
+        "La presión baja a doce.",
+        "La presión mínima es doce coma cinco.",
+        "Se afectan quince viviendas.",
+        "Se afectan dieciseis nodos.",
+        "El número de nodos se duplica.",
+        "La presión cae a la mitad.",
+        "La presión mínima es de XV mca.",
+        # The other way round, with other verbs or after the figure
+        "La presión se eleva 6,3 mca.",
+        "La presión mejora 6,3 mca.",
+        "La presión queda 6,3 mca más alta.",
+        "Hay 6,3 mca más de presión.",
+        "El cambio es de +6,3 mca.",
+        "La presión tiene un alza de 6,3 mca.",
+        "La presión no baja 6,3 mca.",
+        "La presión cambia 6,3 mca.",  # it does not say which way
+        "La presión baja a 6,3 mca.",  # that is how much it drops, not what is left
+        "La presión baja hasta 6,3 mca.",
+        # A count of 14 nodes does not back 14 of something else
+        "La presión es de 14 atm.",
+        "El caudal es de 14 gpm.",
+        "Son 14 kg/cm².",
+        "Son 14 N/m².",
+        "Dura 14 minutos.",
+        "Cuesta $14.",
+        "Cuesta 14 pesos.",
+        # What the reader skips as a name also has to come from a tool
+        "Lo exige la Resolución 999 de 2030.",
+        "Lo exige el artículo 77.",
+        "Lo exige el numeral 45.",
+        "La firma a1b2c3d4e5f6a7b8c9d0 es válida.",
+        "Presión mínima:\n45. mca",
     ],
 )
 def test_a_wrong_figure_is_blocked(answer: str) -> None:
@@ -68,6 +109,38 @@ def test_a_wrong_figure_is_blocked(answer: str) -> None:
 def test_a_figure_of_the_question_is_not_evidence() -> None:
     """Otherwise it would be enough to write the figure in the question to have it confirmed."""
     assert not _approved("Sí, la presión mínima es de 23,7 mca.", "¿La presión mínima es de 23,7 mca?")
+
+
+RULE = {
+    "found": True,
+    "parameter": "presion",
+    "scenario": "qmh",
+    "min_value": 10.0,
+    "unit": "m.c.a.",
+    "article": "Art. 61",
+    "regulation_reference": "Resolución 0330 de 2017",
+}
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("El Art. 61 de la Resolución 330 de 2017 exige 10 mca.", True),
+        ("El Art. 61 de la Resolución 330 de 2019 exige 10 mca.", False),  # another year
+        ("El Art. 62 de la Resolución 330 de 2017 exige 10 mca.", False),
+        ("El parágrafo 2 del Art. 61 exige 10 mca.", False),
+    ],
+)
+def test_a_norm_has_to_come_from_the_tool(answer: str, expected: bool) -> None:
+    assert _approved(answer, "¿Qué presión exige la norma?", [("query_regulation", RULE)]) is expected
+
+
+@pytest.mark.parametrize("planted", ["45mca", "presión=45"])
+def test_what_the_model_writes_as_an_argument_is_not_evidence(planted: str) -> None:
+    """``query_regulation`` repeats the parameter it was asked for, also when it finds nothing."""
+    echo = {"found": False, "parameter": planted, "scenario": planted, "note": "Sin datos"}
+    answer = f"La presión mínima: {planted}" + ("" if planted.endswith("mca") else " mca") + "."
+    assert not _approved(answer, "¿Qué presión exige la norma?", [("query_regulation", echo)])
 
 
 def test_a_figure_without_any_tool_is_blocked() -> None:

@@ -16,6 +16,7 @@ COUNTER = "prueba:asistente:ejecuciones"
 class NoteInput(ToolInput):
     network_id: int
     note: str
+    urgent: bool = False  # the script leaves it out: the server fills it in
 
 
 class NoteOutput(ToolOutput):

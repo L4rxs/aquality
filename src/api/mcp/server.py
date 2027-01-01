@@ -179,7 +179,12 @@ def _check_permission(actor: Actor, definition: ToolDefinition, raw_args: Mappin
     elif definition.requires_approval and not (
         actor.user_id is not None
         and approvals.use(
-            actor.organization_id, actor.user_id, actor.execution_id, tool_name=definition.name, arguments=raw_args
+            actor.organization_id,
+            actor.user_id,
+            actor.execution_id,
+            tool_name=definition.name,
+            arguments=raw_args,
+            input_model=definition.input_model,
         )
     ):
         code, message = "approval_required", f"'{definition.name}' necesita una aprobación vigente de una persona."

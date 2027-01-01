@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -166,30 +167,44 @@ def expire(db: Session, message_id: str | None = None) -> int:
     return len(ended)
 
 
-def use(organization_id: int, user_id: int, execution_id: str, *, tool_name: str, arguments: Mapping[str, Any]) -> bool:
+def use(
+    organization_id: int,
+    user_id: int,
+    execution_id: str,
+    *,
+    tool_name: str,
+    arguments: Mapping[str, Any],
+    input_model: type[BaseModel],
+) -> bool:
     """Spends the approval of exactly this call. False if there is none, it expired, it was used or its context changed.
 
     The ``/mcp/`` server asks for it: a worker that skipped the approval would not be able to run the tool either.
+    Both sides are compared with ``input_model``, because the server fills in the optional arguments that the model
+    left out.
     """
+
+    def complete(values: Mapping[str, Any]) -> dict[str, Any] | None:
+        try:
+            return input_model.model_validate(dict(values)).model_dump(mode="json")
+        except ValidationError:
+            return None
+
+    asked = complete(arguments)
+    if asked is None:
+        return False
     with organization_session(organization_id, user_id=user_id) as db:
-        context = context_fingerprint(db, arguments)
-        return (
-            db.execute(
-                text("""
-                    UPDATE assistant_approvals SET used_at = now()
-                     WHERE id = (SELECT id FROM assistant_approvals
-                                  WHERE message_id = CAST(:m AS uuid) AND tool_name = :tool AND input_sha256 = :input
-                                    AND context_sha256 = :context AND status = 'aprobada' AND used_at IS NULL
-                                    AND expires_at > now()
-                                  ORDER BY created_at LIMIT 1 FOR UPDATE)
-                 RETURNING id
-                """),
-                {
-                    "m": execution_id,
-                    "tool": tool_name,
-                    "input": agent_ledger.sha256_canonical(dict(arguments)),
-                    "context": context,
-                },
-            ).first()
-            is not None
-        )
+        approved = db.execute(
+            text("""
+                SELECT id, arguments FROM assistant_approvals
+                 WHERE message_id = CAST(:m AS uuid) AND tool_name = :tool AND context_sha256 = :context
+                   AND status = 'aprobada' AND used_at IS NULL AND expires_at > now()
+                 ORDER BY created_at
+                   FOR UPDATE
+            """),
+            {"m": execution_id, "tool": tool_name, "context": context_fingerprint(db, asked)},
+        ).all()
+        chosen = next((row.id for row in approved if complete(row.arguments) == asked), None)
+        if chosen is None:
+            return False
+        db.execute(text("UPDATE assistant_approvals SET used_at = now() WHERE id = :i"), {"i": chosen})
+        return True
