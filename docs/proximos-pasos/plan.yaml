@@ -1,5 +1,5 @@
 version: 2
-actualizado: "2026-12-28"
+actualizado: "2027-01-01"
 estado_plan: "vigente_post_m2"
 fuente_plan: "docs/proximos-pasos/PLAN_MAESTRO.md"
 fuente_roadmap: "docs/horizonte/AQUALITY_ROADMAP.md"
@@ -47,9 +47,11 @@ decisiones_estrategicas:
     bloquea: ["E0d"]
   R-DEC-03:
     descripcion: "Hardware y entorno del modelo local (servidor_operador_cpu | equipo_nuevo_dedicado | gpu_nvidia)"
-    estado: "abierta"
+    estado: "aprobada"
+    referencia_cierre: "ADR 0021 (2027-01-01): equipo_nuevo_dedicado con espacio para GPU"
+    nota: "No se compra nada antes de medir en E3c. Alquilar la máquina de pruebas necesita otra autorización del usuario."
     quien_decide: "usuario (con análisis en E3p)"
-    bloquea: ["E3p", "E3c", "E6b"]
+    bloquea: ["E3c", "E6b"]  # por la compra o el alquiler; E3a y E3b usan modelo de prueba
   R-DEC-04:
     descripcion: "Motor de series de tiempo en E4 (pg_partman | TimescaleDB)"
     estado: "abierta"
@@ -62,7 +64,8 @@ decisiones_estrategicas:
     bloquea: ["E0d", "E6p", "E6b", "E6c"]
   R-DEC-06:
     descripcion: "Proveedor de modelo en la nube opcional detrás de SEU (con ZDR y EVA)"
-    estado: "abierta"
+    estado: "aprobada"
+    referencia_cierre: "ADR 0021 (2027-01-01): sigue apagada y sin proveedor"
     opcional: true
     quien_decide: "usuario"
     bloquea: []
@@ -559,8 +562,8 @@ fases:
     bloqueada_por: ["R-DEC-03"]
     confirmaciones_previas: ["R-DEC-06_postura", "G-HAL-04#10..15"]
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "hecha"
+    pr: 46
     r_ids: ["R-ETA-03", "R-DEC-03", "R-DEC-06", "R-ARQ-02", "R-PRI-03", "R-PRI-04", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-MOD-01..08"
@@ -579,7 +582,7 @@ fases:
     depends_on: ["E3p"]
     bloqueada_por: []
     confirmaciones_previas: []
-    migraciones: ["0031_asistente"]
+    migraciones: ["0031_assistant"]
     estado: "pendiente"
     pr: null
     r_ids: ["R-ETA-03", "R-ARQ-02", "R-AUT-01", "R-PRI-01", "R-PRI-02", "R-PRI-03"]
