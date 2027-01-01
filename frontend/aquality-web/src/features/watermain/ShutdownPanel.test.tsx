@@ -42,7 +42,7 @@ const result = {
 } as unknown as ShutdownResult;
 
 /** What the printed draft of a work order says. */
-function printedDraft(isDemo: boolean): string {
+function printedDraft(isDemo: boolean, shown: ShutdownResult = result): string {
   const write = vi.fn();
   vi.spyOn(window, "open").mockReturnValue({ document: { write, close: vi.fn() } } as unknown as Window);
   render(
@@ -53,7 +53,7 @@ function printedDraft(isDemo: boolean): string {
       onPipeChange={() => {}}
       phase="listo"
       error={null}
-      result={result}
+      result={shown}
       pipes={[]}
       pipesGeoJSON={null}
       isLoading={false}
@@ -81,5 +81,33 @@ describe("ShutdownPanel (E0e)", () => {
   it("en la red de un operador no aparece el rótulo", () => {
     expect(printedDraft(false)).not.toContain("DEMOSTRACIÓN");
     expect(screen.queryByTestId("insignia-demostracion")).toBeNull();
+  });
+
+  it("si el tanque se vacía dice desde qué hora no hay agua, sin inventar una presión", () => {
+    const emptied = {
+      ...result,
+      summary: {
+        ...result.summary,
+        total_nodes: 11,
+        by_status: { ...result.summary.by_status, sin_servicio: 11 },
+        without_service_supply_depleted: 11,
+        first_supply_loss_hour_h: 13,
+        emptied_tanks: [{ id: "T-1", hour_h: 13 }],
+      },
+      nodes: [
+        {
+          id: "J-9", node_type: "junction", status: "sin_servicio", status_reason: "suministro_agotado",
+          min_base_pressure_mwc: 23, min_shutdown_pressure_mwc: null, worst_delta_mwc: null, worst_hour_h: null,
+          supply_loss_hour_h: 13, lon: null, lat: null,
+        },
+      ],
+    } as unknown as ShutdownResult;
+    const draft = printedDraft(false, emptied);
+    expect(draft).toContain("■ Sin servicio desde la hora 13 de la simulación");
+    expect(draft).toContain("<td>Sin datos</td>");
+    const notice = screen.getByTestId("cierre-agotamiento").textContent;
+    expect(notice).toContain("Sin suministro desde la hora 13");
+    expect(notice).toContain("Se vacía T-1: 11 nodos");
+    expect(screen.getByTestId("affected-nodes").textContent).toContain("Sin suministro desde la hora 13 de la simulación");
   });
 });

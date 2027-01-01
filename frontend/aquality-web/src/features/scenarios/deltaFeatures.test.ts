@@ -30,4 +30,12 @@ describe("capa de diferencia de presión", () => {
       elevation: null, base_demand: null, current_pressure: null,
     });
   });
+
+  it("un nodo sin fuente lo dice, sin presión ni diferencia inventadas", () => {
+    const lost = point({ simulation_hour: 13, pressure_mwc: null, pressure_delta_mwc: null });
+    expect(deltaFeatures([lost]).features[0].properties.pressure_delta_mwc).toBeNull();
+    expect(deltaElement(lost).properties).toMatchObject({
+      current_pressure: null, pressure_label: "Sin suministro en el escenario desde la hora 13",
+    });
+  });
 });

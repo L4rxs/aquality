@@ -37,6 +37,7 @@ from sqlalchemy import text
 from api.core.bulk_copy import copy_rows, create_temp_table
 from api.core.database import task_session
 from api.services.regulatory import RegulatoryService
+from api.services.supply import or_none, simulate_pressures
 
 logger = logging.getLogger(__name__)
 
@@ -194,15 +195,13 @@ def run_scenario_simulation(
             # =============================================================================
             logger.info("[ESC %d] Paso 5: Simulando ambos modelos...", scenario_id)
 
-            from wntr.sim import EpanetSimulator  # noqa: PLC0415
-
             # Simulate the BASE model (without modifications)
             wn_base = WaterNetworkModel(inp_base_path)
-            res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
+            base_pressures = simulate_pressures(wn_base, os.path.join(temp_dir, "base"))
 
             # Simulate the MODIFIED model (with changes)
             wn_mod_sim = WaterNetworkModel(temp_inp_path)
-            res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
+            mod_pressures = simulate_pressures(wn_mod_sim, os.path.join(temp_dir, "mod"))
 
             logger.info("[ESC %d] Simulación completada", scenario_id)
 
@@ -210,9 +209,6 @@ def run_scenario_simulation(
             # STEP 6 — Compute deltas per node and hour and store them
             # =============================================================================
             logger.info("[ESC %d] Paso 6: Calculando deltas...", scenario_id)
-
-            base_pressures = res_base.node["pressure"]
-            mod_pressures = res_mod.node["pressure"]
 
             # Clear previous results if this is a re-simulation
             db.execute(
@@ -233,6 +229,10 @@ def run_scenario_simulation(
             after = mod_pressures[node_ids].to_numpy(dtype=float)[:num_timesteps]
             delta = after - before
             alerts = delta <= -critical_drop if critical_drop is not None else np.zeros(delta.shape, dtype=bool)
+            # Losing every source is critical without any threshold; its pressure is stored as NULL ("Sin datos")
+            lost = np.isnan(after) & ~np.isnan(before)
+            alerts = alerts | lost
+            nodes_without_supply = int(lost.any(axis=0).sum())
 
             processed_nodes = len(node_ids)
             # Nodes, not hours: a node that drops all day counts once
@@ -248,9 +248,9 @@ def run_scenario_simulation(
                     (
                         str(node_id),
                         hour,
-                        round(float(before[hour, k]), 4),
-                        round(float(after[hour, k]), 4),
-                        round(float(delta[hour, k]), 4),
+                        or_none(before[hour, k]),
+                        or_none(after[hour, k]),
+                        or_none(delta[hour, k]),
                         bool(alerts[hour, k]),
                     )
                     for k, node_id in enumerate(node_ids)
@@ -288,6 +288,8 @@ def run_scenario_simulation(
                 if critical_drop is not None
                 else "Caída crítica: sin regla vigente"
             )
+            if nodes_without_supply:
+                notes += f", Nodos que se quedan sin suministro: {nodes_without_supply}"
 
             db.execute(
                 text("""
@@ -312,7 +314,8 @@ def run_scenario_simulation(
                 "nodos_procesados": processed_nodes,
                 "registros_insertados": inserted_records,
                 "nodos_criticos": critical_nodes,
-                "mensaje": f"Simulación completada. {critical_nodes} nodos con caída crítica.",
+                "mensaje": f"Simulación completada. {critical_nodes} nodos con caída crítica."
+                + (f" {nodes_without_supply} se quedan sin suministro." if nodes_without_supply else ""),
             }
 
             logger.info("[ESC %d] ✅ COMPLETADO: %s", scenario_id, result)

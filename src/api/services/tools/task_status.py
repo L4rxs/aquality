@@ -19,7 +19,7 @@ from api.services.tools.provenance import (
 )
 
 TOOL_NAME = "task_status"
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 MAX_SHUTDOWN_NODES = 20
 
 
@@ -60,9 +60,15 @@ class ShutdownNodeItem(BaseModel):
     node_id: str
     status: str
     base_min_pressure_mwc: float | None
-    shutdown_min_pressure_mwc: float | None
+    shutdown_min_pressure_mwc: float | None = Field(
+        description="Presión mínima con el cierre en mca; null = sin datos, porque el nodo se queda sin fuente"
+    )
     worst_change_mwc: float | None = Field(description="Cambio más desfavorable en mca (negativo = la presión baja)")
     worst_hour: float | None
+    supply_loss_hour: float | None = Field(
+        description="Hora de la simulación desde la que el nodo no tiene ninguna fuente (0 = desde el cierre); "
+        "null = siempre tiene"
+    )
 
 
 class AnalyzeShutdownSummary(BaseModel):
@@ -79,7 +85,11 @@ class AnalyzeShutdownSummary(BaseModel):
     affected_nodes: int
     nodes_by_status: dict[str, int]
     unserved_demand_ls: float | None
-    worst_change_mwc: float | None = Field(description="Mayor caída en mca (negativa = la presión baja)")
+    worst_change_mwc: float | None = Field(
+        description="Mayor caída en mca (negativa = la presión baja) entre los nodos que conservan una fuente; "
+        "null = sin datos"
+    )
+    emptied_tanks: list[str] = Field(description="Tanques que se vacían por el cierre")
     worst_nodes: list[ShutdownNodeItem]
 
 
@@ -231,6 +241,7 @@ def _map_summary(
             nodes_by_status=totals["por_estado"],
             unserved_demand_ls=_float_or_none(totals["demanda_sin_servicio_ls"]),
             worst_change_mwc=_float_or_none(totals["caida_maxima_mca"]),
+            emptied_tanks=[str(t["id"]) for t in totals.get("tanques_agotados") or []],
             worst_nodes=[
                 ShutdownNodeItem(
                     node_id=str(n["id"]),
@@ -239,6 +250,8 @@ def _map_summary(
                     shutdown_min_pressure_mwc=_float_or_none(n["presion_cierre_min_mca"]),
                     worst_change_mwc=_float_or_none(n["delta_peor_mca"]),
                     worst_hour=_float_or_none(n["hora_peor_h"]),
+                    # Absent in the analyses stored before the field existed
+                    supply_loss_hour=_float_or_none(n.get("hora_sin_suministro_h")),
                 )
                 for n in worst[:MAX_SHUTDOWN_NODES]
             ],

@@ -19,7 +19,9 @@ warning. Here:
 3. **Result per node, for ALL nodes** of the model: base minimum pressure and with the
    shutdown, worst Δ and its hour. A node left with no path to any source is declared "sin
    servicio" by topology: its pressure with the shutdown is `None` (with fixed demand EPANET
-   returns meaningless values at those nodes, around -10⁶ mwc, which are not shown).
+   returns meaningless values at those nodes, around -10⁶ mwc, which are not shown). The same
+   holds for a node that loses its source during the day, when the tank that was left empties
+   (reason `suministro_agotado`, with the hour it happens): see `api.services.supply`.
 
 The regulatory minimum pressure comes from `audit_rules` (art. 61, for the network's
 population), read by `RegulatoryService` (F5); this module has no fixed pressure thresholds.
@@ -54,6 +56,8 @@ from collections import deque
 from collections.abc import Iterable
 from typing import Any
 
+from api.services.supply import emptied_tanks, service_loss, simulate_pressures
+
 logger = logging.getLogger(__name__)
 
 # F27 step 0A: the analysis only needs pressures of the peak consumption day. With quality (AGE) and 72 h, a 5,000-node
@@ -66,7 +70,7 @@ ANALYSIS_HOURS = 24
 BASE_CACHE_DIR = os.getenv("AQ_CACHE_CIERRE") or os.path.join(
     os.getenv("ALMACEN_CACHE_DIR") or os.path.join(tempfile.gettempdir(), "aquality_objetos"), "cierre_base"
 )
-CACHE_VERSION = "1"
+CACHE_VERSION = "2"  # 2: NaN at the hours a node has no source
 
 # Difference considered numerical noise between two simulations (mwc). It is not a regulatory threshold: it only
 # separates "sin cambio" from "con caída".
@@ -317,7 +321,6 @@ def base_pressures(wn_base: Any, inp_path: str, work_dir: str) -> tuple[Any, boo
     """
     import numpy as np
     import pandas as pd
-    from wntr.sim import EpanetSimulator
 
     path = os.path.join(BASE_CACHE_DIR, f"{_model_fingerprint(inp_path)}.npz")
     if os.path.exists(path):
@@ -327,7 +330,7 @@ def base_pressures(wn_base: Any, inp_path: str, work_dir: str) -> tuple[Any, boo
                 return pd.DataFrame(z["valores"], index=z["tiempos"], columns=z["nodos"].astype(str)), True
         except Exception:
             logger.warning("Caché de la simulación base ilegible (%s); se vuelve a simular", path, exc_info=True)
-    p = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(work_dir, "base")).node["pressure"]
+    p = simulate_pressures(wn_base, os.path.join(work_dir, "base"))
     try:
         os.makedirs(BASE_CACHE_DIR, exist_ok=True)
         temporary = f"{path}.{os.getpid()}.tmp.npz"
@@ -360,7 +363,6 @@ def analyze_shutdown(
     import numpy as np
     import wntr
     from wntr.network import WaterNetworkModel
-    from wntr.sim import EpanetSimulator
 
     from api.tasks.scenarios import _apply_change
 
@@ -383,21 +385,26 @@ def analyze_shutdown(
     t0 = time.perf_counter()
     p_base, reused_base = base_pressures(wn_base, inp_path, work_dir)
     t_base = time.perf_counter() - t0
-    shutdown_results = EpanetSimulator(wn_shutdown).run_sim(file_prefix=os.path.join(work_dir, "cierre"))
+    p_shutdown = simulate_pressures(wn_shutdown, os.path.join(work_dir, "cierre"))
     t_shutdown = time.perf_counter() - t0 - t_base
-    p_shutdown = shutdown_results.node["pressure"].reindex(index=p_base.index, columns=p_base.columns)
+    p_shutdown = p_shutdown.reindex(index=p_base.index, columns=p_base.columns)
+
+    lost_service = service_loss(p_base, p_shutdown)
+    emptied = emptied_tanks(wn_shutdown, p_base, p_shutdown)
 
     delta = p_shutdown - p_base
     base_min = p_base.min()
     shutdown_min = p_shutdown.min()
     delta_min = delta.min()
-    worst_idx = delta.idxmin()  # simulation seconds of the worst Δ
+    # Simulation seconds of the worst Δ (a node without a source all day has none)
+    worst_idx = delta.dropna(axis="columns", how="all").idxmin()
     hours = np.asarray(p_base.index, dtype=float) / 3600.0
 
     nodes: list[dict[str, Any]] = []
     count_value = {e: 0 for e in STATUSES}
     unserved_demand = 0.0
     drops: list[float] = []
+    loss_hour: float | None
     for name in wn_base.node_name_list:
         node = wn_base.get_node(name)
         is_supply = node.node_type in ("Reservoir", "Tank")
@@ -406,7 +413,14 @@ def analyze_shutdown(
         if name in without_supply:
             status, reason = "sin_servicio", "sin_fuente"
             pc = d = hour = None
+            loss_hour = 0.0
+        elif not is_supply and name in lost_service:
+            # It has service until the tank empties; from then on there is no pressure to report
+            status, reason = "sin_servicio", "suministro_agotado"
+            pc = d = hour = None
+            loss_hour = _r(lost_service[name])
         else:
+            loss_hour = None
             pc = _r(shutdown_min.get(name))
             d = _r(delta_min.get(name))
             seg = worst_idx.get(name)
@@ -431,15 +445,22 @@ def analyze_shutdown(
                 "id": name,
                 "tipo_nodo": node.node_type.lower(),
                 "estado": status,
-                # unserved: "sin_fuente" (topology) or "presion_nula" (≤ 0 mwc with the shutdown)
+                # unserved: "sin_fuente" (topology), "suministro_agotado" (the tank empties) or "presion_nula" (≤ 0 mwc
+                # with the shutdown)
                 "motivo_estado": reason,
                 "presion_base_min_mca": pb,
                 "presion_cierre_min_mca": pc,
                 "delta_peor_mca": d,
                 "hora_peor_h": hour,
+                # Hour from which it has no source (0 = from the start); null = it always has one
+                "hora_sin_suministro_h": loss_hour,
             }
         )
 
+    depleted = [n["hora_sin_suministro_h"] for n in nodes if n["motivo_estado"] == "suministro_agotado"]
+    worst_drop = min(drops) if drops else None
+    if depleted and worst_drop is not None and worst_drop >= 0:
+        worst_drop = None  # the nodes that would drop have no pressure: a rise of the rest is not the worst drop
     worst_items = [c for c in drops if c <= -TOLERANCE_MWC]
     return {
         "aislamiento": isolation,
@@ -451,8 +472,11 @@ def analyze_shutdown(
             "por_estado": count_value,
             "afectados": sum(count_value[e] for e in AFFECTED),
             "sin_servicio_por_presion_nula": sum(1 for n in nodes if n["motivo_estado"] == "presion_nula"),
+            "sin_servicio_por_agotamiento": len(depleted),
+            "primera_hora_sin_suministro_h": min(depleted) if depleted else None,
+            "tanques_agotados": [{"id": name, "hora_h": _r(hour)} for name, hour in sorted(emptied.items())],
             "demanda_sin_servicio_ls": _r(unserved_demand, 3),
-            "caida_maxima_mca": _r(min(drops)) if drops else None,
+            "caida_maxima_mca": _r(worst_drop),
             "caida_promedio_afectados_mca": _r(sum(worst_items) / len(worst_items)) if worst_items else None,
             # Nodes with service whose pressure drops with the shutdown, whether or not they were already below the
             # minimum (por_estado separates them)
