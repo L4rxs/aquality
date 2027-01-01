@@ -59,3 +59,7 @@ requests>=2.34.2,<3
 
 # E2b (G-MCP-01, G-VER-08): servidor MCP interno en /mcp/ (API 2.3.0 fijada en el lock)
 mcp>=2.3.0,<2.3.1
+
+# E3a (G-ORQ-02): orquestador del asistente. `slim` con el cliente compatible con OpenAI (sirve para el modelo
+# local) y el cliente MCP; sin los SDK de los demás proveedores. Solo lo usa el trabajador de la cola `agents`.
+pydantic-ai-slim[openai,mcp]>=2.81.0,<2.81.1
