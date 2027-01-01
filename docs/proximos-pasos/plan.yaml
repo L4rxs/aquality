@@ -583,8 +583,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: ["0031_assistant"]
-    estado: "pendiente"
-    pr: null
+    estado: "hecha"
+    pr: 47
     r_ids: ["R-ETA-03", "R-ARQ-02", "R-AUT-01", "R-PRI-01", "R-PRI-02", "R-PRI-03"]
     g_ids:
       - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-06..15"

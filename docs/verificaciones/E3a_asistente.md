@@ -1,6 +1,6 @@
 # Verificación E3a — Motor del asistente: sesiones, cola `agents`, orquestador y verificador de cifras
 
-- **Rama:** `HorizonF22` → `Horizon`
+- **Rama:** `HorizonF22` → `Horizon` (PR #47)
 - **Migración:** `0031_assistant`
 - **ADR:** [0021](../adr/0021-arquitectura-modelo-y-privacidad.md) (manda sobre la guía técnica) y [0022](../adr/0022-servidor-mcp-interno.md)
 - **Estado de entrega:** todo **apagado por defecto**. No hay modelo de lenguaje real (E3c) ni pantalla (E3b).
@@ -116,7 +116,7 @@ Local, con Python 3.14, PostgreSQL 18 con PostGIS 3.6, Valkey 9.0.8, Celery real
 | `mypy` | 0 errores en 249 archivos |
 | `python scripts/guardrails.py` | sin hallazgos |
 | `gitleaks` 8.30.1, carpeta | sin hallazgos |
-| `gitleaks` 8.30.1, commits de la rama | @@GL@@ |
+| `gitleaks` 8.30.1, commits de la rama | sin hallazgos |
 | Suite completa (`pytest tests/`), en tres partes con bases separadas | **2.349 pasan, 3 fallan, 2 omitidas** en la primera corrida; las 3 se corrigieron y pasan |
 | Banco (`tests/ai_evaluation/run_ci.sh`) | **pasa**: 78 pruebas unitarias, 125 muestras, 12 de 12 controles negativos detectados, 0 cifras inventadas |
 | `red_activa.inp` de las 5 redes | sin cambios (SHA-256 antes y después) |
