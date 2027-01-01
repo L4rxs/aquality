@@ -591,8 +591,8 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ORQ-01..10"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
     hecho_cuando:
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verificador.py tests/test_e3_orquestador.py -q pasa con 100 % bloqueo de cifras inventadas"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migraciones.py tests/test_f13_organizations.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verifier.py tests/test_e3_orchestrator.py -q pasa con 100 % bloqueo de cifras inventadas"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migration.py tests/test_f13_organizations.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
       - "ruff check . && mypy && gitleaks dir . --redact --no-banner && pytest tests/ verde en nube"
 
   - id: "E3b"

@@ -1042,12 +1042,12 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   - `src/core/celery_app.py`, `src/core/config.py`, `src/api/main.py`;
   - `src/api/services/assistant/__init__.py` *(nuevo)*, `orchestrator.py` *(nuevo)*, `verifier.py` *(nuevo)*, `sessions.py` *(nuevo)*;
   - `src/api/tasks/agent_tasks.py` *(nuevo)*, `src/api/routers/assistant.py` *(nuevo)*, `src/api/schemas/assistant.py` *(nuevo)*;
-  - `tests/test_e3_orquestador.py` *(nuevo)*, `tests/test_e3_verificador.py` *(nuevo)*, `tests/test_e3_migraciones.py` *(nuevo)*.
+  - `tests/test_e3_*.py` (`orchestrator`, `verifier`, `identity`, `tool_roles`, `approvals`, `api`, `privacy`, `migration`).
 - **Migraciones:** `0031_assistant`.
-- **Pruebas:** `tests/test_e3_orquestador.py` (usando modelo de prueba determinista sin salida a Internet, invocando `/mcp/` real con RLS A/B y `DeferredToolRequests`), `tests/test_e3_verificador.py` (cifra inventada por modelo simulado bloqueada el 100 % de las veces), `tests/test_e3_migraciones.py` (`downgrade 0014` → `upgrade head`), en la nube.
+- **Pruebas:** `tests/test_e3_orchestrator.py` (usando modelo de prueba determinista sin salida a Internet, invocando `/mcp/` real con RLS A/B y `DeferredToolRequests`), `tests/test_e3_verifier.py` (cifra inventada por modelo simulado bloqueada el 100 % de las veces), `tests/test_e3_migration.py` (`downgrade 0014` → `upgrade head`), en la nube.
 - **Criterios "Hecho cuando" y comando de verificación:**
-  1. Verificador determinista bloquea toda cifra sin procedencia en herramienta de la sesión: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verificador.py tests/test_e3_orquestador.py -q`.
-  2. Migración `0031` reversible hasta `0014`, RLS A/B respetado y cola `agentes` enrutada: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migraciones.py tests/test_f13_organizations.py -q && PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && PYTHONPATH=src:. alembic upgrade head`.
+  1. Verificador determinista bloquea toda cifra sin procedencia en herramienta de la sesión: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verifier.py tests/test_e3_orchestrator.py -q`.
+  2. Migración `0031` reversible hasta `0014`, RLS A/B respetado y cola `agentes` enrutada: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migration.py tests/test_f13_organizations.py -q && PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && PYTHONPATH=src:. alembic upgrade head`.
   3. Sin secretos ni regresiones en la nube: `ruff check . && mypy && gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/`.
 - **Compuertas humanas:** validación de la semántica de rechazo en español y límites de historial acordados en `E3p`; aprobación del PR por el usuario.
 - **Riesgos:** incompatibilidad menor en `pydantic-ai-slim` 2.x con `MCPToolset` (mitigada fijando `2.81.0` y contrato estricto); desfase entre nombres de campos numéricos en español y unidades en el verificador (mitigado compartiendo reglas con `EVA` de `E2c`).
