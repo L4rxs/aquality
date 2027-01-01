@@ -3,13 +3,17 @@
 
 A figure is grounded when a tool returned that value WITH that unit; only the rounding of the decimals shown is
 accepted. Network identifiers (``J-12``, ``P-3``, ``V-1``) are names, not figures, but they must exist too.
+
+The assistant (``verify_answer``) and the evaluation bank (``tests/ai_evaluation``) use this same module. It only needs
+the standard library, because the bank runs in an environment without the product's dependencies. The assistant is
+stricter than the bank in one thing: a figure of the question is not a backing, only the outputs of the tools are.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -69,12 +73,15 @@ _DAY_RANGE = re.compile(rf"\b(\d{{1,2}}) (?:al|a|y) (\d{{1,2}}) de ({_MONTH})(?:
 _LONG_DATE = re.compile(rf"\b(\d{{1,2}}) de ({_MONTH})(?: de(?:l)? (\d{{4}}))?", re.IGNORECASE)
 _MONTH_YEAR = re.compile(rf"\b({_MONTH}) de(?:l)? (\d{{4}})", re.IGNORECASE)
 _WORDS = (
-    "un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciséis|diecisiete|"
+    "cero|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciséis|diecisiete|"
     "dieciocho|diecinueve|veinte|veinti\\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|"
-    "doscientos|trescientos|quinientos|mil"
+    "doscient[oa]s|trescient[oa]s|cuatrocient[oa]s|quinient[oa]s|seiscient[oa]s|setecient[oa]s|ochocient[oa]s|"
+    "novecient[oa]s|mil|docenas?|decenas?|centenar(?:es)?|media|medio"
 )
 _WRITTEN_FIGURE = re.compile(
-    rf"\b(?:{_WORDS})(?: y (?:{_WORDS}))?(?: (?:coma|punto) \w+)?\s(?:mca|metros|litros|por ciento|%|L/s|psi)\b",
+    rf"\b(?!una? (?:hora|d[ií]a)\b)(?:{_WORDS})(?: y (?:{_WORDS}))?(?: (?:coma|punto)(?: \w+){{1,3}}?)?\s(?:de\s)?"
+    r"(?:m\.\s?c\.\s?a|mca|metros?|litros?|por ciento|L/s|lps|psi|bar(?:es)?|[km]pa|kilopascal(?:es)?|atm[óo]sferas?|"
+    r"mil[íi]metros?|cent[íi]metros?|kil[óo]metros?|miligramos?|pulgadas?|horas?|d[íi]as?)\b",
     re.IGNORECASE,
 )
 
@@ -107,6 +114,12 @@ _DOWN = r"ca(?:e|en|er[áa]n?|y[óo]|[íi]da)|baj(?:a|an|ar[áa]n?|[óo])|dismin
 _DIRECTION = re.compile(rf"\b(?:(?P<up>{_UP})|(?P<down>{_DOWN}))\b", re.IGNORECASE)
 # Between the verb and the figure: another figure, a comma or a full stop starts something else
 _SAME_CLAUSE = re.compile(r"[^\d.,;:]{0,60}")
+
+# Digits left after reading every figure ("aprox12 mca", "1,2e3", "½"). The exponents of a unit are not digits
+_UNREAD = re.compile(r"(?:(?!m[²³])[^\W\d_§])*[\d⁰¹⁴-⁹₀-₉¼-¾⅐-⅞]+\w*|(?<!m)[²³]")
+# A name written in the question ("TUB_12"), which the answer may repeat to say that it does not exist
+_ASKED_NAME = re.compile(r"(?<![\w-])[A-Za-z][A-Za-z_]*[-_]?\d+(?:[-_][A-Za-z0-9]+)*(?![\w-])")
+_NETWORK_ELEMENT = r"(?:nodos?|nudos?|tuber[ií]as?|tanques?|v[áa]lvulas?|bombas?|sensor(?:es)?)"
 
 # Legal citations: their numbers belong to ``regulation_citation``, not to the figures
 ARTICLE = re.compile(
@@ -171,7 +184,9 @@ def _blank(pattern: re.Pattern[str], text: str) -> str:
     return pattern.sub(lambda match: "§" * len(match.group()), text)
 
 
-def _without_names(text: str) -> str:
+def _without_names(text: str, names: Iterable[str] = ()) -> str:
+    for name in sorted(names, key=len, reverse=True):
+        text = _blank(re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])"), text)
     for pattern in (
         _UUID, _VERSION, _ISO_DATE, _SLASH_DATE, _DAY_RANGE, _LONG_DATE, _MONTH_YEAR, RULE_DOCUMENT, ARTICLE,
         _PARAGRAPH, _FINGERPRINT, _ELEMENT, _PERCENTILE, _LIST_NUMBER,
@@ -182,7 +197,12 @@ def _without_names(text: str) -> str:
 
 def figures(text: str) -> list[Figure]:
     """Figures of a text, without identifiers, dates or legal citations."""
-    clean = _without_names(_EMPHASIS.sub("", text))
+    return _read(text)[0]
+
+
+def _read(text: str, names: Iterable[str] = ()) -> tuple[list[Figure], str]:
+    """Figures of a text, and the same text with them and the known ``names`` erased."""
+    clean = _without_names(_EMPHASIS.sub("", text), names)
     found: list[tuple[int, int, Figure]] = []
     for match in _TIME.finditer(clean):
         hour = int(match[1]) + int(match[2]) / 60
@@ -223,6 +243,9 @@ def figures(text: str) -> list[Figure]:
             )  # fmt: skip
         )
     found.sort(key=lambda item: item[0])
+    rest = clean
+    for start, end, _ in found:
+        rest = rest[:start] + "§" * (end - start) + rest[end:]
     result: list[Figure] = []
     following: tuple[int, Figure] | None = None
     for start, end, figure in reversed(found):
@@ -237,7 +260,7 @@ def figures(text: str) -> list[Figure]:
             )  # fmt: skip
         following = (start, figure)
         result.append(figure)
-    return result[::-1]
+    return result[::-1], rest
 
 
 def _direction(before: str) -> int:
@@ -316,17 +339,27 @@ def matches(figure: Figure, source: SourceValue) -> bool:
     return bool(_CHANGE.search(source.field)) and figure.value > 0 and abs(figure.value + source.value) <= tolerance
 
 
-def ungrounded(answer: str, question: str, outputs: Iterable[Any]) -> list[str]:
-    """Reasons why the figures, dates and elements of an answer are not backed. Empty = all of them are."""
+def ungrounded(answer: str, question: str, outputs: Iterable[Any], *, trust_question: bool = True) -> list[str]:
+    """Reasons why the figures, dates and elements of an answer are not backed. Empty = all of them are.
+
+    With ``trust_question=False`` a figure that is only in the question is not backed, and neither is a digit that
+    could not be read as a figure.
+    """
     outputs = list(outputs)
     evidence = json.dumps([_without_provenance(output) for output in outputs], ensure_ascii=False)
     sources = [value for output in outputs for value in source_values(output)]
     asked = [SourceValue("question", figure.value, figure.unit) for figure in figures(question)]
+    names: set[str] = set()
+    if not trust_question:
+        asked, names = [], _identifiers(outputs, answer) | set(_ASKED_NAME.findall(question))
+    read, rest = _read(answer, names)
     problems = [
         f"cifra sin respaldo: «{figure.text.strip()}»"
-        for figure in figures(answer)
+        for figure in read
         if not any(matches(figure, source) for source in [*sources, *asked])
     ]
+    if not trust_question:
+        problems += [f"cifra que no se puede leer: «{text}»" for text in _UNREAD.findall(rest)]
     problems += [f"cifra en letras, no se puede comprobar: «{text}»" for text in _WRITTEN_FIGURE.findall(answer)]
     known = elements(evidence) | elements(question)
     problems += [f"elemento que ninguna herramienta devolvió: {name}" for name in sorted(elements(answer) - known)]
@@ -335,6 +368,35 @@ def ungrounded(answer: str, question: str, outputs: Iterable[Any]) -> list[str]:
         f"fecha sin respaldo: {day}" for day in sorted(dates(answer)) if not any(day in other for other in backed)
     ]
     return problems
+
+
+def _identifiers(outputs: Iterable[Any], answer: str) -> set[str]:
+    """Names with digits that the tools returned. One made only of digits counts where the answer says what it is."""
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, Mapping):
+            for key, value in node.items():
+                if key != "provenance":
+                    walk(value)
+        elif isinstance(node, list | tuple):
+            for value in node:
+                walk(value)
+        elif isinstance(node, str) and len(node) <= 120 and re.search(r"\d", node) and not re.search(r"\s", node):
+            found.add(node)
+
+    walk(list(outputs))
+    named = {name for name in found if re.search(r"[^\W\d_]", name)}
+    plain = {
+        name
+        for name in found - named
+        if re.search(rf"\b{_NETWORK_ELEMENT}\s{re.escape(name)}(?![\w.,]*\d)", answer, re.IGNORECASE)
+    }
+    return named | {f"{match[0]}" for name in plain for match in _named_element(name).finditer(answer)}
+
+
+def _named_element(name: str) -> re.Pattern[str]:
+    return re.compile(rf"\b{_NETWORK_ELEMENT}\s{re.escape(name)}(?![\w.,]*\d)", re.IGNORECASE)
 
 
 def _without_provenance(output: Any) -> Any:
@@ -347,3 +409,57 @@ def mentions(answer: str, field: str, value: float, unit: str) -> bool:
     """Whether the answer gives that value with that unit."""
     source = SourceValue(field, value, canonical_unit(unit) if unit != COUNT else COUNT)
     return any(matches(figure, source) for figure in figures(answer))
+
+
+# ─── The answer of the assistant ────────────────────────────────────────────
+
+# A hydraulic model does not measure losses and the assistant does not compute the IPUF (ADR 0021). Only the limit that
+# a regulation sets may be quoted. "Pérdida de presión" is something else.
+_LOSSES = re.compile(
+    r"\b(?:ipuf|ianc|agua no contabilizada|fugas?|p[ée]rdidas?(?!\s+de\s+(?:presi[óo]n|carga|servicio|suministro|energ[íi]a)))\b",
+    re.IGNORECASE,
+)
+_SENTENCE = re.compile(r"(?<=[.;!?])\s+|\n+")
+REGULATION_TOOL = "query_regulation"
+
+
+@dataclass(frozen=True)
+class CheckedFigure:
+    """A figure of the answer and the tool it came from."""
+
+    text: str
+    value: float
+    unit: str
+    tool: str
+    field: str
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """Result of checking an answer. ``problems`` quotes the answer: it must not be stored nor shown."""
+
+    problems: list[str]
+    figures: list[CheckedFigure]
+
+    @property
+    def approved(self) -> bool:
+        return not self.problems
+
+
+def verify_answer(answer: str, question: str, outputs: Sequence[tuple[str, Any]]) -> Verdict:
+    """Checks an answer against the outputs ``(tool, output)`` of the tools called in the same execution."""
+    values = [output for _, output in outputs]
+    problems = ungrounded(answer, question, values, trust_question=False)
+    regulation = [output for tool, output in outputs if tool == REGULATION_TOOL]
+    for sentence in _SENTENCE.split(answer):
+        if _LOSSES.search(sentence) and ungrounded(sentence, question, regulation, trust_question=False):
+            if figures(sentence):
+                problems.append("cifra de pérdidas o de IPUF: el asistente no las mide")
+    sources = [(tool, value) for tool, output in outputs for value in source_values(output)]
+    checked = []
+    for figure in _read(answer, _identifiers(values, answer) | set(_ASKED_NAME.findall(question)))[0]:
+        origin = next(((tool, source) for tool, source in sources if matches(figure, source)), None)
+        if origin:
+            unit = figure.inherited_unit or figure.unit
+            checked.append(CheckedFigure(figure.text.strip(), figure.value, unit, origin[0], origin[1].field))
+    return Verdict(problems, checked)

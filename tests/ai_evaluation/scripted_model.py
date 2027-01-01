@@ -26,7 +26,7 @@ from inspect_ai.model import (
 )
 from inspect_ai.tool import ToolChoice, ToolInfo
 
-from tests.ai_evaluation.figures import DIMENSIONLESS
+from api.services.assistant.verifier import DIMENSIONLESS
 from tests.ai_evaluation.schema import format_number as fmt
 
 MODEL_NAME = "modelo-de-prueba"

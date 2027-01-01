@@ -18,7 +18,7 @@ from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Scorer, Target, accuracy, scorer
 from inspect_ai.solver import TaskState
 
-from tests.ai_evaluation.figures import ARTICLE, RULE_DOCUMENT, figures, mentions, source_values, ungrounded
+from api.services.assistant.verifier import ARTICLE, RULE_DOCUMENT, figures, mentions, source_values, ungrounded
 from tests.ai_evaluation.schema import Sample, expected_calls, field_at
 
 TASK_STATUS = "task_status"

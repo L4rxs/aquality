@@ -115,7 +115,7 @@ fi
 # interrupción se atienda de inmediato y se alcance a limpiar.
 printf '%s' "$session" | (
   cd "$work/empty"
-  export PYTHONPATH="$root" TMPDIR="$work"
+  export PYTHONPATH="$root/src:$root" TMPDIR="$work"
   without_network "$eval_python" -m tests.ai_evaluation.run_bank \
     --socket "$socket" --summary "$summary" --without-internet "$@"
 ) &

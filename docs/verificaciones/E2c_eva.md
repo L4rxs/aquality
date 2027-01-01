@@ -16,7 +16,7 @@
 | Dependencias aisladas (99 paquetes con huella) | `requirements-eval.txt`, `requirements-eval.lock`, `scripts/bloquear_dependencias.sh` |
 | Formato y carga de las muestras | `tests/ai_evaluation/schema.py` |
 | 125 muestras y 12 controles negativos | `tests/ai_evaluation/datasets/*.jsonl`, `controls/negative_controls.jsonl` |
-| Lector de cifras y unidades en español | `tests/ai_evaluation/figures.py` |
+| Lector de cifras y unidades en español | `src/api/services/assistant/verifier.py` |
 | Siete evaluadores | `tests/ai_evaluation/scorers.py` |
 | Modelo de prueba y sus fallas sembradas | `tests/ai_evaluation/scripted_model.py` |
 | Cliente de las herramientas reales por `/mcp/` | `tests/ai_evaluation/tool_client.py` |
