@@ -562,7 +562,7 @@ fases:
     confirmaciones_previas: ["R-DEC-06_postura", "G-HAL-04#10..15"]
     migraciones: []
     estado: "en curso"
-    pr: null
+    pr: 46
     r_ids: ["R-ETA-03", "R-DEC-03", "R-DEC-06", "R-ARQ-02", "R-PRI-03", "R-PRI-04", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-MOD-01..08"

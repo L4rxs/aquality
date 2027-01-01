@@ -1,6 +1,6 @@
 # Deliberación E3p — Dónde corre el modelo de IA y cómo se protegen los datos
 
-- **Rama:** `HorizonF21` → `Horizon`
+- **Rama:** `HorizonF21` → `Horizon` (PR #46)
 - **Migración:** ninguna. Solo documentos.
 - **Estado:** `en curso`. Aquí están las pruebas y comparaciones; la propuesta está en el
   [ADR 0021](../adr/0021-arquitectura-modelo-y-privacidad.md). **Decide el dueño del producto.**
@@ -187,3 +187,16 @@ Debe revisarlo un abogado:
 - El banco completo de 125 preguntas con un modelo de lenguaje: es de `E3c`.
 - La medición de fugas del filtro (2 en 24) viene de la guía y de textos inventados; no se repitió.
 - Ninguna respuesta del banco tiene revisión de un ingeniero (`E2c` sigue en curso).
+
+## 9. Comprobaciones de esta fase
+
+Ejecutadas el 2027-01-01 sobre los documentos de la rama:
+
+| Comprobación | Resultado |
+| --- | --- |
+| `python scripts/guardrails.py` | Sin hallazgos (código de salida 0) |
+| `gitleaks dir .` y `gitleaks git` sobre los commits de la rama | `no leaks found` en los dos |
+| `ruff check .` | `All checks passed!` |
+| `ruff format --check .` | `473 files already formatted` |
+| `pytest tests/test_f10a_standard_layout.py tests/test_guardrails.py` | `102 passed`, con PostgreSQL y Redis temporales |
+| Enlaces internos de los documentos tocados | Todos los archivos existen |

@@ -179,7 +179,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E2a` | Registro encadenado de agentes (`REG`) y catálogo de 11 herramientas con contrato (`HER`) | `E2` | `E1c2` | `—` *(`R-DEC-01` aprobada)* | `0030_agent_ledger` | `hecha` | `PR #42` |
 | `E2b` | Servidor MCP interno (`/mcp/`), `response_model` en 15 endpoints vinculados y pantalla `/herramientas` | `E2` | `E2a` | `—` | Ninguna | `hecha` | `PR #43` |
 | `E2c` | Banco de evaluación (`EVA`) en bloqueo aislado (`requirements-eval.lock`), ≥ 100 muestras y `ai-evaluation` | `E2` | `E2b` | Revisión de ≥ 100 muestras con un ingeniero civil con matrícula | Ninguna | `en curso` | `PR #44` |
-| `E3p` | Deliberación y elección tecnológica agéntica: hardware/servidor de modelo local, `SEU` y `NUB` *(ADR)* | `E3` | `E2c` | `R-DEC-03` *(y opcional `R-DEC-06`)* | Ninguna | `en curso` | `—` |
+| `E3p` | Deliberación y elección tecnológica agéntica: hardware/servidor de modelo local, `SEU` y `NUB` *(ADR)* | `E3` | `E2c` | `R-DEC-03` *(y opcional `R-DEC-06`)* | Ninguna | `en curso` | `PR #46` |
 | `E3a` | Sesiones del asistente, cola `agentes` y orquestador `ORQ` con verificador numérico y aprobaciones diferidas | `E3` | `E3p` | `—` | `0031_assistant` | `pendiente` | `—` |
 | `E3b` | Filtro de seudonimización (`SEU`), adaptador de nube apagado por defecto (`NUB`) e interfaz `/asistente` | `E3` | `E3a` | `—` | Ninguna | `pendiente` | `—` |
 | `E3c` | Servicio de modelo local (`MOD`) sin egreso y corrida del banco `EVA` con modelo real sin Internet (`M5`) | `E3` | `E3b` | `R-DEC-03` | Ninguna | `pendiente` | `—` |
