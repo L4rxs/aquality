@@ -259,7 +259,11 @@ def test_the_system_role_only_works_with_the_data(owner):
                   "calibration_roughness_groups": ["SELECT", "INSERT"],
                   "ipuf_balances": ["SELECT", "INSERT"],
                   "agent_ledger": ["SELECT", "INSERT"],
-                  "agent_ledger_heads": []}  # fmt: skip
+                  "agent_ledger_heads": [],
+                  "assistant_settings": ["SELECT"],
+                  "assistant_sessions": ["SELECT", "DELETE"],
+                  "assistant_messages": ["SELECT", "UPDATE"],
+                  "assistant_approvals": ["SELECT", "UPDATE"]}  # fmt: skip
     for name, kind, partition, held in rows:
         if name == "alembic_version" or name == "migraciones_sql" or name.startswith("aq_") or partition:
             expected = []
