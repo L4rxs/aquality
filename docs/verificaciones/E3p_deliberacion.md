@@ -2,8 +2,8 @@
 
 - **Rama:** `HorizonF21` → `Horizon` (PR #46)
 - **Migración:** ninguna. Solo documentos.
-- **Estado:** `en curso`. Aquí están las pruebas y comparaciones; la propuesta está en el
-  [ADR 0021](../adr/0021-arquitectura-modelo-y-privacidad.md). **Decide el dueño del producto.**
+- **Estado:** `hecha`. Aquí están las pruebas y comparaciones; la decisión está en el
+  [ADR 0021](../adr/0021-arquitectura-modelo-y-privacidad.md), **aceptada por el dueño del producto el 2027-01-01**.
 - **Fecha de consulta y medición:** 2027-01-01 (UTC), salvo que una fila diga otra cosa.
 
 Cada dato lleva su origen: **medido** (se ejecutó en esta fase), **documentado** (hay enlace y fecha), **estimado**
@@ -149,7 +149,8 @@ ficha declare una función **no prueba** que funcione bien en español ni en el 
 La licencia de una familia **no garantiza** la de cada modelo.
 
 **Diferencia entre documentos.** `R-CAT-09` y la tabla de tecnologías del plan piden **Apache-2.0**. La sección `E3p` del
-plan dice **Apache-2.0 o MIT**. Las dos permiten uso comercial, pero ampliar la regla le corresponde al dueño.
+plan dice **Apache-2.0 o MIT**. Las dos permiten uso comercial. El dueño aprobó
+admitir ambas el 2027-01-01.
 
 ## 6. Qué protege hoy el código
 

@@ -1,6 +1,7 @@
 # 0021 — Dónde corre el modelo de IA y cómo se protegen los datos
 
-**Estado.** Propuesta (HorizonF21, `E3p`). Nada de este documento rige hasta que el dueño del producto lo apruebe por escrito.
+**Estado.** Aceptada por el dueño del producto el 2027-01-01 (HorizonF21, `E3p`). La aprobación **no autoriza gastos**: alquilar la
+máquina de pruebas de `E3c` y comprar el equipo se preguntan aparte, cada uno en su momento.
 
 Pruebas, fuentes y mediciones: [`E3p_deliberacion.md`](../verificaciones/E3p_deliberacion.md).
 
@@ -45,7 +46,7 @@ Orquestador ──► Servidor MCP ──► Herramientas de solo lectura (EPANE
 El modelo elige herramientas y redacta. **Las cifras salen de las herramientas**, y el verificador bloquea las que no tengan
 respaldo. Las herramientas no miden pérdidas ni calculan el IPUF: el asistente tampoco puede hacerlo.
 
-## Decisión propuesta
+## Decisión
 
 ### 1. Equipo para el modelo (`R-DEC-03`)
 
@@ -100,8 +101,8 @@ salida a Internet. Sus tiempos orientan la compra, pero **se repiten en el equip
 
 Tiene que cumplir **todo**:
 
-1. Licencia **Apache-2.0** comprobada en la ficha de ese modelo, no de su familia. Se propone admitir también **MIT**. `R-CAT-09`
-   solo nombra Apache-2.0 y el plan nombra ambas: esa ampliación la aprueba el dueño.
+1. Licencia **Apache-2.0** comprobada en la ficha de ese modelo, no de su familia. También se admite **MIT**: `R-CAT-09`
+   solo nombraba Apache-2.0 y el dueño aprobó ampliarla.
 2. Llama herramientas correctamente en el servidor elegido.
 3. Entiende y responde en español.
 4. Cabe en el equipo con margen, medido con el contexto real.
@@ -131,13 +132,13 @@ Si el modelo local falla, el sistema lo dice. **Nunca pasa solo a la nube.**
 
 ### 4. Preguntas 10 a 15 (`G-HAL-04`)
 
-| # | Opciones | Propuesta | Motivo | Fase |
+| # | Opciones | Decisión | Motivo | Fase |
 | --- | --- | --- | --- | --- |
 | **10.** ¿Se registra la huella SHA-256 de los pesos? | No / completa en el repositorio / completa fuera de él | **Sí, fuera del repositorio** | Prueba que se usa el mismo archivo evaluado. No es un nombre, pero buscándola se puede llegar al modelo: dejarla en el repositorio contradiría la intención de `R-PRI-06` | `E3c` |
 | **11.** ¿El filtro cubre a empleados y firmantes? | Solo suscriptores / todos | **Sí, a todos** | También son datos personales. Las herramientas ya los protegen por nombre de campo, pero dejan pasar un nombre suelto o una dirección dentro de un texto libre | `E3b` |
 | **12.** ¿Guardia estricta o detector adicional? | Estricta / estricta y detector / solo detector | **Estricta desde el inicio;** el detector, apagado y evaluado después | En la guía, el detector no redujo las fugas: solo bajó los bloqueos de 12 a 9. **No es protección total:** se escaparon 2 de 24 textos | `E3b` |
 | **13.** ¿`auditar_proyecto` de solo lectura? | Solo lectura / esperar a `E5` | **Cerrada por el código:** existe desde `E2a` como `audit_project` y solo lee | En `E5`, los borradores serán **otra** herramienta, de nivel A2 y con aprobación de una persona. `audit_project` no cambia | `E5a` |
-| **14.** ¿Cuánto se guardan preguntas y sesiones? | Sin límite / 30 / 90 / 365 días | **90 días** por defecto; cada organización puede fijar entre 30 y 365. La persona puede borrar antes las suyas | Alcanza para revisar un caso sin acumular datos. El plazo es un criterio propuesto, no un número que fije la ley: el Decreto 1377 pide un tiempo «razonable y necesario» | `E3a` |
+| **14.** ¿Cuánto se guardan preguntas y sesiones? | Sin límite / 30 / 90 / 365 días | **90 días** por defecto; cada organización puede fijar entre 30 y 365. La persona puede borrar antes las suyas | Alcanza para revisar un caso sin acumular datos. El plazo es un criterio del producto, no un número que fije la ley: el Decreto 1377 pide un tiempo «razonable y necesario» | `E3a` |
 | **15a.** ¿Quién ve el asistente? | Algunos roles / los cuatro | **Los cuatro**, cada uno solo con lo que ya puede ver y lanzar | `gerencia`, por ejemplo, consulta cierres pero no lanza análisis. El asistente no puede dar más permisos que la aplicación | `E3a`, `E3b` |
 | **15b.** ¿Nube por organización o por pregunta? | Organización / pregunta / ambas | **Ambas:** la organización autoriza y la persona la elige en cada pregunta. Por defecto, local | Evita que autorizarla una vez mande todo afuera. El selector se construye solo si algún día se enciende | Posterior a `E3c` |
 | **15c.** ¿Cuánto dura una aprobación pendiente? | 1 h / 24 h / sin límite | **24 horas.** Después vence y no se ejecuta | Cubre un cambio de turno. También vence si cambian el modelo hidráulico o las reglas. En `E3` no hay nada que aprobar: se usa desde `E5` | `E3a`, `E5a` |
@@ -167,7 +168,7 @@ quien pregunta, y probarlo.
 
 ## Consecuencias
 
-- `E3a` y `E3b` pueden empezar cuando el dueño apruebe, sin comprar nada.
+- `E3a` y `E3b` pueden empezar sin comprar nada.
 - `E3c` necesita un presupuesto pequeño para la máquina alquilada.
 - Un segundo equipo trae más mantenimiento: actualizaciones, cortafuegos, clave y certificado.
 - Con un equipo solo de procesador se atiende una pregunta a la vez; las demás esperan en fila.
