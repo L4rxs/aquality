@@ -1,6 +1,6 @@
 # 0022 — Servidor MCP interno montado en la API (`/mcp/`)
 
-**Estado.** Aceptada (HorizonF18, `E2b`). *(El número `0021` está reservado en `PLAN_MAESTRO.md` para `E3p`, arquitectura de modelo y privacidad.)*
+**Estado.** Aceptada (HorizonF18, `E2b`).
 
 ## Contexto
 
