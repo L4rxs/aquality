@@ -30,6 +30,14 @@
             "title": "Affected Nodes",
             "type": "integer"
           },
+          "emptied_tanks": {
+            "description": "Tanques que se vacían por el cierre",
+            "items": {
+              "type": "string"
+            },
+            "title": "Emptied Tanks",
+            "type": "array"
+          },
           "isolation_mode": {
             "anyOf": [
               {
@@ -101,7 +109,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mayor caída en mca (negativa = la presión baja)",
+            "description": "Mayor caída en mca (negativa = la presión baja) entre los nodos que conservan una fuente; null = sin datos",
             "title": "Worst Change Mwc"
           },
           "worst_nodes": {
@@ -121,6 +129,7 @@
           "nodes_by_status",
           "unserved_demand_ls",
           "worst_change_mwc",
+          "emptied_tanks",
           "worst_nodes"
         ],
         "title": "AnalyzeShutdownSummary",
@@ -444,11 +453,24 @@
                 "type": "null"
               }
             ],
+            "description": "Presión mínima con el cierre en mca; null = sin datos, porque el nodo se queda sin fuente",
             "title": "Shutdown Min Pressure Mwc"
           },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "supply_loss_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hora de la simulación desde la que el nodo no tiene ninguna fuente (0 = desde el cierre); null = siempre tiene",
+            "title": "Supply Loss Hour"
           },
           "worst_change_mwc": {
             "anyOf": [
@@ -480,7 +502,8 @@
           "base_min_pressure_mwc",
           "shutdown_min_pressure_mwc",
           "worst_change_mwc",
-          "worst_hour"
+          "worst_hour",
+          "supply_loss_hour"
         ],
         "title": "ShutdownNodeItem",
         "type": "object"
@@ -678,5 +701,5 @@
   "read_only": true,
   "requires_approval": false,
   "scope": "herramientas:leer",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

@@ -147,8 +147,10 @@ c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/mvt_network_nodes/$TESELA?network=
 ok "tesela de una red que no es de la organización: 403"
 c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/mvt_network_nodes/2/4/0?org=$org_id")
 [[ "$c" == "422" ]] || falla "tesela fuera del mapa respondió $c (se esperaba 422)"
-"${CURL[@]}" -b "$JAR" -D - -o /dev/null "$BASE_URL/tiles/mvt_network_nodes/$TESELA?org=$org_id" \
-  | grep -qi '^cache-control:.*private' || falla "la tesela no trae Cache-Control: private"
+# En dos pasos: con una tubería, `grep -q` termina al encontrar la línea, curl falla al escribir y pipefail lo cuenta
+cabeceras=$("${CURL[@]}" -b "$JAR" -D - -o /dev/null "$BASE_URL/tiles/mvt_network_nodes/$TESELA?org=$org_id") \
+  || falla "tesela mvt_network_nodes/$TESELA no responde al pedir sus cabeceras"
+grep -qi '^cache-control:.*private' <<< "$cabeceras" || falla "la tesela no trae Cache-Control: private"
 ok "tesela fuera del mapa: 422; las teselas no se guardan en cachés compartidas"
 # Paso 0A de F27: teselas por red con la versión de su importación
 red_tesela=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/networks/" \

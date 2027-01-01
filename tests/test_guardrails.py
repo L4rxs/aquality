@@ -47,6 +47,21 @@ def test_importer_never_invents_a_link_measure(line, caught):
     assert bool(list(g.check_lines({"src/epanet/importer.py": line}))) is caught
 
 
+@pytest.mark.parametrize(
+    ("line", "caught"),
+    [
+        ('curl -s "$URL" | grep -q texto || exit 1', True),
+        ("  | grep -qi '^cache-control:.*private' || falla", True),
+        ('grep -q texto <<< "$salida"', False),
+        ("comando || grep -q texto archivo", False),
+        ("# con una tubería, curl | grep -q falla", False),
+        ('curl -s "$URL" | grep -c texto', False),
+    ],
+)
+def test_scripts_do_not_pipe_into_a_grep_that_stops_early(line, caught):
+    assert bool(list(g.check_lines({"scripts/x.sh": line}))) is caught
+
+
 def test_a_new_migration_does_not_reopen_revoked_permissions():
     code = 'op.execute("SELECT aq_otorgar_rls()")'
     assert list(g.check_lines({"alembic/versions/0021_x.py": code}))

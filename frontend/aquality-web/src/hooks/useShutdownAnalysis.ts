@@ -39,13 +39,18 @@ export type ShutdownNode = {
   id: string;
   node_type: string;
   status: ShutdownNodeStatus;
-  /** sin_servicio: "sin_fuente" (topology) or "presion_nula" (≤ 0 mca with the shutdown) */
-  status_reason: "sin_fuente" | "presion_nula" | null;
+  /**
+   * sin_servicio: "sin_fuente" (topology), "suministro_agotado" (the tank that was left empties) or
+   * "presion_nula" (≤ 0 mca with the shutdown)
+   */
+  status_reason: "sin_fuente" | "suministro_agotado" | "presion_nula" | null;
   min_base_pressure_mwc: number | null;
   /** null in the nodes without a source: without a source there is no pressure to show */
   min_shutdown_pressure_mwc: number | null;
   worst_delta_mwc: number | null;
   worst_hour_h: number | null;
+  /** Hour from which the node has no source (0 = from the start). Absent in old analyses. */
+  supply_loss_hour_h?: number | null;
   lon: number | null;
   lat: number | null;
 };
@@ -99,6 +104,10 @@ export type ShutdownResult = {
     maximum_drop_mwc: number | null;
     mean_drop_affected_mwc: number | null;
     nodes_with_drop: number;
+    /** Nodes that keep their service until a tank empties. Absent in old analyses. */
+    without_service_supply_depleted?: number;
+    first_supply_loss_hour_h?: number | null;
+    emptied_tanks?: Array<{ id: string; hour_h: number }>;
   };
   simulation: {
     engine: string;

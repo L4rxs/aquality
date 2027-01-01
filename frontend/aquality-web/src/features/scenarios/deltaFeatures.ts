@@ -33,7 +33,9 @@ export function deltaElement(r: ScenarioResultPoint): MapElement {
       current_pressure: r.pressure_mwc,
       // It is a simulated pressure, not the current one of the network
       pressure_label:
-        r.simulation_hour == null ? "Presión en el escenario" : `Presión en el escenario, hora ${r.simulation_hour}`,
+        r.pressure_delta_mwc == null && r.simulation_hour != null
+          ? `Sin suministro en el escenario desde la hora ${r.simulation_hour}`
+          : r.simulation_hour == null ? "Presión en el escenario" : `Presión en el escenario, hora ${r.simulation_hour}`,
     },
   };
 }

@@ -19,6 +19,7 @@ Version: 1.0.0
 
 import json
 import logging
+import math
 import os
 import shutil
 import tempfile
@@ -29,6 +30,7 @@ from sqlalchemy import text
 
 from api.core.database import task_session
 from api.services.regulatory import RegulatoryService
+from api.services.supply import service_loss, simulate_pressures
 
 logger = logging.getLogger(__name__)
 
@@ -124,17 +126,15 @@ def simulate_before_operating(
             )
 
             # ── Paso 3: Simular ambos modelos ────────────────────────────────
-            from wntr.sim import EpanetSimulator  # noqa: PLC0415
-
             wn_base = WaterNetworkModel(inp_base_path)
-            res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
+            base_pressures = simulate_pressures(wn_base, os.path.join(temp_dir, "base"))
 
             wn_mod_sim = WaterNetworkModel(temp_inp_path)
-            res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
+            mod_pressures = simulate_pressures(wn_mod_sim, os.path.join(temp_dir, "mod"))
 
             # ── Paso 4: Calcular deltas ──────────────────────────────────────
-            base_pressures = res_base.node["pressure"]
-            mod_pressures = res_mod.node["pressure"]
+            # Nodes that the manoeuvre leaves without any source: they have no pressure, so no delta either
+            without_supply = service_loss(base_pressures, mod_pressures)
 
             deltas: list[dict[str, Any]] = []
             num_timesteps = min(len(base_pressures), len(mod_pressures))
@@ -148,6 +148,8 @@ def simulate_before_operating(
                         pres_base = float(base_pressures.iloc[hour_idx][node_id])
                         pres_mod = float(mod_pressures.iloc[hour_idx][node_id])
                         delta = pres_mod - pres_base
+                        if math.isnan(delta):
+                            continue
                         deltas.append(
                             {
                                 "nodo_id": str(node_id),
@@ -160,9 +162,11 @@ def simulate_before_operating(
 
             # Impact statistics
             delta_values = [d["delta_mca"] for d in deltas]
-            delta_min = min(delta_values) if delta_values else 0
-            delta_max = max(delta_values) if delta_values else 0
-            affected_nodes = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCE_MWC})
+            delta_min = min(delta_values) if delta_values else None
+            delta_max = max(delta_values) if delta_values else None
+            affected_nodes = len(
+                {d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCE_MWC} | set(without_supply)
+            )
             regulatory = RegulatoryService(db)
             critical_drop = regulatory.critical_drop()
             risk_drop = regulatory.remote_control_risk_drop()
@@ -171,7 +175,7 @@ def simulate_before_operating(
                 if critical_drop["valor"] is not None
                 else []
             )
-            critical_node_count = len({d["nodo_id"] for d in critical_nodes})
+            critical_node_count = len({d["nodo_id"] for d in critical_nodes} | set(without_supply))
 
             # ── Paso 5: Evaluar riesgo ───────────────────────────────────────
             # Without a rule with a value the risk cannot be evaluated: the order is rejected (fails closed) instead of
@@ -179,6 +183,16 @@ def simulate_before_operating(
             if risk_drop["valor"] is None:
                 is_high_risk = True
                 reason = f"No se puede evaluar el riesgo: {risk_drop['nota']}"
+            elif without_supply:
+                # Leaving users without water is high risk with any threshold
+                is_high_risk = True
+                reason = (
+                    f"Rollback automático: {len(without_supply)} nodos se quedan sin suministro desde la hora "
+                    f"{min(without_supply.values()):g} de la simulación"
+                )
+            elif delta_min is None:
+                is_high_risk = True
+                reason = "No se puede evaluar el riesgo: la simulación no dio presiones (Sin datos)"
             else:
                 is_high_risk = delta_min <= -risk_drop["valor"]
                 reason = (
@@ -191,6 +205,7 @@ def simulate_before_operating(
                 "nodos_criticos": critical_node_count,
                 "delta_min_mca": delta_min,
                 "delta_max_mca": delta_max,
+                "nodos_sin_suministro": len(without_supply),
                 "riesgo_alto": is_high_risk,
                 "total_registros": len(deltas),
                 "top_criticos": sorted(critical_nodes, key=lambda x: x["delta_mca"])[:10],

@@ -207,11 +207,13 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
                 SELECT DISTINCT ON (node_id) *
                 FROM scenario_results
                 WHERE scenario_id = :id
-                ORDER BY node_id, pressure_delta_mwc ASC, simulation_hour ASC
+                -- An hour without any source has no pressure (NULL) and is worse than any drop
+                ORDER BY node_id, (pressure_delta_mwc IS NULL AND raised_alert) DESC, pressure_delta_mwc ASC,
+                         simulation_hour ASC
             ) r
             JOIN scenarios e ON e.id = r.scenario_id
             LEFT JOIN nodes n ON n.network_id = e.network_id AND n.id = r.node_id
-            ORDER BY r.pressure_delta_mwc ASC, r.node_id
+            ORDER BY (r.pressure_delta_mwc IS NULL AND r.raised_alert) DESC, r.pressure_delta_mwc ASC, r.node_id
             LIMIT 50
         """),
         {"id": scenario_id},
@@ -241,7 +243,7 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
             SELECT
                 COUNT(*) as total_nodes,
                 COUNT(*) FILTER (WHERE NOT critical AND min_delta >= 0 AND max_delta > 0) as improved_nodes,
-                COUNT(*) FILTER (WHERE NOT critical AND NOT (min_delta >= 0 AND max_delta > 0)) as mild_nodes,
+                COUNT(*) FILTER (WHERE NOT critical AND NOT COALESCE(min_delta >= 0 AND max_delta > 0, FALSE)) as mild_nodes,
                 -- Crítico = caída de CAIDA_CRITICA_OPERACION (audit_rules), marcada al simular
                 COUNT(*) FILTER (WHERE critical) as critical_nodes,
                 MIN(min_delta) as min_delta,

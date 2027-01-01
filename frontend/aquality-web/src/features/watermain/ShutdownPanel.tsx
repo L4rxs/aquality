@@ -88,6 +88,8 @@ export default function ShutdownPanel({
       n.status === "sin_servicio"
         ? n.status_reason === "presion_nula"
           ? "■ Sin servicio (presión ≤ 0 mca)"
+          : n.status_reason === "suministro_agotado" && n.supply_loss_hour_h != null
+          ? `■ Sin servicio desde la hora ${n.supply_loss_hour_h} de la simulación`
           : "■ Sin servicio (sin fuente)"
         : n.status === "bajo_minimo"
         ? "▲ Bajo el mínimo"

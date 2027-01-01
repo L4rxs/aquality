@@ -52,8 +52,9 @@ export type ScenarioPayload = {
 export type ScenarioResultPoint = {
   node_id: string;
   simulation_hour: number | null;
+  /** null = the node has no source at that hour: there is no pressure to show */
   pressure_mwc: number | null;
-  pressure_delta_mwc: number;
+  pressure_delta_mwc: number | null;
   lat: number | null;
   lon: number | null;
   node_type: string | null;
@@ -114,7 +115,7 @@ type ScenarioDto = {
     node_id: string;
     hour?: number | null;
     modified_pressure_mwc?: number | null;
-    pressure_delta_mwc: number;
+    pressure_delta_mwc: number | null;
     lat?: number | null;
     lon?: number | null;
     node_type?: string | null;

@@ -34,6 +34,11 @@ Files = dict[str, str]
 
 LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
     (
+        re.compile(r"^scripts/.*\.sh$"),
+        re.compile(r"^(?!\s*#)(?:.*[^|])?\|\s*grep\s+-\w*q"),
+        'con pipefail, `| grep -q` falla a veces aunque encuentre el texto: guarde la salida y use `grep -q … <<< "$salida"`',
+    ),
+    (
         re.compile(rf"^{FRONTEND}src/(?!lib/demo/).*(?<!\.test)\.tsx?$"),
         re.compile(r"\b\w*(?:networkId|redId|red_id)\)?\s*(?:\?\?|\|\|)\s*\d", re.IGNORECASE),
         "se supone una red cuando no hay ninguna: use useActiveNetworkId() y espere con `enabled`",

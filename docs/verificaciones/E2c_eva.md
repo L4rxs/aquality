@@ -102,15 +102,15 @@ No van en ninguna imagen ni en el frontend, que es lo que cubre `THIRD_PARTY_NOT
 
 1. **Corregido.** `suggest_field_visits` terminaba en un error interno si un nodo candidato no tenía nivel de confianza.
    Ahora devuelve `level: null` («Sin datos»); la herramienta pasa a la versión 1.1.0, con su prueba.
-2. **Pendiente, grave.** Al cerrar la única tubería que alimenta una red (`P-1` de El Mirador), `analyze_shutdown`
-   entrega presiones de unos −30 millones de mca (`worst_change_mwc = -30094314.58`) como si fueran un dato.
+2. **Corregido aparte** (`docs/verificaciones/E2c2_cierre_sin_suministro.md`)**, era grave.** Al cerrar la única tubería que alimenta una red (`P-1` de El Mirador), `analyze_shutdown`
+   entregaba presiones de unos −30 millones de mca (`worst_change_mwc = -30094314.58`) como si fueran un dato.
    La causa es que el tanque sostiene la red unas horas y luego se vacía: desde ahí EPANET da valores sin sentido. También
    pasa con copias de los modelos de San Carlos, Sahagún y Ciénaga de Oro, y la pantalla de cierres usa el mismo cálculo.
-3. **Pendiente.** El mismo cierre en Loma Alta no converge: la tarea falla y muestra un mensaje interno en inglés
+3. **Corregido aparte,** con el anterior. El mismo cierre en Loma Alta no converge: la tarea fallaba y mostraba un mensaje interno en inglés
    («The truth value of an empty array is ambiguous…»).
 
-Los dos pendientes tocan el cálculo del cierre y no son cambios pequeños. El banco **no** los usa como referencia: no hay
-muestras con esas tuberías, para no dar por buena una cifra absurda.
+El banco no usó esos cierres como referencia, para no dar por buena una cifra absurda. Las muestras no cambian: la hoja del
+ingeniero sigue siendo la misma.
 
 ## 6. Qué NO se probó y límites conocidos
 

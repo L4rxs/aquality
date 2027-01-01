@@ -10,6 +10,9 @@ import type maplibregl from "maplibre-gl";
 import { deltaElement, deltaFeatures } from "./deltaFeatures";
 import { useNetworkScenario } from "./useNetworkScenario";
 
+// Without any source there is no delta (null): it is drawn as the worst drop, in red and on top
+const DELTA: maplibregl.ExpressionSpecification = ["coalesce", ["get", "pressure_delta_mwc"], -1e6];
+
 // GIS controller component that injects the pressure delta layers — Phase 6 (R13, R23)
 export default function DeltaLayer() {
   const { activeScenarioResults: openResults, isDeltaActive } = useScenarioStore();
@@ -66,7 +69,7 @@ export default function DeltaLayer() {
           // 5-colour traffic light mapping for the deltas (R13)
           "circle-color": [
             "step",
-            ["get", "pressure_delta_mwc"],
+            DELTA,
             "#D50000",     // < -5 mca (critical degradation - red)
             -5, "#FF6D00", // -5 to -1 mca (mild degradation - orange)
             -1, "#9E9E9E", // -1 to +1 mca (neutral - grey)
@@ -86,7 +89,7 @@ export default function DeltaLayer() {
         type: "circle",
         source: "delta-nodos",
         // The worst drops are drawn on top
-        layout: { "circle-sort-key": ["*", -1, ["get", "pressure_delta_mwc"]] },
+        layout: { "circle-sort-key": ["*", -1, DELTA] },
         paint: {
           "circle-radius": [
             "interpolate",
@@ -97,7 +100,7 @@ export default function DeltaLayer() {
           ],
           "circle-color": [
             "step",
-            ["get", "pressure_delta_mwc"],
+            DELTA,
             "#D50000",
             -5, "#FF6D00",
             -1, "#9E9E9E",

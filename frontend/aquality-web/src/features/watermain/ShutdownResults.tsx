@@ -38,6 +38,17 @@ const ELEMENT_TYPE: Record<ClosedElement["type"], string> = {
   bomba: "Bomba",
 };
 
+/** Why a node has no service, in words. */
+export function withoutServiceReason(n: ShutdownNode): string {
+  if (n.status_reason === "presion_nula") return "Presión ≤ 0 mca con el cierre";
+  if (n.status_reason === "suministro_agotado") {
+    return n.supply_loss_hour_h == null
+      ? "Sin suministro durante el cierre"
+      : `Sin suministro desde la hora ${fmtNum(n.supply_loss_hour_h, 0)} de la simulación`;
+  }
+  return "Sin camino a ninguna fuente con el cierre";
+}
+
 /**
  * ■ alarm (without service) · ▲ warning (below the minimum, or already below it and worsening more
  * than the drop threshold) · the rest neutral (DESIGN.md).
@@ -48,7 +59,7 @@ function Status({ node }: { node: ShutdownNode }) {
     return (
       <span
         className="font-bold text-status-alarm"
-        title={node.status_reason === "presion_nula" ? "Presión ≤ 0 mca con el cierre" : "Sin camino a una fuente"}
+        title={withoutServiceReason(node)}
       >
         ■ {LABEL[status]}
       </span>
@@ -69,11 +80,7 @@ function Status({ node }: { node: ShutdownNode }) {
 
 /** Explanation of an affected row, in words. */
 function detail(n: ShutdownNode): string | null {
-  if (n.status === "sin_servicio") {
-    return n.status_reason === "presion_nula"
-      ? "Presión ≤ 0 mca con el cierre"
-      : "Sin camino a ninguna fuente con el cierre";
-  }
+  if (n.status === "sin_servicio") return withoutServiceReason(n);
   if (n.status === "empeora_bajo_minimo" && n.worst_delta_mwc != null) {
     return `Ya bajo la mínima antes del cierre; empeora ${fmtNum(-n.worst_delta_mwc, 1)} mca`;
   }
@@ -186,6 +193,20 @@ export default function ShutdownResults({
         )}
         {result.shutdown_zone?.criterion}
       </p>
+
+      {/* The tank that was left sustains the network for some hours and then empties */}
+      {!!summary.without_service_supply_depleted && summary.first_supply_loss_hour_h != null && (
+        <p className="rounded-lg border border-status-alarm/40 bg-status-alarm/10 p-2.5 text-fg" data-testid="cierre-agotamiento">
+          <span className="font-bold text-status-alarm">
+            ■ Sin suministro desde la hora {fmtNum(summary.first_supply_loss_hour_h, 0)} de la simulación.{" "}
+          </span>
+          {summary.emptied_tanks?.length
+            ? `Se vacía ${summary.emptied_tanks.map((t) => t.id).join(", ")}: `
+            : "Se pierde el camino a toda fuente: "}
+          {fmtInt(summary.without_service_supply_depleted)} nodos tienen agua hasta entonces y después no. La hora cuenta
+          desde el inicio del día simulado.
+        </p>
+      )}
 
       {/* Metrics */}
       <div className="grid grid-cols-3 gap-2">
