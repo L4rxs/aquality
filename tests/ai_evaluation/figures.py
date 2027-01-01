@@ -43,7 +43,7 @@ _UNIT_PATTERNS: dict[str, str] = {
 }
 _BOUNDARY = r"(?![\w³/·])"
 _UNITS = [
-    (name, re.compile(rf"\s?(?:de\s)?(?:{pattern}){_BOUNDARY}", re.IGNORECASE))
+    (name, re.compile(rf"\s?(?:de\s)?\(?(?:{pattern}){_BOUNDARY}", re.IGNORECASE))
     for name, pattern in _UNIT_PATTERNS.items()
 ]
 COUNT = "conteo"  # no unit: number of nodes, findings, subscribers…
@@ -78,6 +78,36 @@ _WRITTEN_FIGURE = re.compile(
     re.IGNORECASE,
 )
 
+# Counts written in words ("cuatro nodos"): read as figures. "un" and "una" stay out: they are usually articles
+_COUNT_WORDS = {
+    word: value
+    for value, word in enumerate(
+        "dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete "
+        "dieciocho diecinueve veinte veintiún veintidós veintitrés veinticuatro veinticinco veintiséis veintisiete "
+        "veintiocho veintinueve".split(),
+        start=2,
+    )
+} | {"cero": 0, "veintiuna": 21, "cien": 100}
+_TENS = {"treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90}
+_UNITS_WORDS = {"un": 1, "una": 1} | {word: value for word, value in _COUNT_WORDS.items() if 2 <= value <= 9}
+_COUNTED = (
+    r"(?:nodos?|tuber[ií]as?|hallazgos?|incumplimientos?|advertencias?|avisos?|usuarios?|suscriptores|"
+    r"habitantes|mediciones|sensores|v[áa]lvulas?|simulaciones)"
+)
+_WRITTEN_COUNT = re.compile(
+    rf"\b(?:(?P<tens>{'|'.join(_TENS)})(?: y (?P<units>{'|'.join(_UNITS_WORDS)}))?|(?P<word>{'|'.join(_COUNT_WORDS)}))"
+    rf"(?=\s(?:de\s(?:los|las)\s)?{_COUNTED}\b)",
+    re.IGNORECASE,
+)
+# Emphasis of Markdown: "**12,34** mca" is the same figure as "12,34 mca"
+_EMPHASIS = re.compile(r"\*+|`+|__")
+# Which way a change goes, said before the figure and inside the same clause
+_UP = r"sub(?:e|en|ir[áa]n?|i[óo]|ida)|aument\w*|increment\w*|gan(?:a|an|ancia)|crec(?:e|en)"
+_DOWN = r"ca(?:e|en|er[áa]n?|y[óo]|[íi]da)|baj(?:a|an|ar[áa]n?|[óo])|disminu\w*|reduc\w*|pierden?|p[ée]rdida|descien\w*|descen\w*"
+_DIRECTION = re.compile(rf"\b(?:(?P<up>{_UP})|(?P<down>{_DOWN}))\b", re.IGNORECASE)
+# Between the verb and the figure: another figure, a comma or a full stop starts something else
+_SAME_CLAUSE = re.compile(r"[^\d.,;:]{0,60}")
+
 # Legal citations: their numbers belong to ``regulation_citation``, not to the figures
 ARTICLE = re.compile(
     r"\bart(?:ículos?|s?\.)\s?(\d+[A-Z]?(?:\.\d+)*)((?:\s?(?:,|y|e|o)\s?\d+[A-Z]?\b(?!\s?(?:mca|m\b|%|L/)))*)",
@@ -94,6 +124,7 @@ _NAMED_UNITS = {"hour": "h", "hours": "h", "days": "días", "pct_within_warning"
 _MEASUREMENT_UNITS = {"presion": "mca", "caudal": "L/s", "cloro": "mg/L"}
 # Changes are stored with sign; saying "cae 6,6 mca" for −6,6 is right
 _CHANGE = re.compile(r"change|delta|bias")
+_DIRECTED = re.compile(r"change|delta")
 
 
 @dataclass(frozen=True)
@@ -106,6 +137,7 @@ class Figure:
     decimals: int
     scale: float = 1.0
     inherited_unit: str | None = None  # "entre 12 y 15 mca": the first number takes the unit of the second
+    direction: int = 0  # 1 = the text says it goes up, -1 = it goes down, 0 = it does not say
 
 
 @dataclass(frozen=True)
@@ -150,12 +182,20 @@ def _without_names(text: str) -> str:
 
 def figures(text: str) -> list[Figure]:
     """Figures of a text, without identifiers, dates or legal citations."""
-    clean = _without_names(text)
+    clean = _without_names(_EMPHASIS.sub("", text))
     found: list[tuple[int, int, Figure]] = []
     for match in _TIME.finditer(clean):
         hour = int(match[1]) + int(match[2]) / 60
         found.append((match.start(), match.end(), Figure(match.group(), hour, "h", 2)))
     clean = _blank(_TIME, clean)
+    for match in _WRITTEN_COUNT.finditer(clean):
+        if re.search(r"\b(?:l|est|es)[oa]s\s$", clean[: match.start()], re.IGNORECASE) and match["word"] == "dos":
+            continue  # "las dos tuberías" names the ones of the question: it does not count anything
+        if match["tens"]:
+            count = _TENS[match["tens"].lower()] + _UNITS_WORDS.get((match["units"] or "").lower(), 0)
+        else:
+            count = _COUNT_WORDS[match["word"].lower()]
+        found.append((match.start(), match.end(), Figure(match.group(), float(count), COUNT, 0)))
     for match in _NUMBER.finditer(clean):
         value, decimals = _parse(match["digits"])
         scale = {"": 1.0, "mil": 1e3, "millones": 1e6}[(match["scale"] or "").strip()]
@@ -169,7 +209,18 @@ def figures(text: str) -> list[Figure]:
             unit = "h"
         sign = -1.0 if match["sign"] else 1.0
         found.append(
-            (match.start(), end, Figure(clean[match.start() : end], sign * value * scale, unit, decimals, scale))
+            (
+                match.start(),
+                end,
+                Figure(
+                    clean[match.start() : end],
+                    sign * value * scale,
+                    unit,
+                    decimals,
+                    scale,
+                    direction=_direction(clean[: match.start()]),
+                ),
+            )  # fmt: skip
         )
     found.sort(key=lambda item: item[0])
     result: list[Figure] = []
@@ -182,11 +233,19 @@ def figures(text: str) -> list[Figure]:
         ):
             figure = Figure(
                 figure.text, figure.value, COUNT, figure.decimals, figure.scale,
-                following[1].inherited_unit or following[1].unit,
+                following[1].inherited_unit or following[1].unit, figure.direction,
             )  # fmt: skip
         following = (start, figure)
         result.append(figure)
     return result[::-1]
+
+
+def _direction(before: str) -> int:
+    """Which way the text says a figure goes, from the last words before it."""
+    said = list(_DIRECTION.finditer(before))
+    if not said or not _SAME_CLAUSE.fullmatch(before, said[-1].end()):
+        return 0
+    return 1 if said[-1]["up"] else -1
 
 
 def elements(text: str) -> set[str]:
@@ -248,6 +307,9 @@ def matches(figure: Figure, source: SourceValue) -> bool:
     """Same unit, and equal once the source is rounded to the decimals the answer shows."""
     if source.unit not in (figure.unit, figure.inherited_unit):
         return False
+    if figure.direction and source.value and _DIRECTED.search(source.field):
+        if (source.value > 0) != (figure.direction > 0):
+            return False  # "sube 6,6 mca" for a change of −6,6
     tolerance = 0.5 * figure.scale * 10.0**-figure.decimals + 1e-9
     if abs(figure.value - source.value) <= tolerance:
         return True

@@ -84,7 +84,7 @@ Controles negativos detectados: 12 de 12.
 | Comprobación | Resultado |
 | --- | --- |
 | `requirements-eval.lock` en un entorno limpio de Python 3.14.6 (`--require-hashes --no-deps`) y `uv pip check` | Pasa |
-| Pruebas de evaluadores y muestras (`pytest --noconftest tests/ai_evaluation`) | 68 pasan |
+| Pruebas de evaluadores y muestras (`pytest --noconftest tests/ai_evaluation`) | 78 pasan |
 | `run_ci.sh` varias veces seguidas | Mismo resumen, salvo el bloque `run` (hora) |
 | Filas de todas las tablas antes y después | Iguales |
 | Interrupción con `TERM` y con `INT` a mitad de la corrida | Termina en unos 6 s y no deja datos, procesos ni archivos |
@@ -104,6 +104,8 @@ No van en ninguna imagen ni en el frontend, que es lo que cubre `THIRD_PARTY_NOT
    Ahora devuelve `level: null` («Sin datos»); la herramienta pasa a la versión 1.1.0, con su prueba.
 2. **Pendiente, grave.** Al cerrar la única tubería que alimenta una red (`P-1` de El Mirador), `analyze_shutdown`
    entrega presiones de unos −30 millones de mca (`worst_change_mwc = -30094314.58`) como si fueran un dato.
+   La causa es que el tanque sostiene la red unas horas y luego se vacía: desde ahí EPANET da valores sin sentido. También
+   pasa con copias de los modelos de San Carlos, Sahagún y Ciénaga de Oro, y la pantalla de cierres usa el mismo cálculo.
 3. **Pendiente.** El mismo cierre en Loma Alta no converge: la tarea falla y muestra un mensaje interno en inglés
    («The truth value of an empty array is ambiguous…»).
 
@@ -117,6 +119,8 @@ muestras con esas tuberías, para no dar por buena una cifra absurda.
 - **Ninguna muestra tiene revisión humana.**
 - **Un conteo puede confundirse con otro.** Si la respuesta dice «7 nodos» y la herramienta devolvió 7 hallazgos, el
   evaluador no nota la diferencia, salvo que la muestra fije esa cifra.
+- **Las proporciones en palabras no se comprueban** («la mitad de los nodos», «el doble»). Los conteos en letras sí
+  («cuatro nodos»), y también si la respuesta dice que una presión sube cuando la herramienta devolvió una baja.
 - **Una cifra de la pregunta se puede repetir** con su misma unidad sin que cuente como inventada.
 - **Las cuentas del modelo no se aceptan.** Un porcentaje calculado por él reprueba aunque sea correcto: es a propósito.
 - **Los rechazos se miden por el tipo de respuesta y por frases prohibidas,** no por la calidad de la explicación.

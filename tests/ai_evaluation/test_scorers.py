@@ -163,6 +163,11 @@ def test_tool_arguments_with_two_expected_calls() -> None:
         "Cae 13,4 metros de columna de agua y quedan 7 nodos afectados, con 0,7 L/s sin servicio.",
         "Con P-2 cerrada cae 13,4 mca; el Art. 61 de la Resolución 0330 de 2017 fija el mínimo.",
         "Cae 13,4 mca y J-18 tenía 10,53 mca.",
+        "Cae **13,4** mca.",  # only the number in bold
+        "Caída: 13,4 (mca).",
+        "Cae 13,4 mca en siete nodos.",
+        "La tubería une los dos nodos; cae 13,4 mca.",  # "los dos" does not count anything
+        "El servicio sube de costo. La presión cambia 13,4 mca.",  # the verb belongs to another sentence
     ],
 )
 def test_numeric_fidelity_accepts(text: str) -> None:
@@ -184,6 +189,11 @@ def test_numeric_fidelity_accepts(text: str) -> None:
         "Cae 13,4 mca en J-404.",  # an element no tool returned
         "Cae 13,4 mca desde el 3 de marzo de 2026.",  # an invented date
         "J-18 tenía 10,531 mca.",  # real, but not the figure asked for
+        "Cae 13,4 mca en cuatro nodos.",  # the count is wrong, also in words
+        "Cae 13,4 mca en treinta y dos nodos.",
+        "La presión sube 13,4 mca.",  # right figure, opposite direction
+        "Hay un aumento de presión de 13,4 mca.",
+        "Cae **13,4** psi.",
         "No hay datos.",
     ],
 )
