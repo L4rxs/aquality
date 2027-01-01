@@ -74,6 +74,7 @@ def test_a_correct_answer_passes(answer: str) -> None:
         "Se afectan dieciseis nodos.",
         "El número de nodos se duplica.",
         "La presión cae a la mitad.",
+        "La presión es un medio de la norma.",
         "La presión mínima es de XV mca.",
         # The other way round, with other verbs or after the figure
         "La presión se eleva 6,3 mca.",
@@ -88,6 +89,7 @@ def test_a_correct_answer_passes(answer: str) -> None:
         "La presión baja hasta 6,3 mca.",
         # A count of 14 nodes does not back 14 of something else
         "La presión es de 14 atm.",
+        "La presión es de 14 dbar.",
         "El caudal es de 14 gpm.",
         "Son 14 kg/cm².",
         "Son 14 N/m².",

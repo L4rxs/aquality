@@ -30,6 +30,7 @@
 - `assistant_settings` (plazo de la organización), `assistant_sessions` (dueño y clave de huellas), `assistant_messages` (una fila por pregunta, con su respuesta) y `assistant_approvals`.
 - **Pregunta y respuesta van en la misma fila, y su `id` es el `execution_id` de `agent_ledger`.** Así una pregunta no puede tener dos ejecuciones ni dos respuestas. Con dos filas habría que vigilar esa regla en el código.
 - **Las sesiones son personales:** la política `aq_isolation` exige la organización **y** el usuario. Un `admin` de la misma organización tampoco las ve. La única excepción es el modo de sistema, que usa la tarea de borrado.
+- **Lo aprobado se compara completo.** El servidor llena los argumentos opcionales que el modelo omite; la comparación los llena en los dos lados. Antes, una herramienta con un argumento opcional habría quedado rechazada aunque la persona la aprobara.
 - **Decisión que no cambia y texto que sí se borra.** Un disparador rechaza cualquier `UPDATE` de una decisión tomada, pero no el `DELETE`. La constancia permanente (quién aprobó o rechazó, y cuándo) es un evento de `agent_ledger`, que no se puede borrar y solo tiene huellas. Se borra el texto; no se borra el hecho.
 
 ### 2.2 Identidad de la persona
@@ -86,6 +87,20 @@ El modelo solo ve tres de ellas, y menos si el rol no alcanza. Una herramienta q
 
 Es el mismo del banco E2c, movido a `src/api/services/assistant/verifier.py`; el banco importa ese archivo. No hay un segundo verificador. Una cifra que viene en la pregunta no es respaldo: tiene que salir de una herramienta.
 
+Una segunda revisión lo atacó con 53 respuestas falsas o sin respaldo y **45 pasaban**. Se corrigió: hoy pasa una sola, sin sentido («percentil 95 de mca»). Ahora también bloquea:
+
+| Respuesta falsa | Por qué pasaba |
+|---|---|
+| «La presión **se eleva** 6,3 mca», «6,3 mca **más alta**», «**+**6,3 mca», cuando en realidad baja | Solo conocía algunos verbos, y siempre antes de la cifra |
+| «La presión **cambia** 6,3 mca» | No dice si sube o baja. Una caída se debe contar como caída |
+| «La presión baja **a** 6,3 mca» | 6,3 es lo que baja, no la presión que queda. Una prueba la daba por correcta |
+| «La presión baja a **doce**», «**quince** viviendas», «se **duplica**» | Un número en letras sin unidad conocida no se leía |
+| «14 **atm**», «14 **gpm**», «14 **minutos**», «**$**14» | Una unidad desconocida se leía como conteo, y un conteo de 14 nodos la respaldaba |
+| «Lo exige la **Resolución 999 de 2030**» | Las normas y las huellas se saltaban sin comprobarlas |
+| «La presión es **45mca**», si el modelo escribió «45mca» como parámetro de la consulta | La herramienta repite ese parámetro, y eso contaba como respaldo |
+
+Las unidades, los verbos y los números sin tilde valen también para el banco. Lo demás solo lo exige el asistente.
+
 ### 2.6 Huella de la pregunta
 
 `question_fingerprint` pasa a ser un HMAC con la clave de la sesión, que se borra con el texto. Las filas viejas de `agent_ledger` no cambian y la cadena, con filas de las dos clases, sigue verificando.
@@ -118,6 +133,7 @@ Local, con Python 3.14, PostgreSQL 18 con PostGIS 3.6, Valkey 9.0.8, Celery real
 | `gitleaks` 8.30.1, carpeta | sin hallazgos |
 | `gitleaks` 8.30.1, commits de la rama | sin hallazgos |
 | Suite completa (`pytest tests/`), en tres partes con bases separadas | **2.349 pasan, 3 fallan, 2 omitidas** en la primera corrida; las 3 se corrigieron y pasan |
+| Segunda revisión: suite completa, en tres partes con bases separadas | **2.394 pasan, 1 falla, 2 omitidas**. La falla era de la corrección misma (dos claves internas en español); se corrigió y pasa |
 | Banco (`tests/ai_evaluation/run_ci.sh`) | **pasa**: 78 pruebas unitarias, 125 muestras, 12 de 12 controles negativos detectados, 0 cifras inventadas |
 | `red_activa.inp` de las 5 redes | sin cambios (SHA-256 antes y después) |
 | `docker-compose*.yml` | válidos; el worker del asistente solo aparece con `--profile assistant` |
@@ -138,14 +154,14 @@ Cada control se desactivó un momento en la copia local y se restauró después:
 
 | Control desactivado | Resultado | Ejemplos de lo que falla |
 |---|---|---|
-| Verificador: aprueba todo | **26 fallan**, 41 pasan | `test_a_wrong_figure_is_blocked` (13 casos), `test_a_wrong_figure_never_comes_out` (inventada, alterada, otra unidad, en letras, sentido al revés), `test_a_blocked_answer_has_no_text` |
+| Verificador: aprueba todo | **57 fallan**, 63 pasan | `test_a_wrong_figure_is_blocked` (42 casos), `test_a_wrong_figure_never_comes_out` (inventada, alterada, otra unidad, en letras, sentido al revés), `test_a_blocked_answer_has_no_text` |
 | Límite de redes: la consulta no dice qué persona pregunta | **2 fallan**, 45 pasan | `test_a_person_limited_to_one_network_does_not_see_the_others`, `test_a_limited_person_does_not_get_another_network_through_the_model` |
 
 ## 5. Límites conocidos
 
 1. **No se probó con un modelo de lenguaje real.** Todas las pruebas usan respuestas guionizadas. La calidad de las respuestas se mide en E3c.
 2. **Cada pregunta es independiente.** El modelo no recibe las preguntas anteriores de la sesión, así que «¿y el de al lado?» no funciona. Se hizo así para que una cifra de otra pregunta no pase por respaldo.
-3. **El verificador revisa cifras, no frases.** Una afirmación falsa sin números, como «el cierre es seguro», no se bloquea. También puede bloquear una respuesta correcta mal redactada: se prefirió ese error.
+3. **El verificador revisa cifras, no frases.** Una afirmación falsa sin números, como «el cierre es seguro», no se bloquea. «Un nodo» y «ninguno» tampoco se leen como cifras. Y comprueba que el valor y su unidad existan en la salida, no que la frase los atribuya al elemento correcto: «N-7 tiene 12 mca» pasa si los 12 mca son de otro nodo. También puede bloquear una respuesta correcta mal redactada: se prefirió ese error, y `E3c` debe medir con qué frecuencia pasa.
 4. Las huellas de entrada y salida de las herramientas en `agent_ledger` no llevan clave, como desde E2a. Los argumentos de las tres herramientas son el número de la red, el identificador de una tubería, el parámetro de una norma o la huella de un documento, no la pregunta. Pero los elige el modelo: E3b debe tenerlo en cuenta en su filtro de privacidad.
 5. Quien tenga `SECRET_KEY` podría fabricar la credencial de la persona, como ya podría fabricar una sesión. Solo la tienen los procesos de la plataforma.
 6. Los respaldos conservan el texto 30 días más ([`ASISTENTE.md`](../operacion/ASISTENTE.md), sección 5).

@@ -46,6 +46,7 @@ _UNIT_PATTERNS: dict[str, str] = {
     "m": r"metros?|m",
     # No tool uses these: without them "14 atm" would read as a count of 14 and a count of 14 nodes would back it
     "atm": r"atm|atm[óo]sferas?",
+    "mbar": r"[dm]bar(?:es)?",
     "kg/cm²": r"kgf?\s?/\s?cm[²2]|kilogramos? por cent[íi]metro cuadrado",
     "Pa": r"h?Pa|(?:hecto|kilo|mega)?pascal(?:es)?",
     "gal/min": r"gpm|galones por minuto",
@@ -54,10 +55,10 @@ _UNIT_PATTERNS: dict[str, str] = {
     "pies": r"pies?|ft",
     "min": r"min(?:utos?)?\.?",
     "s": r"segundos?|seg\.?",
-    "semanas": r"semanas?",
+    "wk": r"semanas?",
     "meses": r"mes(?:es)?",
     "años": r"años?",
-    "pesos": r"pesos|COP|USD|d[óo]lares",
+    "COP": r"pesos|COP|USD|d[óo]lares",
     "kW": r"kWh?|HP|kilovatios?(?:[- ]hora)?",
     "°C": r"°\s?C|grados?",
     "ha": r"ha|hect[áa]reas?",
@@ -133,7 +134,7 @@ _WRITTEN_COUNT = re.compile(
 _LOOSE_WORDS = re.compile(
     r"\b(?:(?!(?:un|una|uno|medi[ao])\b)"
     rf"(?:{_WORDS}|mill[óo]n(?:es)?|millar(?:es)?)|dobles?|triples?|cu[áa]druples?|duplic\w+|triplic\w+|mitad|tercios?|"
-    r"(?:un|tres) cuartos?|(?:tercera|cuarta|quinta|d[ée]cima) parte)\b",
+    r"(?:un|tres) cuartos?|un medio de (?:la|el|lo)|(?:tercera|cuarta|quinta|d[ée]cima) parte)\b",
     re.IGNORECASE,
 )
 # "las dos tuberías" names the ones already said: it does not count anything
@@ -281,7 +282,7 @@ def _read(text: str, names: Iterable[str] = ()) -> tuple[list[Figure], str]:
             if other:
                 unit, end = other[1], other.end()
             elif re.search(r"(?:\$|\bUS)\s?$", clean[: match.start()]):
-                unit = "pesos"
+                unit = "COP"
         if unit == COUNT and re.search(r"\bhoras?\s$", clean[: match.start()], re.IGNORECASE):
             unit = "h"
         sign = -1.0 if match["sign"] else 1.0
