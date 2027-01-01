@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 # =============================================================================
 # Genera los archivos de bloqueo de Python (F26): versiones exactas y huellas
-# SHA-256 de todas las dependencias, directas y transitivas. Un bloqueo por imagen:
+# SHA-256 de todas las dependencias, directas y transitivas. Un bloqueo por imagen,
+# más el de CI y el del banco de evaluación:
 #
 #   requirements-api.lock        imagen `api` (API, workers, init, beat, flower)
 #                                = requirements-core.txt + requirements-sim.txt
@@ -10,12 +11,15 @@
 #                                (PyTorch CPU); las versiones compartidas son las
 #                                mismas que en requirements-api.lock
 #   requirements-dev.lock        CI y desarrollo = todo + requirements-dev.txt
+#   requirements-eval.lock       banco de evaluación de IA (E2c), en su propio entorno
+#                                virtual: sin `-c`, no comparte versiones con los demás
+#                                ni va en ninguna imagen
 #
 # Los rangos solo viven en los requirements-*.txt (archivos de origen). Para
 # subir una versión: cambiar el rango, correr este script y revisar el diff.
 # Las imágenes instalan con `pip install --require-hashes` (Dockerfile.prod).
 #
-# Uso: scripts/bloquear_dependencias.sh            # regenera los tres
+# Uso: scripts/bloquear_dependencias.sh            # regenera los cuatro
 #      scripts/bloquear_dependencias.sh --upgrade  # además sube a lo último del rango
 # Requiere uv (https://docs.astral.sh/uv/).
 # =============================================================================
@@ -45,3 +49,5 @@ compilar requirements-worker-ml.lock --extra-index-url "$TORCH_INDEX_URL" --inde
   -c requirements-api.lock requirements-core.txt requirements-sim.txt requirements-ml.txt
 compilar requirements-dev.lock --extra-index-url "$TORCH_INDEX_URL" --index-strategy unsafe-best-match \
   -c requirements-worker-ml.lock requirements-core.txt requirements-sim.txt requirements-ml.txt requirements-dev.txt
+# Aislado a propósito: ni restringe a los otros tres ni ellos a él.
+compilar requirements-eval.lock requirements-eval.txt

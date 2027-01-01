@@ -12,7 +12,7 @@ from api.services.tools.base import PG_INT4_MAX, ToolDefinition, ToolError, Tool
 from api.services.tools.provenance import SQL_ENGINE_VERSION, build_provenance, network_provenance_info
 
 TOOL_NAME = "suggest_field_visits"
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 
 
 class SuggestFieldVisitsInput(ToolInput):
@@ -37,7 +37,8 @@ class VisitSuggestionItem(BaseModel):
 
     node_id: str
     score: float
-    level: int | str
+    # None: "Sin datos" (the network has no confidence levels yet, e.g. a node that only comes from a shutdown)
+    level: int | str | None
     reasons: list[VisitReasonItem]
 
 

@@ -202,6 +202,9 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Level"
@@ -281,5 +284,5 @@
   "read_only": true,
   "requires_approval": false,
   "scope": "herramientas:leer",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

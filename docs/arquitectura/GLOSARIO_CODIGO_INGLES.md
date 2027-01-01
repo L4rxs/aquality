@@ -12,6 +12,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | abrir | open |
 | absoluta | absolute |
 | absoluto | absolute |
+| abstencion | abstention |
 | acceso | access |
 | accion | action |
 | acepta | accepts |
@@ -103,6 +104,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | bajando | downloading |
 | bajo | low |
 | balance_hidrico | water balance |
+| banco_evaluacion | evaluation_bank |
 | banda | band |
 | barra | bar |
 | barrio | neighborhood |
@@ -354,6 +356,8 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | evaluada | evaluated |
 | evaluadas | evaluated |
 | evaluado | evaluated |
+| evaluador | scorer |
+| evaluadores | scorers |
 | evaluados | evaluated |
 | evento | event |
 | evidencia | evidence |
@@ -369,6 +373,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | factura | invoice |
 | facturacion | billing |
 | facturado | billed |
+| falla_sembrada | fault |
 | fallar | fail |
 | fallida | failed |
 | fallido | failed |
@@ -384,6 +389,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | festivos | holidays |
 | ficha | card |
 | ficticio | fake |
+| fidelidad | fidelity |
 | fijar | set |
 | fila | row |
 | filtrados | filtered |
@@ -432,6 +438,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | historial | history |
 | historicas | past |
 | historico | history |
+| hoja_revision | review_sheet |
 | holgura | slack |
 | hora | hour |
 | horario | schedule |
@@ -470,6 +477,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | interventor | supervisor |
 | invalidar | invalidate |
 | inverso | inverse |
+| inyeccion | injection |
 | justificacion | justification |
 | justificada | justified |
 | lado | side |
@@ -559,6 +567,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | muchas | many |
 | muchos | many |
 | muestra | sample |
+| muestras | samples |
 | nada | nothing |
 | navegacion | navigation |
 | navegando | navigating |
@@ -791,6 +800,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | servicio | service |
 | sesgo | bias |
 | sesion | session |
+| seudonimizacion | pseudonymization |
 | severidad | severity |
 | siete | seven |
 | significa | means |
@@ -864,6 +874,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | ultima | last |
 | ultimo | last |
 | umbral | threshold |
+| umbrales | thresholds |
 | unidad | unit |
 | uniones | junctions |
 | usar | use |

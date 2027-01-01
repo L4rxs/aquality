@@ -1,0 +1,17 @@
+# =============================================================================
+# Aquality — Banco de evaluación de IA (EVA, E2c). No va en ninguna imagen.
+# =============================================================================
+# ARCHIVO DE ORIGEN (F26): las versiones exactas con huellas están en
+# requirements-eval.lock. Es un entorno APARTE: no comparte versiones con
+# requirements-api.lock ni con requirements-dev.lock (se bloquea sin `-c`),
+# porque el arnés exige una versión de `openai` que el producto no usa.
+#
+# El banco habla con las herramientas solo por HTTP (`/mcp/`): aquí no se
+# instala nada del producto y sus módulos no importan `api.*` ni `core.*`.
+# =============================================================================
+inspect-ai==0.3.297
+openai==3.68.0
+# Cliente MCP con el que el banco llama las herramientas reales
+mcp==2.3.0
+# Pruebas de los evaluadores (tests/ai_evaluation/test_scorers.py)
+pytest>=9.2.0,<10

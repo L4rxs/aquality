@@ -1,5 +1,6 @@
 # Entorno virtual
 venv/
+.venv-eval/
 env/
 
 # Variables sensibles
@@ -20,6 +21,8 @@ backups/
 logs/
 tmp/
 output/
+# Registros del banco de evaluación: guardan conversaciones y el nombre del modelo
+*.eval
 *.log
 *.bin
 *.rpt

@@ -761,3 +761,43 @@ def test_ab_isolation_across_all_twelve_tools():
             _cleanup_org(db, org_a)
             _cleanup_org(db, org_b)
             db.commit()
+
+
+def test_suggest_field_visits_without_confidence_levels():
+    """E2c: a node that only comes from a shutdown has no level; it used to end in an internal error."""
+    suffix = f"nv_{uuid.uuid4().hex[:6]}"
+    with owner_session() as db:
+        org_id, user_id = _seed_org_and_user(db, suffix)
+        net_id = db.execute(
+            text(
+                "INSERT INTO networks (code, name, is_active, is_demo, organization_id) "
+                "VALUES (:c, :c, true, false, :o) RETURNING id"
+            ),
+            {"c": f"e2c_{suffix}", "o": org_id},
+        ).scalar_one()
+        db.execute(
+            text(
+                "INSERT INTO nodes (network_id, id, type, elevation, is_active) VALUES (:r, 'J-1', 'junction', 10, true)"
+            ),
+            {"r": net_id},
+        )
+        result = {"estado": "completado", "tuberia_id": "P-1", "nodos": [{"id": "J-1", "estado": "sin_servicio"}]}
+        db.execute(
+            text(
+                "INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, result, organization_id) "
+                "VALUES (:t, 'cierre', :r, :r, 'COMPLETED', CAST(:j AS jsonb), :o)"
+            ),
+            {"t": str(uuid.uuid4()), "r": net_id, "j": json.dumps(result), "o": org_id},
+        )
+    try:
+        output = registry.invoke(
+            "suggest_field_visits",
+            {"network_id": net_id},
+            organization_id=org_id,
+            granted_scopes=READ_ONLY_SCOPES,
+            user_id=user_id,
+        )
+        assert [(s.node_id, s.level) for s in output.suggestions] == [("J-1", None)]
+    finally:
+        with owner_session() as db:
+            _cleanup_org(db, org_id)

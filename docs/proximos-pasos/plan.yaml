@@ -517,7 +517,7 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []
-    estado: "en curso"
+    estado: "hecha"
     pr: 43
     r_ids: ["R-ETA-02", "R-ARQ-02", "R-EST-03.09", "R-PRI-03", "R-PRI-06"]
     g_ids:
@@ -532,14 +532,14 @@ fases:
       - "make lint-backend && make test-frontend && make compose-config && frontend/aquality-web/e2e/contenedor.sh verdes en nube"
 
   - id: "E2c"
-    nombre: "Banco de evaluación (EVA) en bloqueo aislado (requirements-eval.lock), >= 100 muestras y banco-eva"
+    nombre: "Banco de evaluación (EVA) en bloqueo aislado (requirements-eval.lock), >= 100 muestras y ai-evaluation"
     etapa: "E2"
     depends_on: ["E2b"]
     bloqueada_por: ["revision_ingeniero_100_muestras"]
     confirmaciones_previas: ["G-HAL-04#9"]
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: 44
     r_ids: ["R-ETA-02", "R-ARQ-02", "R-AUT-03", "R-CON-02", "R-PRI-04", "R-PRI-05", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-EVA-01..16"
@@ -548,8 +548,8 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
     hecho_cuando:
       - "requirements-eval.lock instala con --require-hashes --no-deps y uv pip check pasa en Python 3.14"
-      - "pytest tests/evaluacion_ia/test_scorers.py dentro del venv EVA valida control negativo y >= 100 muestras"
-      - "tests/evaluacion_ia/correr_ci.sh (modo mockllm vía MCP) logra 100 % fidelidad y rechazo negativo sin salida a Internet"
+      - "pytest --noconftest tests/ai_evaluation dentro del venv EVA valida control negativo y >= 100 muestras"
+      - "tests/ai_evaluation/run_ci.sh (modo mockllm vía MCP) logra 100 % fidelidad y rechazo negativo sin salida a Internet"
       - "ruff check . && gitleaks dir . --redact --no-banner limpios en nube"
 
   - id: "E3p"
@@ -629,7 +629,7 @@ fases:
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
     hecho_cuando:
       - "make compose-config && APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_mod_aislamiento.py -q pasa"
-      - "MODO_EVALUACION=local RED_CORTADA=1 tests/evaluacion_ia/correr_ci.sh obtiene 100 % fidelidad y rechazo negativos en hardware R-DEC-03"
+      - "MODO_EVALUACION=local RED_CORTADA=1 tests/ai_evaluation/run_ci.sh obtiene 100 % fidelidad y rechazo negativos en hardware R-DEC-03"
       - "umbrales.json actualizado con cifras medidas, informe M5 publicado y ruff/mypy/gitleaks limpios"
 
   - id: "E4p"
@@ -732,7 +732,7 @@ fases:
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_ordenes.py tests/test_f13_organizations.py -q pasa"
       - "alembic downgrade 0014_gestion_usuarios && upgrade head && python -m scripts.compare_schemas --url-admin $DATABASE_URL pasa hasta 0036"
-      - "frontend lint/build/test, e2e/contenedor.sh y tests/evaluacion_ia/correr_ci.sh (A2) verdes en nube"
+      - "frontend lint/build/test, e2e/contenedor.sh y tests/ai_evaluation/run_ci.sh (A2) verdes en nube"
       - "Revisión de >= 10 borradores por el ingeniero del piloto registrada en informe e5-borradores"
 
   - id: "E6p"
