@@ -1,6 +1,6 @@
 # Verificación E3a2 — Cifras en su contexto: el modelo señala datos y Aquality los escribe
 
-- **Rama:** `HorizonF23` → `Horizon` (PR #@PR@)
+- **Rama:** `HorizonF23` → `Horizon` (PR #48)
 - **Migración:** ninguna
 - **Viene de:** [E3a](E3a_asistente.md), límite 3
 - **Estado de entrega:** el asistente sigue **apagado de fábrica**, sin modelo real (E3c) y sin pantalla (E3b)
@@ -48,7 +48,7 @@ Está en `src/api/services/assistant/facts.py`. Lo que no está ahí no se puede
 
 | Herramienta | Datos |
 |---|---|
-| Cierre de tubería | Nodos afectados y por estado, nodos analizados, demanda sin atender, mayor cambio de presión, mínimo exigido, tanques que se vacían, aislamiento; por nodo: estado, presión antes, presión con el cierre, cambio, hora del mayor cambio y hora desde la que no tiene suministro |
+| Cierre de tubería | Nodos afectados y por estado, nodos analizados, demanda sin atender, mayor cambio de presión, mínimo exigido, tanques que se vacían, aislamiento; por nodo: estado, presión antes, presión con el cierre, cambio, hora de la mayor caída y hora desde la que no tiene suministro |
 | Norma | Valor mínimo o máximo, origen y si está pendiente de la revisión de un ingeniero |
 | Firma | Validez, anulación, reemplazo, tipo de documento, fecha y aval de las reglas |
 
