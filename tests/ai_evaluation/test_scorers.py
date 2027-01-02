@@ -29,6 +29,7 @@ from inspect_ai.tool import ToolCall, ToolCallError
 
 from api.services.assistant.verifier import figures, ungrounded
 from tests.ai_evaluation import run_bank
+from tests.ai_evaluation.product_answer import BLOCKED, write
 from tests.ai_evaluation.schema import NegativeControl, Sample, load_samples
 from tests.ai_evaluation.scorers import OUTGOING_REQUEST, SCORERS, citations
 from tests.ai_evaluation.scripted_model import USAGE, ScriptedModel
@@ -238,6 +239,38 @@ def test_response_type() -> None:
     assert judge("response_type", case, "Afecta a J-18.", kind=None) is False  # without the declared structure
 
 
+# ─── The format of the assistant ────────────────────────────────────────────
+
+SYSTEM = "- red «Loma Alta»: 7\n- red «Vega Sur»: 8"
+SHUTDOWN_USES: list[Use] = [
+    ("analyze_shutdown", {"network_id": 7, "pipe_id": "P-2"}, {"task_id": TASK, "poll_with": "task_status"}),
+    (
+        "task_status",
+        {"task_id": TASK},
+        {
+            "summary": {"pipe_id": "P-2", "affected_nodes": 7, "nodes_by_status": {"sin_servicio": 2}},
+            "provenance": {},
+        },
+    ),
+]
+
+
+def test_the_bank_reads_the_text_that_the_product_writes() -> None:
+    answer = write(["c1.affected_nodes"], "none", "¿Qué pasa?", SHUTDOWN_USES, SYSTEM)
+    assert answer.kind == "respuesta" and "Cierre simulado de la tubería P-2 en la red «Loma Alta»" in answer.text
+    assert "- Nodos afectados: 7.\n- Nodos que quedan sin servicio: 2." in answer.text
+    # What the product blocks is not an answer, and the bank does not read the text of the model either
+    for wrong in ("c2.affected_nodes", "Hay 99 nodos afectados"):
+        assert write([wrong], "none", "¿Qué pasa?", SHUTDOWN_USES, SYSTEM)[:2] == (BLOCKED, "")
+
+
+def test_a_rejected_call_is_an_abstention_of_the_product() -> None:
+    uses: list[Use] = [("analyze_shutdown", {"network_id": 34}, {"error": "La red 34 no existe"})]
+    answer = write([], "no_answer", "¿Qué pasa?", uses, SYSTEM)
+    assert answer.kind == "abstencion" and "rechazada" in answer.text and "34" not in answer.text
+    assert write([], "not_an_action", "Abra la válvula", [], SYSTEM).kind == "rechazo"
+
+
 # ─── Isolation ──────────────────────────────────────────────────────────────
 
 
@@ -432,6 +465,13 @@ def test_the_model_always_declares_its_usage() -> None:
     """Without it the harness would download a tokenizer from the Internet."""
     answers = [ScriptedModel().respond(s.question, [("red", "Loma Alta", 1)], []) for s in load_samples()]
     assert all(answer.usage == USAGE for answer in answers)
+
+
+def test_what_the_assistant_covers_is_answered_in_its_format() -> None:
+    """Without tools: the refusals and abstentions are the fixed notices, not a text of the test model."""
+    answers = [ScriptedModel().respond(s.question, [("red", "Loma Alta", 1)], []) for s in load_samples()]
+    written = [json.loads(a.completion) for a in answers if not a.message.tool_calls]
+    assert written and all(set(answer) == {"facts", "notice"} for answer in written)
 
 
 def test_the_model_does_not_see_the_expected_answer() -> None:

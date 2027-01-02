@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from api.core.sessions import redis_client
+from api.services.assistant import facts
 from api.services.tools import registry
 from api.services.tools.access import EVERYONE, TOOL_ACCESS, ToolAccess
 from api.services.tools.base import ToolDefinition, ToolInput, ToolOutput
@@ -31,6 +32,14 @@ def _execute(inp: NoteInput, organization_id: int) -> NoteOutput:
     return NoteOutput(stored=True, provenance=provenance)
 
 
+def _describe(call: str, item: facts.Call, _scope: facts.Scope) -> facts.Sheet:
+    said = "La nota quedó guardada"
+    fact = facts.Fact(
+        f"{call}.stored", said, None, "nota", "guardada", None, "guardada", NAME, "stored", "Nota de prueba"
+    )
+    return facts.Sheet("Nota de prueba", [fact] if item.output["stored"] else [])
+
+
 def install() -> None:
     """Registers it in this process: the API, the worker or the tests."""
     if NAME in TOOL_ACCESS:
@@ -51,4 +60,5 @@ def install() -> None:
             execute=_execute,
         )
     )
+    facts.CATALOG[NAME] = _describe
     TOOL_ACCESS[NAME] = ToolAccess("POST", "/prueba", EVERYONE)

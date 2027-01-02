@@ -152,6 +152,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | cartografia | cartography |
 | casillas | checkboxes |
 | casos | cases |
+| catalogo | catalog |
 | caudal | flow |
 | cedula | id number |
 | celda | cell |
@@ -238,6 +239,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | cumplimiento | compliance |
 | curso | progress |
 | curva | curve |
+| dato | fact |
 | datos | data |
 | debe | must |
 | decada | decade |
@@ -707,6 +709,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | rapida | fast |
 | rapido | fast |
 | recalcular | recompute |
+| rechazada | rejected |
 | rechazadas | rejected |
 | rechazado | rejected |
 | rechazan | reject |
@@ -817,6 +820,7 @@ Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas
 | severidad | severity |
 | siete | seven |
 | significa | means |
+| significado | meaning |
 | significativa | significant |
 | siguiente | next |
 | simbolo | symbol |
