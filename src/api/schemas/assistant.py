@@ -53,14 +53,25 @@ class RetentionOut(BaseModel):
     retention_days: int
 
 
-class FigureOut(BaseModel):
-    """Cifra de la respuesta y el dato de la herramienta del que sale."""
+class FactOut(BaseModel):
+    """Dato de la respuesta, escrito por Aquality, y el campo de la herramienta del que sale."""
 
-    text: str
-    value: float
-    unit: str
+    reference: str
+    context: str = Field(description="De qué trata: el cierre, la regla o el documento")
+    element: str | None = Field(description="Nodo o tanque; vacío si el dato es de toda la consulta")
+    meaning: str
+    value: float | str | None = Field(description="Valor de la herramienta, con su signo; vacío es «Sin datos»")
+    unit: str | None = Field(description="Vacía en los conteos y en los datos que no son cifras")
+    display: str = Field(description="El valor como se le escribe a la persona")
+    text: str = Field(description="El dato completo: elemento, significado, valor y unidad")
     tool: str
     field: str
+
+
+class FigureOut(FactOut):
+    """Dato que es una cifra."""
+
+    value: float
 
 
 class ApprovalOut(BaseModel):
@@ -74,7 +85,7 @@ class ApprovalOut(BaseModel):
 
 
 class QuestionOut(BaseModel):
-    """Estado de una pregunta. ``answer`` solo llega cuando todas sus cifras tienen respaldo."""
+    """Estado de una pregunta. ``answer`` solo llega cuando todos sus datos salieron de las herramientas."""
 
     id: UUID
     session_id: UUID
@@ -83,7 +94,8 @@ class QuestionOut(BaseModel):
     answer: str | None
     reason: str | None
     message: str | None = Field(description="Explicación para la persona cuando no hay respuesta")
-    figures: list[FigureOut]
+    facts: list[FactOut] = Field(description="Los datos de la respuesta, en el mismo orden del texto")
+    figures: list[FigureOut] = Field(description="De esos datos, los que son cifras")
     sources: list[dict[str, Any]]
     approvals: list[ApprovalOut]
     created_at: datetime

@@ -64,6 +64,10 @@ _UNIT_PATTERNS: dict[str, str] = {
     "ha": r"ha|hect[áa]reas?",
     "kg": r"kg|kilos?|kilogramos?",
     "veces": r"veces|vez",
+    # Units of some rules ("3 hidrantes", "5 sigma"): a count of something else does not back them
+    "hidrantes": r"hidrantes?",
+    "sigma": r"sigmas?",
+    "C": r"C",
 }
 # Any other unit with a bar, a middle dot or an exponent ("N/m²", "m³/min")
 _COMPOUND_UNIT = re.compile(r"\s?\(?((?:[^\W\d_]{1,5}[²³]?[/·])+[^\W\d_]{1,6}[²³]?|[^\W\d_]{1,3}[²³])(?![\w³/·])")
@@ -600,8 +604,22 @@ class Verdict:
         return not self.problems
 
 
-def verify_answer(answer: str, question: str, outputs: Sequence[tuple[str, Any]]) -> Verdict:
-    """Checks an answer against the outputs ``(tool, output)`` of the tools called in the same execution."""
+def without_labels(text: str, labels: Iterable[str]) -> str:
+    """The text without the exact phrases that the code wrote around a free name (``red «Sector 3»``)."""
+    for label in labels:
+        text = text.replace(label, "§" * len(label))
+    return text
+
+
+def verify_answer(
+    answer: str, question: str, outputs: Sequence[tuple[str, Any]], *, labels: Iterable[str] = ()
+) -> Verdict:
+    """Checks an answer against the outputs ``(tool, output)`` of the tools called in the same execution.
+
+    ``labels`` are phrases of the code (never of the model) with the name of a network or the title of a rule, whose
+    digits are not figures.
+    """
+    answer = without_labels(answer, labels)
     outputs = [(tool, _without_echo(output)) for tool, output in outputs]
     values = [output for _, output in outputs]
     problems = ungrounded(answer, question, values, trust_question=False)

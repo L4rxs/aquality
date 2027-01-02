@@ -62,7 +62,7 @@ def test_approve_runs_it_once(stack: env.Stack, org, person) -> None:
     assert wrong.status_code == 403
     assert _decide(person, approval).json()["status"] == "aprobada"
     state = _final(person, question)
-    assert (state["status"], state["answer"]) == ("respondida", "La nota quedó guardada.")
+    assert (state["status"], state["answer"]) == ("respondida", "Nota de prueba:\n- La nota quedó guardada.")
     assert _executions(stack, org) == before + 1
     for decision in ("aprobar", "rechazar"):  # a decision does not change
         assert _decide(person, approval, decision).status_code == 409

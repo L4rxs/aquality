@@ -58,6 +58,15 @@ def test_the_text_is_only_in_the_tables_of_the_assistant(stack: env.Stack, org, 
     assert all(env.ledger(question["id"]) for question in asked)
 
 
+def test_a_malformed_answer_leaves_no_text(stack: env.Stack, person) -> None:
+    """E3a2: the model answers with free text, twice. Nothing of it is stored, sent or logged."""
+    mark = f"rubi{uuid.uuid4().hex[:12]}"
+    final = person.wait(person.ask(f"{mark} [malformada]")["id"])
+    assert (final["status"], final["reason"], final["answer"]) == ("fallida", "respuesta_no_valida", None)
+    _nowhere(stack, mark, allowed={"assistant_messages"})
+    _nowhere(stack, "La presión mínima es de 23,7 mca")
+
+
 def test_deleting_while_it_runs_does_not_bring_the_text_back(stack: env.Stack, person) -> None:
     mark = f"topacio{uuid.uuid4().hex[:12]}"
     question = person.ask(f"{mark} [lento segundos=2]")

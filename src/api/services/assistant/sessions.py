@@ -45,7 +45,7 @@ REASONS: dict[str, str] = dict(
     (
         (
             "cifra_sin_respaldo",
-            "La respuesta se bloqueó: tenía alguna cifra que no salió de las herramientas de Aquality.",
+            "La respuesta se bloqueó: tenía algún dato que no salió de las herramientas de Aquality.",
         ),
         (
             "modelo_no_disponible",
@@ -155,7 +155,7 @@ def _questions(db: Session, where: str, value: uuid.UUID) -> list[dict[str, Any]
     rows = (
         db.execute(
             text(f"""
-                SELECT m.id, m.session_id, m.status, m.reason, m.question, m.answer, m.verified_figures AS figures,
+                SELECT m.id, m.session_id, m.status, m.reason, m.question, m.answer, m.verified_figures AS facts,
                        m.sources, m.created_at, m.completed_at,
                        COALESCE((SELECT jsonb_agg(jsonb_build_object(
                                     'id', a.id, 'tool_name', a.tool_name, 'arguments', a.arguments,
@@ -170,7 +170,19 @@ def _questions(db: Session, where: str, value: uuid.UUID) -> list[dict[str, Any]
         .mappings()
         .all()
     )
-    return [{**row, "message": REASONS.get(row["reason"]) if row["reason"] else None} for row in rows]
+    return [
+        {
+            **row,
+            "figures": [fact for fact in row["facts"] if _is_figure(fact)],
+            "message": REASONS.get(row["reason"]) if row["reason"] else None,
+        }
+        for row in rows
+    ]
+
+
+def _is_figure(fact: dict[str, Any]) -> bool:
+    """A datum can also be a name, a state or «Sin datos»."""
+    return isinstance(fact["value"], int | float)
 
 
 def question_detail(db: Session, question_id: uuid.UUID) -> dict[str, Any]:
@@ -302,9 +314,9 @@ def claim(organization_id: int, user_id: int, message_id: str, task_id: str, *, 
 
 
 def visible_networks(run: Run) -> list[dict[str, Any]]:
-    """Networks that the person can see, so that the model knows their numbers."""
+    """Networks that the person can see: for the model to know their numbers, and for the answer to name them."""
     with organization_session(run.organization_id, user_id=run.user_id) as db:
-        rows = db.execute(text("SELECT id, name FROM networks WHERE is_active ORDER BY id LIMIT 50")).mappings()
+        rows = db.execute(text("SELECT id, name FROM networks WHERE is_active ORDER BY id")).mappings()
         return [dict(row) for row in rows]
 
 
@@ -323,7 +335,7 @@ def answer(
     tools: set[str],
     networks: set[int],
 ) -> str:
-    """Makes an already verified answer visible, and returns the final status.
+    """Makes an already verified answer visible, and returns the final status. ``figures``: its data, one by one.
 
     The row stays locked until the end: if the person deleted the session before, nothing is stored; if they delete it
     now, the deletion waits and takes the answer with it. The event of the ledger goes first: without it, no answer.
@@ -343,7 +355,7 @@ def answer(
                 user_id=run.user_id,
                 output_sha256=agent_ledger.keyed_fingerprint(run.key, run.message_id, answer_text),
                 model_profile=settings.assistant_model_profile,
-                detail={"verified_figures": len(figures)},
+                detail={"verified_figures": sum(_is_figure(fact) for fact in figures)},
             )
             with private_text():
                 db.execute(

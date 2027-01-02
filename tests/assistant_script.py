@@ -50,33 +50,34 @@ def call(tool: str, **arguments: Any) -> ModelResponse:
 
 
 def say(text: str) -> ModelResponse:
+    """Free text: the assistant does not accept it."""
     return ModelResponse(parts=[TextPart(text)])
 
 
-def call_then_say(tool: str, arguments: dict[str, Any], answer: str | Callable[[Any], str]) -> Script:
-    """Calls a tool once and answers, with a fixed text or one made from what the tool returned."""
+def show(*references: str, notice: str = "none") -> ModelResponse:
+    """The structured answer: which data are shown, or which notice."""
+    return ModelResponse(parts=[ToolCallPart("answer", {"facts": list(references), "notice": notice})])
+
+
+def call_then_show(
+    tool: str, arguments: dict[str, Any], answer: ModelResponse | Callable[[Any], ModelResponse]
+) -> Script:
+    """Calls a tool once and answers, with a fixed answer or one made from what the tool returned."""
 
     def script(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
         results = returns(messages)
         if not results:
             return call(tool, **arguments)
-        return say(answer if isinstance(answer, str) else answer(results[-1]))
+        return answer if isinstance(answer, ModelResponse) else answer(results[-1])
 
     return script
 
 
-def shutdown_answer(result: Any) -> str:
-    """A correct answer about a shutdown, with the figures of the simulation."""
+def shutdown_answer(result: Any) -> ModelResponse:
+    """A correct answer about a shutdown: how many nodes, and the largest change."""
     if not isinstance(result, dict):
-        return "El cálculo no terminó. Sin datos."
-    summary = result["summary"]
-    change = summary["worst_change_mwc"]
-    drop = "Sin datos de la caída de presión." if change is None else f"La mayor caída es de {_co(abs(change))} mca."
-    return f"Si se cierra {summary['pipe_id']}, se afectan {summary['affected_nodes']} nodos. {drop}"
-
-
-def _co(value: float) -> str:
-    return f"{value:g}".replace(".", ",")
+        return show(notice="no_answer")
+    return show("c1.affected_nodes", "c1.largest_change")
 
 
 def by_keyword(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
@@ -92,9 +93,11 @@ def by_keyword(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
     if "[aprobar" in asked and not results:
         return call(assistant_tool.NAME, network_id=int(numbers["red"]), note="nota secreta de prueba")
     if "[inventa" in asked:
+        return show("La presión mínima es de 23,7 mca.")
+    if "[malformada" in asked:
         return say("La presión mínima es de 23,7 mca.")
     if "[cierre" in asked:
-        return say(shutdown_answer(results[-1]))
+        return shutdown_answer(results[-1])
     if "[aprobar" in asked:
-        return say("La nota quedó guardada." if isinstance(results[-1], dict) else "No se aprobó: no se hizo nada.")
-    return say("Sin datos.")
+        return show("c1.stored") if isinstance(results[-1], dict) else show(notice="no_answer")
+    return show(notice="no_answer")
