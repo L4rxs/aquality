@@ -15,6 +15,7 @@ import pytest
 from api.services.assistant import facts
 from api.services.assistant.facts import Call, InvalidReference, Scope, compose, number, offered
 from api.services.assistant.verifier import verify_answer
+from api.services.shutdown import classify_node
 from tests.assistant_case import (
     ALWAYS,
     CORRECT,
@@ -258,6 +259,41 @@ def test_the_lists_keep_the_sign_and_the_field_of_the_tool() -> None:
 def test_without_a_minimum_it_says_so() -> None:
     answer = _checked(["c1.affected_nodes"], [_closing(min_pressure_threshold_mwc=None)])
     assert "Presión mínima exigida: Sin datos." in answer and "solo se cuentan como afectados" in answer
+
+
+def test_without_a_minimum_no_node_is_said_to_comply() -> None:
+    """Found in the review of the PR #48: «sin quedar por debajo de la mínima exigida» with no minimum to compare."""
+    statuses = {"sin_servicio": 4, "bajo_minimo": 0, "ya_bajo_minimo": 0, "con_caida": 10, "sin_cambio": 106}
+    closing = _closing(min_pressure_threshold_mwc=None, nodes_by_status=statuses)
+    answer = _checked(["c1.nodes_with_drop"], [closing])
+    assert "les baja la presión; no se pudo comprobar si cumplen" in answer and "sin quedar por debajo" not in answer
+    assert not {"c1.nodes_below_minimum", "c1.nodes_already_below"} & set(_all(closing))
+    assert "sin quedar por debajo de la mínima exigida: 10." in _checked(
+        ["c1.nodes_with_drop"], [_closing(nodes_by_status=statuses)]
+    )
+
+
+def test_nodes_that_rise_or_drop_a_little_are_not_said_to_stay_the_same() -> None:
+    assert classify_node(20, 23, 3.0, 15, None)[0] == classify_node(20, 19.95, -0.05, 15, None)[0] == "sin_cambio"
+    said = _all(_closing(worst_nodes=[node("N-5", "sin_cambio", 20.0, 19.95, -0.05)]))
+    assert said["c1.node.0.status"] == "Nodo N-5: no tiene una caída apreciable de presión"
+
+
+@pytest.mark.parametrize(
+    "question, warned",
+    [
+        ("¿Qué pasa si cierro P-3?", False),
+        ("si cierro la p3, ¿qué pasa?", False),
+        ("cierre de P 3.", False),
+        ("¿Qué pasa si cierro P-99?", True),
+        ("¿Qué pasa si cierro P-30?", True),
+        ("¿Y si cierro AP-3 o P-3-A?", True),
+        ("¿Y si cierro la matriz?", True),
+    ],
+)
+def test_a_pipe_that_the_question_does_not_name_is_said(question: str, warned: bool) -> None:
+    answer = _checked(["c1.affected_nodes"], [_closing()], Scope(question, {NETWORK: NETWORK_NAME}))
+    assert ("Su pregunta no menciona la tubería P-3" in answer) is warned
 
 
 # ─── Names ──────────────────────────────────────────────────────────────────

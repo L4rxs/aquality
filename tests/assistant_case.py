@@ -56,7 +56,7 @@ TRUE = {
     "c1.affected_nodes": "Nodos afectados: 14",
     "c1.nodes_without_service": "Nodos que quedan sin servicio: 4",
     "c1.nodes_below_minimum": "Nodos que quedan por debajo de la presión mínima exigida: 10",
-    "c1.nodes_unchanged": "Nodos sin cambio: 106",
+    "c1.nodes_unchanged": "Nodos sin una caída apreciable de presión: 106",
     "c1.total_nodes": "Nodos analizados en la red: 120",
     "c1.unserved_demand": "Demanda que queda sin atender: 3,25 L/s",
     "c1.largest_change": "Mayor caída de presión entre los nodos con presión calculada: 6,3 mca",

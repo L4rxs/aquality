@@ -12,8 +12,12 @@ import pytest
 from pydantic_ai import models
 from pydantic_ai.models.function import FunctionModel
 
+from api.core.database import system_session
 from api.core.errors import DomainError
-from api.services.assistant import orchestrator, provider, sessions
+from api.services.assistant import facts, orchestrator, provider, sessions
+from api.services.assistant.verifier import verify_answer
+from api.services.regulatory import RegulatoryService
+from api.services.tools import query_regulation
 from core.config import settings
 from tests import assistant_env as env
 from tests.assistant_script import call, call_then_show, returns, say, show, shutdown_answer
@@ -83,13 +87,39 @@ def test_waiting_for_the_calculation_spends_no_turns_of_the_model(answer, org) -
 def test_regulation_and_signature(answer) -> None:
     found = answer(call_then_show("query_regulation", RULE, show("c1.min_value")))
     assert found["status"] == "respondida" and found["sources"][0]["rules_version"]
-    assert "Valor mínimo: " in found["answer"] and "- Origen: " in found["answer"]  # the source always goes along
+    assert (
+        "Valor mínimo: " in found["answer"] and "- Origen: Art. 61 de Res. 0330 de 2017" in found["answer"]
+    )  # the source always goes along
     script = call_then_show("verify_signature", {"fingerprint": "0a" * 32}, show("c1.found"))
     missing = answer(script, question=f"¿Es válida la firma {'0a' * 32}?")
     assert missing["status"] == "respondida"
     assert "Sin datos: no hay un documento visible con esa huella" in missing["answer"]
     # The model checks a document that nobody asked about: its result cannot be shown
     assert answer(script, question="¿Es válida la firma de mi dictamen?")["status"] == "bloqueada"
+
+
+def test_every_stored_rule_is_shown_with_its_norm(org) -> None:
+    """Until the review of the PR #48 the tool read a key that does not exist, and no rule had the name of its norm."""
+    with system_session() as db:
+        rules = [rule for rule in RegulatoryService(db).rules().values() if rule["activo"]]
+    assert any(rule["tipo_fuente"] == "normativa" for rule in rules)
+    for rule in rules:
+        query = query_regulation.ParameterRegulationQuery(
+            parameter=rule["parametro"],
+            scenario=rule["escenario"],
+            population=rule["poblacion_min"] or rule["poblacion_max"],
+            zone=rule["zona"],
+            altitude_masl=rule["altitud_min_m"] or rule["altitud_max_m"],
+        )
+        found = query_regulation._execute(query_regulation.QueryRegulationInput(query=query), org.id)
+        assert found.found and found.regulation_reference, rule["codigo"]
+        output = found.model_dump(mode="json")
+        call_ = facts.Call("query_regulation", {"query": query.model_dump()}, output)
+        scope = facts.Scope("¿Qué dice la norma?")
+        made = facts.compose(list(facts.offered([call_], scope)["facts"]), facts.NONE, [call_], scope)
+        assert found.regulation_reference in made.text
+        verdict = verify_answer(made.text, scope.question, [("query_regulation", output)], labels=made.labels)
+        assert verdict.approved, (rule["codigo"], verdict.problems)
 
 
 # ─── Verifier ───────────────────────────────────────────────────────────────

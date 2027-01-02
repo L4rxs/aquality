@@ -173,10 +173,21 @@ Cambiaron porque el modelo ya no entrega texto. Ninguna se borró ni se omitió.
 ## 5. Límites conocidos
 
 1. **El modelo todavía escoge qué mostrar.** Puede dejar por fuera un dato útil o mostrar uno que no venía al caso. Lo que se muestra es cierto y está completo, pero la escogencia no está garantizada. Los nodos afectados y sin servicio salen siempre.
-2. **El modelo también escoge qué consultar.** Si simula otra tubería, la respuesta lo dice en el encabezado, pero Aquality no compara la tubería con la pregunta. Con la norma pasa igual: el título de la regla dice a qué población o zona aplica.
+2. **El modelo también escoge qué consultar.** Si simula otra tubería, la respuesta lo dice en el encabezado y avisa «Su pregunta no menciona la tubería P-3». El aviso también sale si la persona la nombra de otra forma («la matriz»). Con la norma pasa igual: el título de la regla dice a qué población o zona aplica.
 3. **Un aviso puede sobrar.** El modelo podría responder «el asistente no hace eso» a una pregunta válida. El aviso es cierto, pero no ayuda.
 4. **No se probó con un modelo de lenguaje real.** Todo es guionizado. E3c debe medir cuántas veces un modelo pequeño señala mal, y darle al banco las referencias que ve el modelo del producto.
 5. **Un elemento cuyo nombre tenga espacios no se muestra.** Si es la tubería que se cierra, el cierre completo queda sin datos.
-6. **La herramienta de normas no devuelve el nombre de la norma.** Lee una clave que no existe, desde E2a. Por eso la respuesta dice «Art. 61 (la consulta no devolvió el nombre de la norma)». No se corrigió aquí porque cambia la salida de una herramienta; es un arreglo pequeño aparte.
+6. **Un cierre sin presión mínima definida no dice cuántos nodos cumplen.** Los conteos que dependen de ella no se muestran, y los nodos con caída salen con el aviso de que no se pudo comprobar.
 7. **Una huella formada solo por dígitos se bloquearía**, porque el verificador la lee como cifra. En una huella real de 64 caracteres es casi imposible.
 8. Los textos del catálogo no los ha revisado un ingeniero. `E2c` sigue `en curso`.
+
+## 6. Ajustes de la revisión del PR
+
+La revisión independiente probó otras 18 referencias falsas (no pasó ninguna) y 3.000 respuestas correctas al azar (no se bloqueó ninguna). Encontró cuatro textos por corregir, ya corregidos y con su prueba:
+
+| Antes | Ahora |
+|---|---|
+| Sin presión mínima definida decía «les baja la presión sin quedar por debajo de la mínima exigida» | «…no se pudo comprobar si cumplen, porque no hay una mínima exigida definida» |
+| «Nodos sin cambio», que incluía nodos a los que les sube la presión o les baja menos de 0,1 mca | «Nodos sin una caída apreciable de presión» |
+| Si el modelo simulaba otra tubería, solo lo decía el encabezado | Además: «Su pregunta no menciona la tubería P-3: compruebe que sea la que quería consultar.» |
+| `query_regulation` leía `norma`, una clave que no existe: «Art. 61 (la consulta no devolvió el nombre de la norma)» | Lee `norma_referencia`: «Art. 61 de Res. 0330 de 2017 (MVCT)» |

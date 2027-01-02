@@ -13,7 +13,7 @@ from api.services.tools.base import PG_INT4_MAX, ToolDefinition, ToolError, Tool
 from api.services.tools.provenance import SQL_ENGINE_VERSION, build_provenance, current_rules_version
 
 TOOL_NAME = "query_regulation"
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.0.1"
 
 
 class ParameterRegulationQuery(BaseModel):
@@ -99,7 +99,9 @@ def _execute(inp: QueryRegulationInput, organization_id: int) -> QueryRegulation
             max_value=float(chosen["valor_max"]) if chosen.get("valor_max") is not None else None,
             unit=str(chosen["unidad"]) if chosen.get("unidad") is not None else None,
             article=str(chosen["articulo"]) if chosen.get("articulo") is not None else None,
-            regulation_reference=str(chosen["norma"]) if chosen.get("norma") is not None else None,
+            regulation_reference=str(chosen["norma_referencia"])
+            if chosen.get("norma_referencia") is not None
+            else None,
             confirmation_status=str(chosen["estado_confirmacion"])
             if chosen.get("estado_confirmacion") is not None
             else None,

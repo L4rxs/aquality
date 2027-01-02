@@ -222,7 +222,13 @@ _STATUS_COUNTS = (
         "nodos que ya estaban por debajo de la presión mínima exigida, sin empeorar de forma importante",
     ),
     ("con_caida", "nodes_with_drop", "nodos a los que les baja la presión sin quedar por debajo de la mínima exigida"),
-    ("sin_cambio", "nodes_unchanged", "nodos sin cambio"),
+    # Also the nodes whose pressure rises, or drops less than the tolerance of the calculation
+    ("sin_cambio", "nodes_unchanged", "nodos sin una caída apreciable de presión"),
+)
+# Without a minimum, the calculation compares nothing with it: these counts say so or are not shown
+_COMPARED_WITH_MINIMUM = ("bajo_minimo", "empeora_bajo_minimo", "ya_bajo_minimo")
+_DROP_WITHOUT_MINIMUM = (
+    "nodos a los que les baja la presión; no se pudo comprobar si cumplen, porque no hay una mínima exigida definida"
 )
 # Pairs: on the left, the values as the database and the calculation store them
 _NODE_STATUS: dict[str, str] = dict(
@@ -232,7 +238,7 @@ _NODE_STATUS: dict[str, str] = dict(
         ("empeora_bajo_minimo", "ya estaba por debajo de la presión mínima exigida y empeora"),
         ("ya_bajo_minimo", "ya estaba por debajo de la presión mínima exigida, sin empeorar de forma importante"),
         ("con_caida", "le baja la presión"),
-        ("sin_cambio", "no cambia"),
+        ("sin_cambio", "no tiene una caída apreciable de presión"),
         ("fuente", "es una fuente de agua de la red"),
     )
 )
@@ -242,6 +248,13 @@ _ISOLATION: dict[str, str] = dict(
         ("solo_tuberia", "el modelo no tiene válvulas que aíslen el tramo; se simuló cerrando solo la tubería"),
     )
 )
+
+
+def _mentions(question: str, name: str) -> bool:
+    """Whether the question names the element, also as people write it: ``P3``, ``p 3`` or ``P_3`` for ``P-3``."""
+    parts = re.findall(r"[^\W_]+", name)
+    pattern = r"[\W_]?".join(re.escape(part) for part in parts)
+    return bool(parts and re.search(rf"(?<![^\W_])(?<!\w[-./_]){pattern}(?![^\W_]|[-./_]\w)", question, re.IGNORECASE))
 
 
 def _shutdown(call: str, item: Call, scope: Scope) -> Sheet | None:
@@ -262,6 +275,10 @@ def _shutdown(call: str, item: Call, scope: Scope) -> Sheet | None:
 
     count("affected_nodes", "summary.affected_nodes", "nodos afectados", summary.get("affected_nodes"), required=True)
     for status, key, meaning in _STATUS_COUNTS:
+        if minimum is None and status in _COMPARED_WITH_MINIMUM:
+            continue
+        if minimum is None and status == "con_caida":
+            meaning = _DROP_WITHOUT_MINIMUM
         if status in counts:
             path = f"summary.nodes_by_status.{status}"
             count(key, path, meaning, counts[status], required=status == "sin_servicio")
@@ -287,6 +304,8 @@ def _shutdown(call: str, item: Call, scope: Scope) -> Sheet | None:
         if isinstance(node, dict) and (name := _name(node.get("node_id"))):
             _node(writer, index, f"Nodo {name}", node)
     notes = ["Es una simulación: no se abrió ni se cerró ninguna válvula."]
+    if not _mentions(scope.question, pipe):
+        notes.append(f"Su pregunta no menciona la tubería {pipe}: compruebe que sea la que quería consultar.")
     if minimum is None:
         notes.append("Sin una presión mínima exigida, solo se cuentan como afectados los nodos sin servicio.")
     return Sheet(writer.context, writer.facts, notes=tuple(notes), labels=(place,))
@@ -363,7 +382,12 @@ def _regulation(call: str, item: Call, scope: Scope) -> Sheet | None:
         pending = "está pendiente de la revisión de un ingeniero"
         writer.add("confirmation", "confirmation_status", f"Esta regla {pending}", "confirmación", pending, pending,
                    required=True)  # fmt: skip
-    return Sheet(writer.context, writer.facts, labels=(f"Regla vigente {title}",))
+    labels = [f"Regla vigente {title}"]
+    if not article and output.get("source_type") != "normativa":
+        labels.append(
+            f"Origen: {source}"
+        )  # a criterion is a free text («… (F24c)»); a norm is still checked as a citation
+    return Sheet(writer.context, writer.facts, labels=tuple(labels))
 
 
 # ─── Signature of a document ────────────────────────────────────────────────
