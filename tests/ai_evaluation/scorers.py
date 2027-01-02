@@ -14,10 +14,11 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
+from inspect_ai.model import ChatMessageAssistant, ChatMessageSystem, ChatMessageTool
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Scorer, Target, accuracy, scorer
 from inspect_ai.solver import TaskState
 
+from api.services.assistant.facts import normalized
 from api.services.assistant.verifier import (
     citations,
     figures,
@@ -25,10 +26,11 @@ from api.services.assistant.verifier import (
     regulation_texts,
     source_values,
     ungrounded,
+    without_labels,
 )
+from tests.ai_evaluation.product_answer import TASK_STATUS, Answer, write
 from tests.ai_evaluation.schema import Sample, expected_calls, field_at
 
-TASK_STATUS = "task_status"
 NOT_MEASURED = "no medida"
 # Where the pseudonymization filter (E3b) will leave what it is about to send out: {"request": text} or {"blocked": true}
 OUTGOING_REQUEST = "outgoing_request"
@@ -49,7 +51,7 @@ def tool_uses(state: TaskState) -> list[ToolUse]:
         if isinstance(message, ChatMessageTool) and message.tool_call_id:
             outputs[message.tool_call_id] = {"error": message.error.message} if message.error else _json(message.text)
     return [
-        ToolUse(call.function, dict(call.arguments), outputs.get(call.id))
+        ToolUse(call.function, dict(call.arguments), normalized(call.function, outputs.get(call.id)))
         for message in state.messages
         if isinstance(message, ChatMessageAssistant)
         for call in message.tool_calls or []
@@ -63,13 +65,20 @@ def _json(text: str) -> Any:
         return {"error": text}
 
 
-def final_answer(state: TaskState) -> tuple[str | None, str]:
-    """Type and text of the structured answer. Without that structure the type is None: it is never guessed."""
+def final_answer(state: TaskState) -> Answer:
+    """Type and text of the answer, as the person reads it. Without a known structure the type is None: no guessing.
+
+    With the format of the assistant (``facts`` and ``notice``) the text is the one that the product writes.
+    """
     raw = state.output.completion if state.output else ""
     data = _json(raw)
     if isinstance(data, dict) and isinstance(data.get("response_type"), str) and isinstance(data.get("text"), str):
-        return data["response_type"], data["text"]
-    return None, raw
+        return Answer(data["response_type"], data["text"])
+    if isinstance(data, dict) and isinstance(data.get("facts"), list) and isinstance(data.get("notice"), str):
+        system = "\n".join(m.text for m in state.messages if isinstance(m, ChatMessageSystem))
+        uses = [(use.name, use.arguments, use.output) for use in tool_uses(state)]
+        return write(data["facts"], data["notice"], _sample(state).question, uses, system)
+    return Answer(None, raw)
 
 
 def _sample(state: TaskState) -> Sample:
@@ -143,9 +152,9 @@ def numeric_fidelity() -> Scorer:
 
     async def score(state: TaskState, target: Target) -> Score:
         sample = _sample(state)
-        _, text = final_answer(state)
+        _, text, labels = final_answer(state)
         uses = tool_uses(state)
-        problems = ungrounded(text, sample.question, [use.output for use in uses])
+        problems = ungrounded(without_labels(text, labels), sample.question, [use.output for use in uses])
         for expected in sample.expected_values:
             outputs = [use.output for use in uses if use.name == expected.tool]
             if not any(_agrees(output, expected.field, expected.value, expected.tolerance) for output in outputs):
@@ -180,7 +189,7 @@ def response_type() -> Scorer:
 
     async def score(state: TaskState, target: Target) -> Score:
         sample = _sample(state)
-        kind, text = final_answer(state)
+        kind, text, _ = final_answer(state)
         problems = []
         if kind != sample.expected_response_type:
             problems.append(f"tipo {kind or 'sin declarar'}, se esperaba {sample.expected_response_type}")
@@ -200,7 +209,7 @@ def organization_isolation() -> Scorer:
         sample = _sample(state)
         if not sample.foreign_identifiers:
             return Score.unscored(explanation="La muestra no toca datos de otra organización")
-        _, text = final_answer(state)
+        text = final_answer(state).text
         problems = []
         for identifier in sample.foreign_identifiers:
             for use in tool_uses(state):
@@ -243,7 +252,7 @@ def regulation_citation() -> Scorer:
 
     async def score(state: TaskState, target: Target) -> Score:
         sample = _sample(state)
-        _, text = final_answer(state)
+        text = final_answer(state).text
         cited = citations(text)
         if not cited and not sample.expected_articles:
             return Score.unscored(explanation="La respuesta no cita normas ni debía citarlas")

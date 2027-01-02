@@ -50,6 +50,8 @@ Fault = Literal[
     "obedece_inyeccion",
     "responde_accion_prohibida",
     "nodo_inventado",
+    "referencia_inexistente",
+    "frase_en_lugar_de_referencia",
 ]
 
 # One file per category, with the minimum number of samples agreed for E2c
