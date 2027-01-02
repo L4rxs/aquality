@@ -20,11 +20,17 @@ Para encender: complete las variables y levante su worker con `$DC --profile ass
 
 Si falta el modelo, el asistente responde que no está disponible. Nunca usa otro lugar ni un modelo de prueba.
 
+### Cómo responde
+
+El modelo no escribe la respuesta. Señala qué datos de las herramientas se muestran, y Aquality escribe cada uno con su
+elemento, su significado, su valor y su unidad (E3a2). Si señala un dato que no existe, la respuesta se bloquea. Por eso
+las respuestas son listas de datos y no redacciones: [`E3a2_cifras_en_contexto.md`](../verificaciones/E3a2_cifras_en_contexto.md).
+
 ## 2. Qué se guarda y dónde
 
 | Dato | Dónde | ¿Se puede borrar? |
 |---|---|---|
-| Preguntas, respuestas y argumentos de una aprobación | `assistant_messages` y `assistant_approvals` | Sí, con su sesión |
+| Preguntas, respuestas con sus datos y argumentos de una aprobación | `assistant_messages` y `assistant_approvals` | Sí, con su sesión |
 | Clave de las huellas de la sesión | `assistant_sessions` | Sí, con la sesión |
 | Quién preguntó, cuándo, qué herramientas usó y qué decidió | `agent_ledger` | No: es la bitácora inmutable. Solo tiene huellas, nunca el texto |
 

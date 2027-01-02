@@ -595,10 +595,28 @@ fases:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migration.py tests/test_f13_organizations.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
       - "ruff check . && mypy && gitleaks dir . --redact --no-banner && pytest tests/ verde en nube"
 
+  - id: "E3a2"
+    nombre: "Respuesta estructurada del asistente: el modelo señala datos y Aquality escribe cada cifra con su elemento, significado y unidad"
+    etapa: "E3"
+    depends_on: ["E3a"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-03", "R-ARQ-02", "R-PRI-01"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-09..12"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ORQ-01..10"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_facts.py tests/test_e3_answers.py -q pasa sin respuestas falsas"
+      - "bash tests/ai_evaluation/run_ci.sh pasa con todos sus controles de fallas detectados"
+      - "ruff check . && mypy && python scripts/guardrails.py && pytest tests/ verde en nube"
+
   - id: "E3b"
     nombre: "Filtro de seudonimización (SEU), adaptador de nube apagado por defecto (NUB) e interfaz /asistente"
     etapa: "E3"
-    depends_on: ["E3a"]
+    depends_on: ["E3a2"]
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []

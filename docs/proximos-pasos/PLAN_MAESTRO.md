@@ -181,7 +181,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E2c` | Banco de evaluación (`EVA`) en bloqueo aislado (`requirements-eval.lock`), ≥ 100 muestras y `ai-evaluation` | `E2` | `E2b` | Revisión de ≥ 100 muestras con un ingeniero civil con matrícula | Ninguna | `en curso` | `PR #44` |
 | `E3p` | Deliberación y elección tecnológica agéntica: hardware/servidor de modelo local, `SEU` y `NUB` *(ADR)* | `E3` | `E2c` | `R-DEC-03` *(y opcional `R-DEC-06`)* | Ninguna | `hecha` | `PR #46` |
 | `E3a` | Sesiones del asistente, cola `agentes` y orquestador `ORQ` con verificador numérico y aprobaciones diferidas | `E3` | `E3p` | `—` | `0031_assistant` | `hecha` | `PR #47` |
-| `E3b` | Filtro de seudonimización (`SEU`), adaptador de nube apagado por defecto (`NUB`) e interfaz `/asistente` | `E3` | `E3a` | `—` | Ninguna | `pendiente` | `—` |
+| `E3a2` | Respuesta estructurada del asistente: el modelo señala datos y Aquality escribe cada cifra con su elemento, significado y unidad | `E3` | `E3a` | `—` | Ninguna | `pendiente` | `—` |
+| `E3b` | Filtro de seudonimización (`SEU`), adaptador de nube apagado por defecto (`NUB`) e interfaz `/asistente` | `E3` | `E3a2` | `—` | Ninguna | `pendiente` | `—` |
 | `E3c` | Servicio de modelo local (`MOD`) sin egreso y corrida del banco `EVA` con modelo real sin Internet (`M5`) | `E3` | `E3b` | `R-DEC-03` | Ninguna | `pendiente` | `—` |
 | `E4p` | Deliberación tecnológica de motor de series de tiempo y conducto DMZ OT con el operador *(ADR)* | `E4` | `E3c`, `E0d` | `R-DEC-04` y acuerdo técnico con el operador | Ninguna | `pendiente` | `—` |
 | `E4a` | Ingesta idempotente por lotes, calidad de datos, vigilancia A3 y cierre humano de alertas | `E4` | `E4p` | `—` | `0032_telemetria_conector` | `pendiente` | `—` |
@@ -268,7 +269,7 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 | `E0i2`–`E0i4` → `E0a` → `E0b` | No | `G-HAL-04` #1–#4 |
 | `E0c` → `E0c2` → `E0e` | No | Nada: el `ADR 0020` está aprobado |
 | `E1a`–`E1c2`, `E2a`–`E2c` | No: datos sintéticos y públicos, siempre rotulados | Un ingeniero civil con matrícula para las muestras de `E2c` y las reglas de `E1b`, `E1c` y `E1c2` |
-| `E3p`–`E3c` | No | `E3a` y `E3b` usan un modelo de prueba: pueden empezar (ADR 0021 aceptado). `E3c` espera que el usuario autorice alquilar la máquina de pruebas |
+| `E3p`–`E3c` | No | `E3a`, `E3a2` y `E3b` usan un modelo de prueba: pueden empezar (ADR 0021 aceptado). `E3c` espera que el usuario autorice alquilar la máquina de pruebas |
 | **`E0d` y `R-COMP-01`** | **Sí** | `R-DEC-02`, `R-DEC-05`, `R-DEC-07` |
 | **`E4p` en adelante** (`E4`, `E5`, `E6p`–`E6c`) | **Sí** | Acuerdo OT, volumen real y modo de despliegue de un cliente concreto |
 
@@ -1052,6 +1053,29 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Compuertas humanas:** validación de la semántica de rechazo en español y límites de historial acordados en `E3p`; aprobación del PR por el usuario.
 - **Riesgos:** incompatibilidad menor en `pydantic-ai-slim` 2.x con `MCPToolset` (mitigada fijando `2.81.0` y contrato estricto); desfase entre nombres de campos numéricos en español y unidades en el verificador (mitigado compartiendo reglas con `EVA` de `E2c`).
 - **Tamaño `[ESTIMACIÓN]`:** 1,6–2,0 semanas-persona (1 PR).
+
+---
+
+### E3a2. Respuesta estructurada del asistente: cifras en su contexto
+
+- **Por qué:** el verificador de `E3a` comprueba que cada número y su unidad existan en la salida de una herramienta, no que la frase los use para lo correcto. En la revisión del PR #47, 16 de 27 respuestas falsas o sin respaldo pasaban («N-9 queda con 12 mca», cuando los 12 mca son de N-7). No se arregla con más palabras prohibidas.
+- **Qué `R-…` cumple:** `R-ETA-03` ("Hecho cuando" 2), `R-ARQ-02` (`ORQ`), `R-PRI-01`.
+- **Qué `G-…` debe seguir:** `G-E3-09`–`G-E3-12` en [`docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md`](../horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md) y `G-ORQ-01`–`G-ORQ-10` en [`docs/horizonte/guia-tecnica/10-TRANSVERSAL.md`](../horizonte/guia-tecnica/10-TRANSVERSAL.md).
+- **Alcance:**
+  1. **El modelo no escribe:** entrega `{facts, notice}`, con referencias a datos de las herramientas (`c1.node.0.pressure_during`) y, si no hay respuesta, un aviso de una lista cerrada. Una referencia que no existe bloquea la respuesta. Un formato malo tiene un solo reintento.
+  2. **Catálogo cerrado (`src/api/services/assistant/facts.py`):** el código escribe cada dato completo (elemento, significado, valor y unidad) para cierre de tubería, norma y firma. Lo que no está en el catálogo no se puede mostrar.
+  3. **Sin texto libre:** el motivo de cada aviso lo pone el código según lo que pasó en la ejecución.
+  4. **Segunda barrera:** el verificador de `E3a` revisa el texto final.
+  5. **API:** la respuesta llega como texto y como lista de datos (`facts`), para que `E3b` la dibuje. `EVA` mide ese mismo texto.
+- **Fuera de alcance:** filtro `SEU`, adaptador `NUB` y pantalla (`E3b`); modelo real (`E3c`); herramientas nuevas; historial entre preguntas; borradores oficiales (`E5a`).
+- **Archivos principales:** `src/api/services/assistant/facts.py` *(nuevo)*, `orchestrator.py`, `sessions.py`, `verifier.py`, `src/api/schemas/assistant.py`, `tests/test_e3_facts.py` *(nuevo)*, `tests/test_e3_answers.py` *(nuevo)*, `tests/ai_evaluation/product_answer.py` *(nuevo)*.
+- **Migraciones:** Ninguna.
+- **Criterios "Hecho cuando" y comando de verificación:**
+  1. Ninguna de las respuestas falsas de la revisión llega a la persona y lo correcto se puede decir: `APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_facts.py tests/test_e3_answers.py -q`.
+  2. Banco completo con sus controles de fallas: `bash tests/ai_evaluation/run_ci.sh`.
+  3. Regresión: `ruff check . && mypy && python scripts/guardrails.py && APP_ENV=test PYTHONPATH=src:. pytest tests/`.
+- **Compuertas humanas:** lectura de los textos del catálogo por un ingeniero; aprobación del PR por el usuario.
+- **Verificación:** [`E3a2_cifras_en_contexto.md`](../verificaciones/E3a2_cifras_en_contexto.md).
 
 ---
 
